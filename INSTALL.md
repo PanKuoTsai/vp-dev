@@ -6,7 +6,7 @@
 
 | 項目 | 說明 |
 |---|---|
-| 作業系統 | Linux，已在 Ubuntu 24.04（x86-64）上驗證。Windows 11：獨立版（AppImage）只能在 WSL2 中執行，見第 10 節，沒有 Windows 原生的獨立版；或在 Windows 版 VS Code 安裝 .vsix、模擬在 Linux 主機或容器上執行，見第 12 節 |
+| 作業系統 | Linux，已在 Ubuntu 24.04（x86-64）上驗證。Windows 11：獨立版（AppImage）只能在 WSL2 中執行，見第 10 節，沒有 Windows 原生的獨立版；或在 Windows 版 VS Code 安裝 .vsix、模擬在 Linux 主機或容器上執行，見第 12 節；實測通過的完整步驟（Windows 11＋Ubuntu 22.04 工作站，QBox 在容器中建置）見第 13 節 |
 | VS Code | 1.75 以上 |
 | QBox 的建置相依套件 | 見 QBox 的 `scripts/install_dependencies.sh`（Ubuntu 24.04：`cmake g++ gcc git libasio-dev libelf-dev …`）。`bash $VPS/tools/qbox-pin/check-deps.sh` 列出這台主機還缺哪些，並給出 `sudo apt install` 指令；Build QBox 與 `build-qbox.sh` 建置前也會先檢查 |
 | `dtc` | 產生 device tree 用：`sudo apt install device-tree-compiler` |
@@ -368,7 +368,7 @@ Windows（WSL2：VP Studio）──ssh──> server ──ssh（ProxyJump）─
 
 不用 WSL，直接在 Windows 版 VS Code 安裝 `.vsix`。QBox 只能在 Linux 上執行，所以在 Windows 上 VP Studio **一律使用第 9 節的遠端模擬**：模擬器在 Linux 主機（或第 11 節的容器）上跑，編輯、平台檢視、參數、追蹤、剖析與除錯在 Windows 上。
 
-> **尚未在 Windows 上實測**：路徑轉換以單元測試驗證，Build Model on Remote Host 與遠端 `dtc` 以 Linux 上的測試 sshd 實際跑過。遇到問題請回報。
+> **已在 Windows 11 實測**，搭配 Ubuntu 22.04 工作站（QBox 在容器中建置），完整步驟見第 13 節。Build Model on Remote Host 與遠端 `dtc` 只以 Linux 上的測試 sshd 跑過。遇到問題請回報。
 
 ### 準備（Windows 端）
 
@@ -396,3 +396,172 @@ Windows（WSL2：VP Studio）──ssh──> server ──ssh（ProxyJump）─
 - **除錯**：Add Debug Configurations 只加「attach to target software」（連到 `127.0.0.1` 的轉發埠），不加附加模擬器行程的設定；不支援 `openGdbConsole`，偵錯主控台輸入 gdb 指令要以 `>` 開頭。符號檔（例如 `vmlinux`）要放在 Windows 這邊，gdb 在本機讀它。
 - **軟體映像檔的檢查**（檔案是否存在、arm64 Image 檔頭、配置圖）看的是 Windows 上的檔案；映像檔只在主機上時，平台檢視會說找不到，這不影響在主機上啟動。
 - `vp-run` 只在 Linux 上執行。
+
+## 13. 已驗證的做法：Windows 11 與 Linux 工作站（QBox 在容器中建置）
+
+這是實測通過的環境，對應手冊第 3.1 節。VS Code 與 VP Studio 裝在 Windows 11 電腦上；QBox 與 sim agent 在 Linux 工作站（Ubuntu 22.04）的 Docker 容器（Ubuntu 22.04）裡手動建置，建好的模擬器在**工作站主機上**執行，容器只用來建置。模擬時 VP Studio 經 SSH 登入工作站，直接執行建置資料夾裡的 `platforms-vp`（第 12 節的用法）；編輯平台、平台檢視、參數、追蹤、剖析與除錯都在 Windows 上操作。
+
+```
+Windows 11（VS Code + VP Studio）──ssh──> Linux 工作站（platforms-vp、sim agent）
+                                           └─ 容器（只用來建置 QBox 與 sim agent）
+```
+
+### 前提
+
+- **工作站**：Ubuntu 22.04，已安裝 Docker，能從 Windows 以 SSH 登入（密碼或金鑰都可以）。
+- **容器**：Ubuntu 22.04，與工作站相同版本，建出來的程式才能直接在工作站上執行。把你在工作站的家目錄以**相同路徑**掛進容器（例如 `-v /home/<帳號>:/home/<帳號>`）：建置時寫進 `CMakeCache.txt`、程式與函式庫裡的都是絕對路徑，工作站上要以同一個路徑找到它們。
+- 檢查現有容器的掛載（家目錄的來源與目的路徑要相同）：
+
+  ```sh
+  docker inspect -f '{{range .Mounts}}{{.Source}}->{{.Destination}} {{end}}' qbox-dev
+  ```
+- 還沒有容器時，可以這樣建立：
+
+  ```sh
+  docker run -d --name qbox-dev -v $HOME:$HOME ubuntu:22.04 sleep infinity
+  ```
+
+以下以 `qbox-dev` 代表容器名稱、`/home/<帳號>` 代表你在工作站的家目錄，QBox 放在 `~/qbox`（工作站與容器裡都是 `/home/<帳號>/qbox`）。
+
+### 步驟 1：取出 VP Studio 的建置腳本（工作站）
+
+把 `vp-studio-0.2.12.vsix` 複製到工作站的家目錄並解開（.vsix 是 zip 檔）。之後的 `$VPS` 都指解開後的 `extension` 資料夾；換新版 VP Studio 時，用新版的 vsix 重做這一步。
+
+```sh
+python3 -m zipfile -e ~/vp-studio-0.2.12.vsix ~/vp-studio-0.2.12
+VPS=~/vp-studio-0.2.12/extension
+```
+
+### 步驟 2：安裝建置需要的套件（容器，root）
+
+```sh
+docker exec -it qbox-dev bash
+# 以下在容器裡以 root 執行
+apt-get update && apt-get install -y git python3
+bash /home/<帳號>/vp-studio-0.2.12/extension/tools/qbox-pin/check-deps.sh
+```
+
+有缺的項目時，check-deps.sh 會列出名稱，最後一行是 `sudo apt install …`。容器裡已經是 root，去掉 `sudo` 以 `apt-get install -y …` 安裝，再執行一次 check-deps.sh；沒有任何輸出就表示都齊了。Ubuntu 22.04 的 cmake 是 3.22，符合需求（3.21 以上）。完成後輸入 `exit` 離開容器。
+
+### 步驟 3：建置 QBox 與 sim agent（容器，你的帳號）
+
+以你在工作站的使用者編號進入容器，建出來的檔案才屬於你：
+
+```sh
+docker exec -it -u $(id -u):$(id -g) -e HOME=$HOME -w $HOME qbox-dev bash
+```
+
+以下在這個容器裡的 shell 執行。第一次建置約 20 到 30 分鐘，需要網路。
+
+1. 取得 VP Studio 釘選的 QBox 版本 v7.4.5（commit `1dd01f4b`）：
+
+   ```sh
+   VPS=~/vp-studio-0.2.12/extension
+   git clone https://github.com/qualcomm/qbox.git ~/qbox
+   git -C ~/qbox checkout v7.4.5
+   ```
+2. 套用 QBox 的三個修補（第 3 節）。已套用的會跳過，套了舊版的會逐檔更新，所以不要直接用 `git apply`：
+
+   ```sh
+   . $VPS/tools/qbox-pin/apply-patch.sh
+   for p in 0001-mttcg-register-woken-cpu 0002-vp-studio-probes-debug-dap 0003-vp-studio-perf-models; do
+     vp_apply_patch ~/qbox $VPS/patches/qbox/$p.patch $p
+   done
+   ```
+3. 設定。這一步會下載 SystemC、libqemu 等相依套件；只建 AArch64 的 QEMU，比較快：
+
+   ```sh
+   cd ~/qbox && cmake --preset gcc -DLIBQEMU_TARGETS=aarch64
+   ```
+4. 套用 libqemu 的修補（存檔與還原需要）。libqemu 是上一步才下載的，所以要在設定之後套用：
+
+   ```sh
+   LQ=$(sed -n 's/^libqemu_SOURCE_DIR:[A-Z]*=//p' build/CMakeCache.txt | head -1)
+   vp_apply_patch "$LQ" $VPS/patches/libqemu/0001-register-device-vmstate.patch "libqemu 0001"
+   ```
+5. 建置，並確認五個檔案都在：
+
+   ```sh
+   cmake --build build -j$(nproc)
+   ls -l build/platforms-vp build/probes.so build/debug_dap.so build/perf.so build/compile_commands.json
+   ```
+6. 建置 sim agent。輸出位置一定要是 `~/.vp-studio/build/sim-agent/sim_agent.so`：遠端模擬時，VP Studio 在 SSH 登入帳號的家目錄下的這個位置找 agent。
+
+   ```sh
+   bash $VPS/tools/sim-agent/build.sh ~/qbox/build ~/.vp-studio/build/sim-agent/sim_agent.so
+   ```
+
+   預期最後一行是 `built /home/<帳號>/.vp-studio/build/sim-agent/sim_agent.so (QBox 1dd01f4b…)`，旁邊同時寫出 `sim_agent.json`。cmake 設定時若報缺少套件，回到步驟 2。輸入 `exit` 離開容器；之後都在工作站上操作。
+
+### 步驟 4：在工作站上試跑
+
+1. 照第 6 節把 Ubuntu 映像檔放到 `~/qbox/platforms/ubuntu/fw/Artifacts/`（在工作站或容器裡做都可以，兩邊是同一個資料夾）。
+2. 確認工作站有模擬器執行時需要的函式庫。容器裡裝的是開發套件，工作站只需要對應的執行期函式庫；下面的指令沒有輸出就表示都齊了：
+
+   ```sh
+   find ~/qbox/build ~/.vp-studio/build -name '*.so*' -type f -exec ldd {} + 2>/dev/null | grep 'not found' | sort -u
+   ldd ~/qbox/build/platforms-vp | grep 'not found'
+   ```
+3. 有列出 `not found` 時，請管理者在工作站安裝對應的套件。Ubuntu 22.04 上通常是下列這些（依列出的函式庫名稱挑需要的）：
+
+   ```sh
+   sudo apt install libelf1 libzip4 libglib2.0-0 libfdt1 libpixman-1-0 libslirp0 libsdl2-2.0-0 libepoxy0 libjpeg-turbo8 libvirglrenderer1
+   ```
+4. 在工作站直接執行 QBox 原本的 Ubuntu 平台：
+
+   ```sh
+   cd ~/qbox && ./build/platforms-vp -l platforms/ubuntu/conf_aarch64.lua
+   ```
+
+   約 4 分鐘後出現 `login:`，表示模擬器可以在工作站上執行。按 Ctrl-\ 結束（Ctrl-C 會送給客體，不會停止模擬器）。
+
+### 步驟 5：Windows 端設定
+
+1. 在 PowerShell 執行 `ssh -V`，確認有 OpenSSH 用戶端（Windows 11 內建；沒有的話在「設定 → 系統 → 選用功能」加入「OpenSSH 用戶端」）。
+2. 在 `%USERPROFILE%\.ssh\config` 加上工作站（`vp-ws` 是自己取的名稱）：
+
+   ```
+   Host vp-ws
+     HostName <工作站的 IP 或名稱>
+     User <帳號>
+   ```
+3. 在 PowerShell 執行 `ssh vp-ws true`：第一次回答 `yes` 信任工作站的主機金鑰，輸入密碼後沒有錯誤即可。
+4. 安裝 Windows 版 VS Code、CDT GDB Debug Adapter（`eclipse-cdt.cdt-gdb-vscode`），再從 .vsix 安裝 VP Studio（第 2 節）。
+5. 建立工作區資料夾，例如 `C:\vp\qbox`，以 VS Code 開啟（「檔案 → 開啟資料夾」）。它對應工作站上的 `/home/<帳號>/qbox`。
+6. 執行 **Create Example Platform**（Platform 分組），存成 `C:\vp\qbox\platforms\ubuntu\ubuntu-aarch64.platform.json`，與工作站上 QBox 裡的相對位置相同。平台檢視與「問題」面板會說找不到映像檔：映像檔只在工作站上，不影響啟動。
+7. 執行 **Select Simulation Host…**（Setup 分組），選 `vp-ws`（來源標示 ~/.ssh/config），依序輸入：Folder on vp-ws 填 `/home/<帳號>/qbox`；Simulator on vp-ws 填 `/home/<帳號>/qbox/build/platforms-vp`。
+8. VP Studio 先試金鑰登入；被拒時出現「Use Password」，按下後 `vpStudio.remote.auth` 改為 `password`，輸入工作站的密碼。第一次登入成功後可選 **Remember**（存在 Windows 認證管理員）或 **This Session Only**。
+9. 接著自動執行 **Check Remote Host**，輸出面板的每一行都應是 ✓：
+
+   ```
+   Remote host vp-ws (root /home/<帳號>/qbox):
+     ✓ ssh logs in with the password; home /home/<帳號>
+     ✓ simulator: /home/<帳號>/qbox/build/platforms-vp
+     ✓ QBox build (for building the sim agent there): /home/<帳號>/qbox/build/compile_commands.json
+     ✓ sim agent (Build Sim Agent on Remote Host): /home/<帳號>/.vp-studio/build/sim-agent/sim_agent.so
+     ✓ sim agent 0.16.0, built against QBox 1dd01f4b1fbf
+     ✓ QBox commit 1dd01f4b1fbf (the pinned one)
+     ✓ free ports can be found (/proc/net/tcp)
+   ```
+
+   QBox commit 那一行由工作站上的 git 讀取，工作站沒有安裝 git 時不會出現，不影響使用。
+
+### 步驟 6：第一次開機
+
+1. 開啟 `platforms/ubuntu/ubuntu-aarch64.platform.json`，執行 **Start Simulation**。終端機標題為 `VP: ubuntu-aarch64 @ vp-ws`；狀態列出現模擬時間，表示已連上工作站上的 sim agent。約 4 分鐘後出現 `login:`，以帳號 `root`、密碼 `root` 登入。
+2. 試 **Pause Simulation** 與 **Continue Simulation**（狀態列的模擬時間或編輯器右上角）：暫停時在主控台打字沒有回應，繼續後恢復。
+3. 在客體執行 `poweroff`，或執行 **Stop Simulation**。之後在工作站執行 `pgrep -a platforms-vp`，應該沒有任何輸出。
+4. 之後的操作與 Linux 相同（第 12 節的「在 Windows 上」列出不提供的指令與除錯的注意事項）。客體的轉發埠在 Windows 的 localhost，例如 `ssh -p 2222 root@localhost`。
+
+### 更新與重建
+
+- 換新版 VP Studio：在 Windows 安裝新的 vsix，並在工作站以新版重做步驟 1。CHANGELOG 寫到修補、QBox 釘選或 sim agent 有變動時，在容器裡重做步驟 3 的 1（換釘選時只需 `git -C ~/qbox checkout <新版>`）、2、4、5、6（cmake 只重編有變動的部分）。
+- QBox 與 sim agent 一律在容器裡建置。不要執行 **Build Sim Agent on Remote Host**：它在工作站本身（不是容器）建置，工作站沒有 QBox 的建置環境。
+
+### 常見問題
+
+- Check Remote Host 的 simulator 或 QBox build 為 ✗：`vpStudio.remote.executable` 沒有指到 `~/qbox/build/platforms-vp`（VP Studio 從它所在的資料夾找 `compile_commands.json`）。
+- sim agent 為 ✗：步驟 3 第 6 步的輸出位置不對，或 SSH 登入的帳號不是建置時的帳號。agent 要在登入帳號的家目錄下的 `.vp-studio/build/sim-agent/` 裡。
+- 模擬器一啟動就結束，訊息是 `error while loading shared libraries`：工作站缺少執行期函式庫，照步驟 4 的 2、3 檢查。
+- 模擬器或 sim agent 報找不到檔案（`No such file or directory`），路徑在工作站上不存在：家目錄沒有以相同路徑掛進容器，建置時記下的路徑與工作站不同。改用相同路徑掛載後重新建置。
+- 容器與工作站的 Ubuntu 版本不同（例如容器是 24.04）：建出來的程式需要較新的 glibc，在工作站上會報 `GLIBC_2.xx not found`。容器要與工作站同一版本。
