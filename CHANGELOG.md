@@ -7,6 +7,7 @@ VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangel
 ### 變更
 
 - **QBox 改用 VP Studio 分支，VP Studio 不再帶模擬器程式碼**：VP Studio 需要的 QBox 修正與元件改成 QBox 上的一個分支（分支 `vp-studio`，以上游 tag `v7.4.5` 為基礎，tag `v7.4.5-vp1`）：MTTCG 多 CPU 開機修正、`probes`、`debug_dap`、`perf` 元件、sim agent（`systemc-components/sim_agent`，0.16.1），以及存檔與還原需要的 libqemu 修補（QBox 下載 libqemu 後以 `PATCH_COMMAND` 套用，重新設定時不會重複套用）。分支另有 `vp-studio/README.md` 說明加了哪些 commit、`vp-studio/UPSTREAM.md` 是給上游的報告草稿。QBox 自己的建置就會產生 `build/sim_agent.so`（與 `sim_agent.json`），放在 `build/platforms-vp` 旁邊。分支尚未公開，目前要從拿到的分支副本 clone；日後改成公開的 fork。
+- **分支的 git bundle**：分支公開前，發布資料夾附 `qbox-vp-v7.4.5-vp2.bundle`（分支與 tag 打包成一個檔案），以 `git clone -b vp-studio qbox-vp-v7.4.5-vp2.bundle ~/qbox` 取得。
 - **要做的事**：把你的 QBox 換成 VP Studio 分支（以前套用過修補的 QBox 不算；另外 clone 一份，或 checkout 這個分支），再以 **Build QBox** 重建（INSTALL.md 第 3 節）。遠端主機與容器裡的 QBox 也一樣（INSTALL.md 第 9、11、12、13 節）。
 - **`qbox.pin.json` 改為 `pinVersion` 2**：記錄上游（`upstream`、`base`）、分支、tag 與 commit，`repository` 在分支公開前為 `null`；不再有 `patches`。交付套件（Export Kit）的 `kit.json` 與 README 也改為寫出分支、tag 與 commit，不再附修補檔。
 - **sim agent 的位置**：依序找設定 `vpStudio.simAgent.library`、模擬器旁的 `sim_agent.so`、以前版本 VP Studio 自己建置的位置（擴充套件使用者資料夾的 `build/sim-agent/`），vp-run 相同。遠端模擬先找 `vpStudio.remote.executable` 旁的 `sim_agent.so`，再找 `~/.vp-studio/build/sim-agent/`；Check Remote Host 改為列出模擬器旁的 agent 與遠端 QBox 是否為 VP Studio 分支。

@@ -51,13 +51,16 @@ VP Studio 使用的是 **QBox 的 VP Studio 分支**：上游 QBox（目前以 t
 
 一份 QBox 原始碼有 `systemc-components/sim_agent/CMakeLists.txt`（與 `systemc-components/probes`）才是 VP Studio 分支；上游的 QBox 或以前以 VP Studio 修補過的 QBox 都不是，要換成這個分支再重建。
 
-> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。請向提供 VP Studio 的人取得這個分支，從那份副本 clone 或 checkout：
+> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。發布資料夾附了這個分支的 git bundle `qbox-vp-v7.4.5-vp2.bundle`（整個分支與 tag 打包成一個檔案），直接從它 clone：
 >
 > ```sh
-> git clone -b vp-studio <分支的副本，例如 /path/to/qbox-vp> ~/qbox
+> git clone -b vp-studio qbox-vp-v7.4.5-vp2.bundle ~/qbox
+> git -C ~/qbox checkout v7.4.5-vp1
 > ```
 >
-> 日後有公開的 fork 時，這一步改成從 fork 的網址 clone，Build QBox 也能直接 clone 到空資料夾。
+> 分支最新的 commit（tag `v7.4.5-vp2`）另外加了 QBox 建模指南（`vp-studio/guide/`）與範例平台（`platforms/example-soc/`、`systemc-components/example_timer/`）；VP Studio 驗證的是 `v7.4.5-vp1`，兩者的模擬器與 VP Studio 用到的元件相同。
+>
+> 這樣 clone 出來的是完整的 git repository，Check QBox Version 讀得到它的 commit；不要改用解開的壓縮檔。日後有公開的 fork 時，這一步改成從 fork 的網址 clone，Build QBox 也能直接 clone 到空資料夾。
 
 請用其中一種方式建置：
 
@@ -422,10 +425,10 @@ Windows 11（VS Code + VP Studio）──ssh──> Linux 工作站（platforms-
 
 ### 步驟 1：取得 QBox 的 VP Studio 分支（工作站）
 
-VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp1`）。分支還沒有公開的網址，請向提供 VP Studio 的人取得它的副本（一個 git repository），放在家目錄下，例如 `~/qbox-vp`，再從它 clone：
+VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp1`）。分支還沒有公開的網址：把發布資料夾裡的 `qbox-vp-v7.4.5-vp2.bundle`（分支的 git bundle）複製到工作站的家目錄，再從它 clone：
 
 ```sh
-git clone -b vp-studio ~/qbox-vp ~/qbox
+git clone -b vp-studio ~/qbox-vp-v7.4.5-vp2.bundle ~/qbox
 git -C ~/qbox checkout v7.4.5-vp1
 ls ~/qbox/systemc-components/sim_agent/CMakeLists.txt    # 有這個檔案才是 VP Studio 分支
 ```
@@ -533,7 +536,7 @@ docker exec -it -u $(id -u):$(id -g) -e HOME=$HOME -w $HOME qbox-dev bash
 
 ### 更新與重建
 
-- 換新版 VP Studio：在 Windows 安裝新的 vsix。CHANGELOG 寫到 QBox 的釘選換了新的 tag 時，在容器裡取得新的 tag（例如 `git -C ~/qbox fetch ~/qbox-vp --tags`，再 `git -C ~/qbox checkout <新的 tag>`），重做步驟 3（cmake 只重編有變動的部分；sim agent 跟著重建）。
+- 換新版 VP Studio：在 Windows 安裝新的 vsix。CHANGELOG 寫到 QBox 的釘選換了新的 tag 時，在容器裡取得新的 tag（新版附的 bundle 複製到家目錄後，`git -C ~/qbox fetch ~/<新的 bundle> --tags`，再 `git -C ~/qbox checkout <新的 tag>`），重做步驟 3（cmake 只重編有變動的部分；sim agent 跟著重建）。
 - QBox 與 sim agent 一律在容器裡建置（sim agent 隨 QBox 一起建置，沒有另外的建置步驟）。
 
 ### 常見問題
