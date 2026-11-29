@@ -15,5 +15,5 @@
   },
   // The extension, the libraries and the command line. Not the page scripts
   // (media/, they run in a webview) and not the tests.
-  "include": ["../extension.js", "../src/**/*.js", "../lib/**/*.js", "../bin/**/*.js", "../patches/make-patches.js"]
+  "include": ["../extension.js", "../src/**/*.js", "../lib/**/*.js", "../bin/**/*.js"]
 }

@@ -73,8 +73,7 @@ testAsync('kit: plan, export and import of a platform with its files and a model
   w('src/models/m1/m1.model.json', JSON.stringify({ name: 'm1' }));
   w('src/models/m1/src/m1.cc', '// model');
   w('src/models/m1/build/m1.so', 'binary');
-  const pin = w('pin/qbox.pin.json', JSON.stringify({ pinVersion: 1, qbox: { commit: 'a'.repeat(40), patches: ['patches/p.patch'] } }));
-  w('pin/patches/p.patch', 'diff');
+  const pin = w('pin/qbox.pin.json', JSON.stringify({ pinVersion: 2, qbox: { branch: 'vp-studio', tag: 'v7.4.5-vp1', commit: 'a'.repeat(40), repository: null } }));
   const doc = {
     schemaVersion: '0.2', name: 'kp', description: 'kit test',
     luaPrelude: ['${TOP}../common/u.lua'],
@@ -104,7 +103,6 @@ testAsync('kit: plan, export and import of a platform with its files and a model
     'platform/plat/disk.img': 'disk',
     'platform/plat/fw/dtb': 'image',
     'platform/plat/fw/k.bin': 'image',
-    'qbox/patches/p.patch': 'qbox',
     'qbox/qbox.pin.json': 'qbox',
   });
   assert.deepStrictEqual(p.missing.map((m) => m.ref), ['${TOP}nope.bin']);
@@ -119,6 +117,8 @@ testAsync('kit: plan, export and import of a platform with its files and a model
   assert.strictEqual(m.omitted[0].sha256, crypto.createHash('sha256').update(Buffer.alloc(5000, 2)).digest('hex'));
   assert.ok(!m.files.some((f) => f.path === 'platform/plat/disk.img'));
   assert.strictEqual(m.qbox.commit, 'a'.repeat(40));
+  // The QBox part names the VP Studio branch; there are no patches any more.
+  assert.deepStrictEqual([m.qbox.branch, m.qbox.tag, m.qbox.repository, m.qbox.patches, m.qbox.libqemuPatches], ['vp-studio', 'v7.4.5-vp1', null, undefined, undefined]);
 
   const head = await kit.readManifest(archive);
   assert.strictEqual(head.top, 'kp-kit');
@@ -138,6 +138,8 @@ testAsync('kit: plan, export and import of a platform with its files and a model
   assert.match(readme, /platform\/plat\/disk\.img/);
   assert.match(readme, /https:\/\/example\.com\/disk\.img/);
   assert.match(readme, /Build Model/);
+  assert.match(readme, /VP Studio branch of QBox \(branch `vp-studio`, tag `v7\.4\.5-vp1`\), commit `a{40}`/);
+  assert.ok(!/patch/.test(readme));
   assert.strictEqual(kit.findKitRoot(r.platform), path.join(recv, 'kp-kit'));
   // The left-out disk image: missing, then added.
   let rep = kit.omittedReport(r.dir, r.manifest);
@@ -248,15 +250,15 @@ testAsync('kit import: every unpacked file is checked against SHA256SUMS with it
   assert.strictEqual(tar.parseNumber(h, 0, 12), 9 * 2 ** 30);
 });
 
-test('kit plan: the libqemu patches of the pin go into the kit too', () => {
+test('kit plan: only the pin goes into the kit (the VP Studio branch of QBox has no patches)', () => {
   const kit = require('../lib/setup/kit');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-kit-pin-'));
   const w = (rel, data) => { const f = path.join(base, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); return f; };
+  // An old pin with patches: they are not carried.
   const pin = w('pin/qbox.pin.json', JSON.stringify({ pinVersion: 1, qbox: { commit: 'b'.repeat(40), patches: ['patches/qbox/q.patch'] }, libqemu: { patches: ['patches/libqemu/l.patch'] } }));
   w('pin/patches/qbox/q.patch', 'diff q');
-  w('pin/patches/libqemu/l.patch', 'diff l');
   const doc = { schemaVersion: '0.2', name: 'kq', modules: { router: { type: 'router' } } };
   const pf = w('plat/kq.platform.json', JSON.stringify(doc));
   const p = kit.plan(doc, pf, { pinFile: pin });
-  assert.deepStrictEqual(p.files.filter((f) => f.role === 'qbox').map((f) => f.path), ['qbox/patches/libqemu/l.patch', 'qbox/patches/qbox/q.patch', 'qbox/qbox.pin.json']);
+  assert.deepStrictEqual(p.files.filter((f) => f.role === 'qbox').map((f) => f.path), ['qbox/qbox.pin.json']);
 });

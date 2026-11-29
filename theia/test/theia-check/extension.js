@@ -37,13 +37,6 @@ exports.activate = async () => {
     const miCmds = (await vscode.commands.getCommands(true)).filter((c) => c.startsWith('memory-inspector.'));
     if (miCmds.includes('memory-inspector.show')) await vscode.commands.executeCommand('memory-inspector.show');
     step('memory inspector', { version: mi && mi.packageJSON.version, isActive: mi && mi.isActive, commands: miCmds.length, tabs: vscode.window.tabGroups ? vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => t.label)) : 'n/a' });
-    if (process.env.VPS_CHECK_BUILD) {
-      // Build Sim Agent from inside the application: it must write to the
-      // user data folder, since the application folder may be read-only.
-      const t0 = Date.now();
-      await vscode.commands.executeCommand('vpStudio.buildSimAgent');
-      step('build sim agent', { seconds: Math.round((Date.now() - t0) / 1000) });
-    }
     if (process.env.VPS_CHECK_PERF) {
       // A performance run and sweep (VPS_CHECK_PERF: the sweep file; the platform is VPS_CHECK_PLATFORM).
       const t0 = Date.now();

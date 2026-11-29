@@ -84,7 +84,7 @@ class RegisterTree {
   async getChildren(node) {
     if (!shared.agent) return [];
     if (!node) {
-      if (!shared.agentMethods.includes('mem.read')) return [this.note('This sim agent cannot read registers (that needs agent 0.6.0). Run "VP Studio: Build Sim Agent" and start the simulation again.', 'warning')];
+      if (!shared.agentMethods.includes('mem.read')) return [this.note('This sim agent cannot read registers (that needs agent 0.6.0). To get a newer one, rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), which rebuilds the agent, and start the simulation again.', 'warning')];
       if (!shared.runningDoc) return [this.note('Registers are shown for simulations started with "Start Simulation".')];
       const ps = this.peripherals();
       if (!ps.length) return [this.note('No peripheral of this platform has a register description.')];

@@ -113,6 +113,25 @@ test('launch: build folders, local catalogs and the agent library', () => {
     fs.writeFileSync(path.join(dirs[2], 'sim-agent', 'sim_agent.so'), '');
     assert.strictEqual(launch.findBuilt(dirs, 'sim-agent', 'sim_agent.so'), path.join(dirs[2], 'sim-agent', 'sim_agent.so'));
 
+    // The sim agent: next to the simulator (the VP Studio branch of QBox builds it into build/),
+    // then the separate builds of older versions, then their old library name.
+    const qb = path.join(home, 'qbox', 'build');
+    const exe = path.join(qb, 'platforms-vp');
+    assert.deepStrictEqual(launch.agentCandidates({ exePath: exe, dirs: dirs.slice(2) }), [
+      path.join(qb, 'sim_agent.so'),
+      path.join(dirs[2], 'sim-agent', 'sim_agent.so'), path.join(ext, 'tools', 'sim-agent', 'sim_agent.so'),
+      path.join(dirs[2], 'sim-agent', 'vp_sim_agent.so'), path.join(ext, 'tools', 'sim-agent', 'vp_sim_agent.so'),
+    ]);
+    assert.strictEqual(launch.findAgent({ exePath: exe, dirs }), path.join(dirs[2], 'sim-agent', 'sim_agent.so'));
+    fs.mkdirSync(qb, { recursive: true });
+    fs.writeFileSync(path.join(qb, 'sim_agent.so'), '');
+    assert.strictEqual(launch.findAgent({ exePath: exe, dirs }), path.join(qb, 'sim_agent.so'));
+    // vp-run: the same order (its own build folders are this machine's, so only the first place is checked here).
+    assert.strictEqual(vprun.agentLibrary(undefined, {}, exe).lib, path.join(qb, 'sim_agent'));
+    // Nothing anywhere: says where it looked and how to get it.
+    assert.deepStrictEqual(launch.agentCandidates({}), []);
+    assert.strictEqual(launch.findAgent({ exePath: path.join(home, 'none', 'platforms-vp'), dirs: [path.join(home, 'none')] }), undefined);
+
     // A bundled module built in the user data folder, and a wizard model in a workspace.
     fs.mkdirSync(path.join(dirs[0], 'cpu-a73'), { recursive: true });
     fs.writeFileSync(path.join(dirs[0], 'cpu-a73', 'cpu_arm_cortexA73.catalog.json'), JSON.stringify({

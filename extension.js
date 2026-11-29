@@ -120,7 +120,6 @@ function activate(context) {
   reg('vpStudio.saveCheckpoint', () => checkpointUi.cmdSaveCheckpoint().catch((e) => vscode.window.showErrorMessage(`Save Checkpoint failed: ${e.message}`)));
   reg('vpStudio.startFromCheckpoint', remoteUi.localOnly('Start from Checkpoint', (arg) => checkpointUi.cmdStartFromCheckpoint(arg).catch((e) => vscode.window.showErrorMessage(`Start from Checkpoint failed: ${e.message}`))));
   reg('vpStudio.openKit', kitUi.cmdOpenKit);
-  reg('vpStudio.buildSimAgent', remoteUi.localOnly('Build Sim Agent', () => qboxUi.cmdBuildSimAgent().catch((e) => vscode.window.showErrorMessage(`Could not build the sim agent: ${e.message}`)), 'Build Sim Agent on Remote Host'));
   reg('vpStudio.perf.run', remoteUi.localOnly('Performance experiments', (arg) => perfUi.cmdPerfRun(arg).catch((e) => vscode.window.showErrorMessage(`Performance run failed: ${e.message}`))));
   reg('vpStudio.perf.sweep', remoteUi.localOnly('Performance sweeps', (arg) => perfUi.cmdPerfSweep(arg).catch((e) => vscode.window.showErrorMessage(`Performance sweep failed: ${e.message}`))));
   reg('vpStudio.perf.newSweep', (arg) => perfUi.cmdPerfNewSweep(arg).catch((e) => vscode.window.showErrorMessage(`Could not create the sweep: ${e.message}`)));
@@ -132,7 +131,6 @@ function activate(context) {
   reg('vpStudio.remote.selectHost', () => remoteUi.cmdSelectHost().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.remote.forgetPassword', () => askpassUi.cmdForgetPassword().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.remote.check', () => remoteUi.cmdCheckRemote().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
-  reg('vpStudio.remote.buildSimAgent', () => remoteUi.cmdRemoteBuild('sim-agent').catch((e) => vscode.window.showErrorMessage(`Could not build the sim agent on the remote host: ${e.message}`)));
   for (const b of catalogUi.BUNDLED) reg(`vpStudio.remote.build.${b.dir}`, () => remoteUi.cmdRemoteBuild(b.dir).catch((e) => vscode.window.showErrorMessage(`Could not build the ${b.title} on the remote host: ${e.message}`)));
   reg('vpStudio.thirdPartyDebuggers', (arg) => debugUi.cmdThirdPartyDebuggers(arg).catch((e) => vscode.window.showErrorMessage(`Could not write the debugger set-up: ${e.message}`)));
   reg('vpStudio.importIpxact', (arg) => modelUi.cmdImportIpxact(arg).catch((e) => vscode.window.showErrorMessage(`Could not import the IP-XACT file: ${e.message}`)));

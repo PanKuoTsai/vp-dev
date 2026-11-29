@@ -36,12 +36,6 @@ input[type=number]{width:80px;background:var(--vscode-input-background);color:va
 .checks{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .check{display:flex;gap:8px;align-items:flex-start;font-size:12.5px}
 .check .d{display:block;font-size:11.5px;color:var(--vp-muted)}
-.plist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
-.plist li{display:flex;gap:8px;align-items:baseline;font-size:12px}
-.plist .st{font-size:11px;padding:0 7px;border-radius:999px;border:1px solid var(--vp-border);flex:none}
-.plist .st.yes{color:var(--vp-good);border-color:color-mix(in srgb,var(--vp-good) 50%,transparent)}
-.plist .st.no{color:var(--vscode-editorWarning-foreground);border-color:currentColor}
-.plist .ttl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side{position:sticky;top:12px}
 .msgs{display:flex;flex-direction:column;gap:6px}
 .msg{font-size:12px;line-height:1.45;padding:7px 9px;border-radius:6px;border:1px solid var(--vp-border)}

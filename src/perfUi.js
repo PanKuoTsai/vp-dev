@@ -69,7 +69,7 @@ function perfSimulator(uri) {
     return undefined;
   }
   if (!fs.existsSync(path.join(path.dirname(exePath), `${perf.LIBRARY}.so`))) {
-    vscode.window.showErrorMessage(`QBox's build (${path.dirname(exePath)}) has no ${perf.LIBRARY}.so, the performance models. They come with VP Studio's QBox patch 0003: run "VP Studio: Build QBox" with the patches applied.`, 'Build QBox')
+    vscode.window.showErrorMessage(`QBox's build (${path.dirname(exePath)}) has no ${perf.LIBRARY}.so, the performance models. They come with the VP Studio branch of QBox: build it with "VP Studio: Build QBox".`, 'Build QBox')
       .then((x) => x && vscode.commands.executeCommand('vpStudio.buildQbox'));
     return undefined;
   }

@@ -43,11 +43,10 @@ async function syncBreaks({ added = false, error } = {}) {
       error = error || `The simulator did not take the breakpoints: ${e.message}`;
     }
   } else if (shared.agent && list.length && !error) {
-    error = 'This sim agent has no bus breakpoints (they need agent 0.5.0 or later): run "VP Studio: Build Sim Agent", then restart the simulation.';
+    error = 'This sim agent has no bus breakpoints (they need agent 0.5.0 or later): rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), which rebuilds the agent, then restart the simulation.';
     if (shared.oldAgentWarned !== shared.agent) {
       shared.oldAgentWarned = shared.agent;
-      vscode.window.showWarningMessage('VP Studio: the running simulation\'s sim agent is too old for bus breakpoints (they need 0.5.0). Build the new agent, then stop and start the simulation again.', 'Build Sim Agent')
-        .then((p) => p && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
+      agentUi.rebuildAgent('VP Studio: the running simulation\'s sim agent is too old for bus breakpoints (they need 0.5.0).', { error: false });
     }
   }
   if (shared.tracePanel) {
@@ -350,8 +349,7 @@ async function cmdChooseProbes() {
     return;
   }
   if (!shared.agentMethods.includes('trace.setPoints')) {
-    const p = await vscode.window.showWarningMessage('This sim agent cannot turn probes on and off while running (that needs agent 0.9.0). Build the new agent, then stop and start the simulation again.', 'Build Sim Agent');
-    if (p) vscode.commands.executeCommand('vpStudio.buildSimAgent');
+    agentUi.rebuildAgent('This sim agent cannot turn probes on and off while running (that needs agent 0.9.0).', { error: false });
     return;
   }
   const st = await shared.agent.request('trace.getStatus');

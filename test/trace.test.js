@@ -237,9 +237,6 @@ test('probes: agent version next to the library', () => {
   assert.strictEqual(pin.versionAtLeast('1.0.0', '0.9.0'), true);
   assert.strictEqual(pin.versionAtLeast('0.8.9', '0.9.0'), false);
   assert.strictEqual(pin.versionAtLeast(null, '0.9.0'), false);
-  // The source and build script agree on where the version is written.
-  const src = fs.readFileSync(path.join(__dirname, '..', 'tools', 'sim-agent', 'sim_agent.cc'), 'utf8');
-  assert.match(src, /^const char\* const AGENT_VERSION = "\d+\.\d+\.\d+";$/m);
 });
 
 test('replay: traced accesses as a traffic_gen replay file (as they are, or as requests of a size)', () => {

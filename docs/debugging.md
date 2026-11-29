@@ -81,7 +81,7 @@ QEMU 把每顆 CPU 回報成一個 thread（`CPU#0 [halted]` 到 `CPU#7`）。
 
 ## 異常與中斷：Exceptions & Interrupts
 
-**VP Studio: Exceptions & Interrupts**（Debug 組）開一個面板，列出 CPU 進入的每一次例外與中斷，並可在指定種類發生時停下模擬。需要 sim agent 0.15.0（Build Sim Agent 重建）；設定 `vpStudio.exceptions.record`（預設開）讓 Start Simulation 開啟記錄。不需要附加除錯器，也與客體作業系統無關（裸機程式一樣適用），只支援 AArch64。
+**VP Studio: Exceptions & Interrupts**（Debug 組）開一個面板，列出 CPU 進入的每一次例外與中斷，並可在指定種類發生時停下模擬。需要 sim agent 0.15.0（隨 QBox 的 VP Studio 分支建置；以 Build QBox 重建）；設定 `vpStudio.exceptions.record`（預設開）讓 Start Simulation 開啟記錄。不需要附加除錯器，也與客體作業系統無關（裸機程式一樣適用），只支援 AArch64。
 
 - 原理：sim agent 使用 QEMU plugin 的 discontinuity 回呼，在 CPU 進入例外之後、處理程序第一條指令之前讀 ESR、FAR、ELR、SPSR 與 VBAR，所以不受 KPTI、向量表位置影響。
 - **記錄**：上方是總數；左側「Counts」依種類與 ESR 的例外類別（EC）累計；右側表格是最近的事件（時間是 QEMU 虛擬時鐘）：CPU、種類、說明（例如「Data abort from a lower EL (translation fault, level 3, read) at 0x…」）、從哪個 EL 到哪個 EL、發生時的 PC、向量位址。滑鼠停在說明上可看 ESR、FAR、ELR；點一列複製。Recording 可暫停記錄，Clear 清除。
@@ -205,7 +205,7 @@ Debug 組的第三段，都經由附加中的除錯器（除了實體位址的�
 
 核心組成一個 SMP 群組：停一顆就全部停（CTI 交叉觸發）。經核心存取的記憶體（`mdw`、gdb）用該核心的虛擬位址；系統暫存器唯讀（QEMU 的 gdbstub 不寫系統暫存器）；只試過 MTTCG；沒有 watchpoint。不要同時用 OpenOCD 與 QEMU 自己的 gdbstub（`gdb_port`）除錯，兩者都會收到中斷點造成的停止。
 
-需要 VP Studio 0.2.10 起修補 0002 的 `debug_dap`（以 **Build QBox** 更新 QBox；Check QBox Version 會報舊版修補未套用）。舊版的 `debug_dap` 只能經 CTI 停住與恢復核心，OpenOCD 的 aarch64 目標讀不到暫存器。
+需要 QBox 的 VP Studio 分支裡的 `debug_dap`（VP Studio 0.2.10 起的版本；以 **Build QBox** 建置該分支，Check QBox Version 會報模擬器的 QBox 是否為 VP Studio 分支）。舊版的 `debug_dap` 只能經 CTI 停住與恢復核心，OpenOCD 的 aarch64 目標讀不到暫存器。
 
 做法（細節在 QBox 的 `systemc-components/debug_dap/README.md`）：模型找到核心所屬的 QEMU instance（參數 `qemu`），以 libqemu 的函式直接操作 QEMU 的 CPU。停住的核心在自己的執行緒上等一個 QEMU work item（BQL 放開），所以 QBox 的 CPU 迴圈與 VM 重新啟動都不會讓它繼續跑，sim agent 的暫停與繼續也不影響它。OpenOCD 寫進 EDITR 的指令由模型解譯（DCC 傳輸、MRS／MSR、載入與儲存、DCPS／DRPS、barrier 與快取維護），另有 EDSCR.MA 記憶體存取模式、halting step（`cpu_single_step`）、硬體中斷點（DBGBVR／DBGBCR）與軟體中斷點（經核心寫入的 HLT #11 改成 QEMU 中斷點，記憶體內容不變）。
 

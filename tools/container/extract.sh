@@ -12,8 +12,10 @@ image="${VP_QBOX_IMAGE:-$(python3 -c 'import json,sys; d=json.load(open(sys.argv
 mkdir -p "$dir"
 id="$("$engine" create "$image")"
 trap '"$engine" rm "$id" >/dev/null' EXIT
-for f in sim_agent.so sim_agent.json qbox-catalog.json; do
-  "$engine" cp "$id:/opt/qbox/vp-studio/$f" "$dir/$f"
+# The VP Studio branch of QBox builds the agent next to the simulator.
+for f in sim_agent.so sim_agent.json; do
+  "$engine" cp "$id:/opt/qbox/build/$f" "$dir/$f"
 done
+"$engine" cp "$id:/opt/qbox/build/vp-studio/qbox-catalog.json" "$dir/qbox-catalog.json"
 "$engine" cp "$id:/opt/qbox/build/vp-studio-build-info.json" "$dir/build-info.json"
 echo "copied to $dir: set vpStudio.simAgent.library to $dir/sim_agent.so and vpStudio.catalog to $dir/qbox-catalog.json"

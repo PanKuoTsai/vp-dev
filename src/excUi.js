@@ -30,7 +30,7 @@ const START_FTRACE = 'Start the simulation with "Start Simulation with Function 
 async function callsFor(hit) {
   if (calls.seq === hit.seq) return calls.data;
   let data;
-  if (!shared.agentMethods.includes('ftrace.tail')) data = { note: `This sim agent cannot list recent calls; rebuild it ("VP Studio: Build Sim Agent"). ${START_FTRACE}` };
+  if (!shared.agentMethods.includes('ftrace.tail')) data = { note: `This sim agent cannot list recent calls; rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), which rebuilds the agent. ${START_FTRACE}` };
   else {
     try {
       const res = await shared.agent.request('ftrace.tail', { cpu: hit.cpu, count: 400 }, { timeoutMs: 10000 });
@@ -83,7 +83,7 @@ async function refresh(reset) {
   const c = savedCatch();
   if (!supported()) {
     panel.webview.postMessage({ type: 'exc', catch: c, problem: shared.agent
-      ? `This sim agent cannot record exceptions (that needs agent ${exceptions.MIN_AGENT}). Run "VP Studio: Build Sim Agent" and start the simulation again.`
+      ? `This sim agent cannot record exceptions (that needs agent ${exceptions.MIN_AGENT}). To get a newer one, rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), which rebuilds the agent, and start the simulation again.`
       : 'Start a simulation (VP Studio: Start Simulation) to record its exceptions and interrupts.' });
     return;
   }

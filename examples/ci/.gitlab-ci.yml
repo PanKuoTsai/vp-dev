@@ -1,7 +1,7 @@
 # Boot test of a VP Studio platform on a GitLab runner.
 #
-# The runner needs a QBox build (QBOX), the sim agent built for it, Node.js 18
-# or later and Python 3: a shell runner on a machine set up as in INSTALL.md,
+# The runner needs a build of the VP Studio branch of QBox (QBOX; it builds the
+# sim agent into build/ with the simulator), Node.js 18 or later and Python 3: a shell runner on a machine set up as in INSTALL.md,
 # or the VP Studio container image once it is built (tools/container).
 #
 # vp-run exit codes: 0 passed, 1 a step failed or timed out, 2 the simulator
@@ -10,7 +10,8 @@
 variables:
   QBOX: /opt/qbox                      # QBox checkout with build/platforms-vp
   VP_STUDIO: /opt/vp-studio            # VP Studio checkout (or the unpacked .vsix)
-  VP_SIM_AGENT: /opt/vp-studio-build/sim-agent/sim_agent.so
+  # The sim agent: vp-run takes build/sim_agent.so next to the simulator; set
+  # VP_SIM_AGENT only for another one.
   PLATFORM: $QBOX/platforms/ubuntu/ubuntu-aarch64.platform.json
 
 boot:

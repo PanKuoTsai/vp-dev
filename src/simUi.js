@@ -70,8 +70,7 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   const buses = core.analyze(platform.data).routers;
   options.extraModules = [launch.agentModule(agentLib, agentPort, buses, restore ? restore.agentParams : {})];
   if (opts.ftrace && !pin.versionAtLeast(agentVersion, ftrace.MIN_AGENT)) {
-    vscode.window.showErrorMessage(`The function trace needs sim agent ${ftrace.MIN_AGENT} or later (this one is ${agentVersion || 'older'}). Rebuild it with "VP Studio: Build Sim Agent".`, 'Build Sim Agent')
-      .then((x) => x && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
+    agentUi.rebuildAgent(`The function trace needs sim agent ${ftrace.MIN_AGENT} or later (this one is ${agentVersion || 'older'}).`);
     return undefined;
   }
   // QBox's libidlinker plugin gives the agent a QEMU plugin id for profiling, the function trace and
@@ -80,7 +79,8 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
     { profile: !!opts.profile, ftrace: !!opts.ftrace, exceptions: excUi.wanted(agentVersion, pin.versionAtLeast), ftraceBuffer: c.get('ftrace.bufferPerCpu') },
     pin.versionAtLeast);
   if (plug.error) {
-    vscode.window.showErrorMessage(`${plug.error}.${/0\.16\.0/.test(plug.error) ? ' Rebuild it with "VP Studio: Build Sim Agent".' : ''}`);
+    if (/0\.16\.0/.test(plug.error)) agentUi.rebuildAgent(`${plug.error}.`);
+    else vscode.window.showErrorMessage(`${plug.error}.`);
     return undefined;
   }
   Object.assign(options.extraModules[0].params, plug.params);
@@ -91,8 +91,7 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   if (opts.openocd) {
     // G-13: the JTAG debug port OpenOCD connects to (agent 0.13.0, QBox's debug_dap from 0.14.0).
     if (!pin.versionAtLeast(agentVersion, debugdap.MIN_AGENT)) {
-      vscode.window.showErrorMessage(`The OpenOCD debug port needs sim agent ${debugdap.MIN_AGENT} or later (this one is ${agentVersion || 'older'}). Rebuild it with "VP Studio: Build Sim Agent".`, 'Build Sim Agent')
-        .then((x) => x && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
+      agentUi.rebuildAgent(`The OpenOCD debug port needs sim agent ${debugdap.MIN_AGENT} or later (this one is ${agentVersion || 'older'}).`);
       return undefined;
     }
     try {
@@ -346,20 +345,18 @@ async function startOnce(arg, debug, traceIds, opts) {
   } catch (e) {
     vscode.window.showWarningMessage(`VP Studio: could not check the UART console ports (${e.message}).`);
   }
-  const agentLib = agentUi.simAgentLibrary();
+  const agentLib = agentUi.simAgentLibrary({ exePath });
   let agentPort;
   if ((opts.profile || opts.ftrace || opts.openocd) && !agentLib) {
-    vscode.window.showErrorMessage(`${opts.profile ? 'Profiling' : opts.ftrace ? 'The function trace' : 'The OpenOCD debug port'} needs the sim agent library. Build it with "VP Studio: Build Sim Agent".`, 'Build Sim Agent')
-      .then((x) => x && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
+    agentUi.rebuildAgent(`${opts.profile ? 'Profiling' : opts.ftrace ? 'The function trace' : 'The OpenOCD debug port'} needs the sim agent library (sim_agent.so next to the simulator).`);
     return;
   }
   if (restore && !(agentLib && pin.versionAtLeast(pin.agentVersion(agentLib + '.so'), checkpoint.MIN_AGENT))) {
-    vscode.window.showErrorMessage(`Starting from a checkpoint needs sim agent ${checkpoint.MIN_AGENT} or later. Rebuild it with "VP Studio: Build Sim Agent".`, 'Build Sim Agent')
-      .then((x) => x && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
+    agentUi.rebuildAgent(`Starting from a checkpoint needs sim agent ${checkpoint.MIN_AGENT} or later.`);
     return;
   }
   if (traceIds.length && !agentLib) {
-    vscode.window.showErrorMessage('Tracing needs the sim agent library (sim_agent.so). Build it with tools/sim-agent/build.sh, or set "vpStudio.simAgent.library".');
+    agentUi.rebuildAgent('Tracing needs the sim agent library (sim_agent.so next to the simulator, or "vpStudio.simAgent.library").');
     return;
   }
   if (agentLib) agentPort = await simagent.freePort();

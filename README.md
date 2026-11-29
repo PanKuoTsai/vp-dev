@@ -41,11 +41,11 @@ code --install-extension vp-studio-0.2.*.vsix   # vsce 依 package.json 的版�
 
 分組定義在 `lib/menu.js`，四個地方共用；新增指令時要加進去（測試會檢查每個指令都在某一組，並確認 package.json 的子選單與它一致）。
 
-1. 用 VS Code 開啟 QBox 原始碼根目錄，並先依 QBox README 建置完成。
+1. 用 VS Code 開啟 QBox 原始碼根目錄。QBox 要用 **QBox 的 VP Studio 分支**（上游 QBox 加上 VP Studio 的修正與元件，含 sim agent），以 `VP Studio: Build QBox` 或 `cmake --preset gcc && cmake --build build` 建置；說明見 [INSTALL.md](INSTALL.md) 第 3 節。
 2. 命令面板執行 `VP Studio: Create Example Platform (Ubuntu AArch64)`，存到 `platforms/ubuntu/`。位置很重要，因為描述中的 `${TOP}` 是相對於產生的 Lua 檔所在目錄。
 3. 開啟該 `.platform.json`，編輯器右上角有「Show Platform View」與「Start Simulation」。
 4. 換成自己的韌體：在平台檢視的「Software images」按 `Add image…` 選檔。ELF 會自動辨識，位址取自檔案本身；bin 需要填載入位址，可用十六進位、十進位，或 `${變數名}` 加偏移。kernel 以 bin 載入時，在「Symbol file for debugging」選 `vmlinux`。
-5. 暫停與參數檢視：先建置 sim agent（`tools/sim-agent/build.sh <qbox>/build`，QBox 版本變更後要重建）。之後「Start Simulation」會自動加入 agent 並連線，狀態列出現模擬時間；外部啟動的模擬可用 `VP Studio: Connect to Sim Agent…` 連線。協定見 `tools/sim-agent/README.md`。
+5. 暫停與參數檢視：sim agent 隨 QBox 的 VP Studio 分支一起建置（`build/sim_agent.so`，在 `platforms-vp` 旁邊），不需要另外建置。「Start Simulation」會自動加入 agent 並連線，狀態列出現模擬時間；外部啟動的模擬可用 `VP Studio: Connect to Sim Agent…` 連線。協定見 QBox 分支中的 `systemc-components/sim_agent/README.md`。
 6. 目標軟體除錯：執行 `VP Studio: Start Simulation with Target Debug Port`，再執行 `VP Studio: Add Debug Configurations`，`program` 會自動填入平台的符號檔（沒有設定時才需要手動填），然後從除錯面板附加。launch 設定使用 CDT GDB Debug Adapter 擴充套件（`eclipse-cdt.cdt-gdb-vscode`）與 `gdb-multiarch`。細節見[除錯：偵錯主控台與 gdb 終端機](docs/debugging.md)。
 
 ## 開發

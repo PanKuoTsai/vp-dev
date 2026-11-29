@@ -31,11 +31,16 @@ test('Windows: extension.js and src/ parse, local-only commands are hidden by vp
   const shown = (ctx) => menu.visible(ctx, titles).flatMap((g) => g.items.map((i) => i.command));
   const linux = shown({ 'vpStudio.localSim': true });
   const win = shown({ 'vpStudio.localSim': false });
-  for (const c of ['vpStudio.buildQbox', 'vpStudio.buildSimAgent', 'vpStudio.checkQBox', 'vpStudio.startOpenOcd', 'vpStudio.startFromCheckpoint']) {
+  for (const c of ['vpStudio.buildQbox', 'vpStudio.checkQBox', 'vpStudio.startOpenOcd', 'vpStudio.startFromCheckpoint']) {
     assert.ok(linux.includes(c) && !win.includes(c), c);
   }
-  for (const c of ['vpStudio.start', 'vpStudio.remote.selectHost', 'vpStudio.remote.buildSimAgent', 'vpStudio.remote.buildModel', 'vpStudio.buildModel', 'vpStudio.generateDeviceTree']) {
+  for (const c of ['vpStudio.start', 'vpStudio.remote.selectHost', 'vpStudio.remote.buildModel', 'vpStudio.buildModel', 'vpStudio.generateDeviceTree']) {
     assert.ok(win.includes(c), c);
+  }
+  // The sim agent is built with QBox (the VP Studio branch): no commands of its own any more.
+  const cmds = require('../package.json').contributes.commands.map((x) => x.command);
+  for (const c of ['vpStudio.buildSimAgent', 'vpStudio.remote.buildSimAgent']) {
+    assert.ok(!cmds.includes(c) && !require('../lib/menu').commands().includes(c), c);
   }
 });
 

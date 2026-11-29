@@ -51,7 +51,7 @@ Options:
                        --sim-timeout is reached or the simulator ends abnormally under it
   --snapshot           open the disk images with snapshot=on: the guest's changes are dropped
   --save-checkpoint DIR  after the steps, save a checkpoint of the simulation to DIR (needs the
-                       sim agent 0.10.0 and the libqemu patch); --exec and --wait-exit come after it
+                       sim agent 0.10.0 and the VP Studio branch of QBox); --exec and --wait-exit come after it
   --restore DIR        start from the checkpoint in DIR instead of booting. The disk images are
                        copied to DIR/run first; with --snapshot the checkpoint's own are opened
                        with snapshot=on instead (nothing copied, nothing kept)
@@ -63,7 +63,8 @@ Options:
   --profile            turn on the sim agent's sampling profiler (profile.* for --exec)
   --ftrace             turn on the sim agent's function trace (ftrace.* for --exec; recording
                        starts with ftrace.setEnabled)
-  --agent PATH|none    sim agent library (default: $VP_SIM_AGENT, then VP Studio's build folders)
+  --agent PATH|none    sim agent library (default: $VP_SIM_AGENT, then sim_agent.so next to
+                       the simulator, then older VP Studio build folders)
   --agent-port N       port for the sim agent (default: a free one)
   --dtc PATH           device tree compiler, when the platform sets devicetree.output (default: dtc)
   --log FILE           also write the console output to FILE
@@ -225,8 +226,11 @@ function parseArgs(argv) {
   return o;
 }
 
-/** Sim agent library, without ".so", or undefined. explicit: --agent value. */
-function agentLibrary(explicit, env = process.env) {
+/**
+ * Sim agent library, without ".so", or undefined. explicit: --agent value;
+ * exe: the simulator (the VP Studio branch of QBox builds the agent next to it).
+ */
+function agentLibrary(explicit, env = process.env, exe = undefined) {
   const pick = explicit !== undefined ? explicit : env.VP_SIM_AGENT;
   if (pick === 'none') return { lib: undefined, why: 'disabled with --agent none' };
   if (pick) {
@@ -234,8 +238,8 @@ function agentLibrary(explicit, env = process.env) {
     if (!fs.existsSync(f)) throw new UsageError(`sim agent library not found: ${f}`);
     return { lib: path.resolve(f).slice(0, -3) };
   }
-  const f = launch.findBuilt(launch.buildDirs(ROOT), 'sim-agent', 'sim_agent.so') || launch.findBuilt(launch.buildDirs(ROOT), 'sim-agent', 'vp_sim_agent.so');
-  return f ? { lib: f.slice(0, -3) } : { lib: undefined, why: 'not built (run "VP Studio: Build Sim Agent", or tools/sim-agent/build.sh <qbox>/build)' };
+  const f = launch.findAgent({ exePath: exe, dirs: launch.buildDirs(ROOT) });
+  return f ? { lib: f.slice(0, -3) } : { lib: undefined, why: `not built (${exe ? `no sim_agent.so next to ${exe}; ` : ''}build the VP Studio branch of QBox, which builds build/sim_agent.so)` };
 }
 
 /** Environment variable name for a host port variable: HOST_PORT_SSH -> VP_HOST_PORT_SSH. */
@@ -375,7 +379,7 @@ function perfSetup(o, platformFile, log) {
     return EXIT.SETUP;
   }
   if (!fs.existsSync(path.join(path.dirname(exe), `${perf.LIBRARY}.so`))) {
-    log(`${path.dirname(exe)} has no ${perf.LIBRARY}.so: build QBox with VP Studio's patch 0003 (tools/qbox-pin/build-qbox.sh)`);
+    log(`${path.dirname(exe)} has no ${perf.LIBRARY}.so: build the VP Studio branch of QBox, which has the perf models (tools/qbox-pin/build-qbox.sh)`);
     return EXIT.SETUP;
   }
   let catalog;
@@ -543,7 +547,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
 
   let agent;
   try {
-    agent = agentLibrary(o.agent);
+    agent = agentLibrary(o.agent, process.env, exe);
   } catch (e) {
     log(e.message);
     return EXIT.SETUP;
@@ -555,7 +559,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     return EXIT.SETUP;
   }
   if ((o.saveCheckpoint || o.restore) && !pin.versionAtLeast(pin.agentVersion(agent.lib + '.so'), checkpoint.MIN_AGENT)) {
-    log(`checkpoints need sim agent ${checkpoint.MIN_AGENT} or later; rebuild it (tools/sim-agent/build.sh <qbox>/build)`);
+    log(`checkpoints need sim agent ${checkpoint.MIN_AGENT} or later; rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
     return EXIT.SETUP;
   }
   if (!agent.lib) log(`running without the sim agent: ${agent.why}`);
@@ -591,7 +595,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   if (agent.lib && (o.exceptions || o.profile || o.ftrace)) {
     const version = pin.agentVersion(agent.lib + '.so');
     if (o.exceptions && !pin.versionAtLeast(version, '0.15.0')) {
-      log(`--exceptions needs sim agent 0.15.0 or later (this one is ${version || 'older'}); rebuild it (tools/sim-agent/build.sh <qbox>/build)`);
+      log(`--exceptions needs sim agent 0.15.0 or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
     const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions }, pin.versionAtLeast);

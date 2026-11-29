@@ -6,7 +6,7 @@
 |---|---|---|
 | `vpStudio.executable` | `build/platforms-vp` | 模擬器執行檔；用容器時填 `tools/container/run.sh` 的絕對路徑 |
 | `vpStudio.catalog` | 內附目錄 | 檢查模組型別、埠與參數用的 QBox 元件目錄；可填路徑換成自己產生的目錄，填 `none` 關閉 |
-| `vpStudio.simAgent.library` | 擴充套件資料夾內的 `tools/sim-agent/vp_sim_agent.so` | sim agent 函式庫；可填路徑換成別處建置的版本，填 `none` 不加入。打包的 .vsix 不含此檔，需自行建置後填路徑 |
+| `vpStudio.simAgent.library` | 模擬器旁的 `sim_agent.so` | sim agent 函式庫；空白時用模擬器旁的 `sim_agent.so`（QBox 的 VP Studio 分支建置時一起產生），沒有時才用以前版本 VP Studio 自己建置的（擴充套件使用者資料夾的 `build/sim-agent/`）。可填路徑換成別處建置的版本，填 `none` 不加入 |
 | `vpStudio.workingDirectory` | 工作區資料夾 | 啟動目錄 |
 | `vpStudio.dtc` | `dtc` | device tree 編譯器 |
 | `vpStudio.perf.timeoutSeconds` | `600` | 效能實驗每次執行的時間上限（秒，實際時間）；掃描檔的 `timeoutSeconds` 優先 |

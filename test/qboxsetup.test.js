@@ -26,97 +26,95 @@ test('Build QBox, first build: QBox folder, CPM source cache and build-qbox.sh a
     assert.deepStrictEqual(qs.cacheChoices(q, '').map((x) => x.id), ['none', 'choose']);
     fs.mkdirSync(path.join(q, 'packages'));
     assert.deepStrictEqual(qs.cacheChoices(q, '/cache/cpm').map((x) => [x.id, x.dir]), [['env', '/cache/cpm'], ['packages', path.join(q, 'packages')], ['none', null], ['choose', undefined]]);
-    // Only QBox is built here: no catalog, no sim agent.
-    assert.deepStrictEqual(qs.buildArgs({ script: '/s/build-qbox.sh', src: q }), ['/s/build-qbox.sh', '--no-catalog', '--no-agent', q]);
-    assert.deepStrictEqual(qs.buildArgs({ script: 's', src: q, cache: '/c', targets: 'aarch64', jobs: 4 }), ['s', '--no-catalog', '--no-agent', '--jobs', '4', '--targets', 'aarch64', '--cpm-cache', '/c', q]);
+    // Only QBox is built here (no catalog); QBox's build makes the sim agent.
+    assert.deepStrictEqual(qs.buildArgs({ script: '/s/build-qbox.sh', src: q }), ['/s/build-qbox.sh', '--no-catalog', q]);
+    assert.deepStrictEqual(qs.buildArgs({ script: 's', src: q, cache: '/c', targets: 'aarch64', jobs: 4 }), ['s', '--no-catalog', '--jobs', '4', '--targets', 'aarch64', '--cpm-cache', '/c', q]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
   // The script takes the options.
   const sh = fs.readFileSync(path.join(__dirname, '..', 'tools', 'qbox-pin', 'build-qbox.sh'), 'utf8');
-  assert.ok(sh.includes('--cpm-cache) cpm="$2"') && sh.includes('--no-agent) agent=0') && sh.includes('-DCPM_SOURCE_CACHE='));
-  // build-info.json goes into the build folder, and DEST/vp-studio is made only
-  // for the agent or the catalog: Build QBox (--no-agent --no-catalog) leaves no
-  // untracked folder in the QBox source tree (2026-11-21).
+  assert.ok(sh.includes('--cpm-cache) cpm="$2"') && sh.includes('-DCPM_SOURCE_CACHE='));
+  // No patches and no separate agent build: the VP Studio branch of QBox has both.
+  assert.ok(!/apply-patch|vp_apply_patch|git apply|sim-agent\/build\.sh/.test(sh));
+  assert.ok(sh.includes('--no-agent|--no-patches)') && sh.includes('--force) force=1'));
+  assert.ok(sh.includes('systemc-components/sim_agent/CMakeLists.txt') && sh.includes('"$dest/build/sim_agent.so"'));
+  // build-info.json and the catalog go into the build folder: nothing is written
+  // into the QBox source tree (its vp-studio/ folder is the branch's own docs).
   assert.ok(sh.includes('"$dest/build/vp-studio-build-info.json"') && !sh.includes('$out/build-info.json'));
-  assert.ok(sh.includes('if [ "$agent" = 1 ] || [ "$catalog" = 1 ]; then mkdir -p "$out"; fi'));
+  assert.ok(sh.includes('out="$dest/build/vp-studio"') && !sh.includes('out="$dest/vp-studio"'));
   assert.ok(!/^mkdir -p "\$out"$/m.test(sh));
   const ex = fs.readFileSync(path.join(__dirname, '..', 'tools', 'container', 'extract.sh'), 'utf8');
   assert.ok(ex.includes('/opt/qbox/build/vp-studio-build-info.json'));
 });
 
-test('QBox patch 0002: VP Studio components as a patch, registered in the pin, detected applied or not', () => {
+test('Build QBox: only the VP Studio branch of QBox is built (it has the sim agent and VP Studio\'s components)', () => {
   const pinLib = require('../lib/setup/pin');
   const qs = require('../lib/setup/qboxsetup');
   const os = require('os');
   const pin = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'qbox.pin.json'), 'utf8'));
-  const rel = 'patches/qbox/0002-vp-studio-probes-debug-dap.patch';
-  assert.ok(pin.qbox.patches.includes(rel));
-  for (const p of pin.qbox.patches.concat(pin.libqemu.patches)) assert.ok(fs.existsSync(path.join(__dirname, '..', p)), p);
-  const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-  for (const f of ['probes/include/probes.h', 'probes/src/probes.cc', 'debug_dap/include/debug_dap.h', 'debug_dap/src/debug_dap.cc']) assert.ok(text.includes('+++ b/systemc-components/' + f), f);
-  assert.ok(text.includes('+add_subdirectory(probes)') && text.includes('+add_subdirectory(debug_dap)'));
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-patch-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-branch-'));
   try {
     const q = path.join(root, 'qbox');
     fs.mkdirSync(path.join(q, 'systemc-components'), { recursive: true });
     fs.writeFileSync(path.join(q, 'CMakePresets.json'), '{}');
-    fs.writeFileSync(path.join(q, 'systemc-components', 'CMakeLists.txt'), 'add_subdirectory(uart)\n');
-    // A clean QBox: the files the patch creates are missing, so "not applied" (was "unknown").
-    assert.strictEqual(pinLib.patchApplied(text, q), false);
-    const mini = '--- a/x.txt\n+++ b/x.txt\n@@\n+added line\n--- /dev/null\n+++ b/new/y.txt\n@@\n+new file line\n';
-    fs.writeFileSync(path.join(q, 'x.txt'), 'added line\n');
-    assert.strictEqual(pinLib.patchApplied(mini, q), false);
-    fs.mkdirSync(path.join(q, 'new')); fs.writeFileSync(path.join(q, 'new', 'y.txt'), 'new file line\n');
-    assert.strictEqual(pinLib.patchApplied(mini, q), true);
-    // Build QBox: with the patch in the pin, a QBox without the components still builds the agent when the patches are applied.
-    const st = qs.inspect(q, { pin });
-    assert.strictEqual(st.hasProbes, false);
-    assert.strictEqual(st.probesPatch, true);
+    // Upstream QBox: an error that says what to do.
+    let st = qs.inspect(q, { pin });
+    assert.strictEqual(st.vpBranch, false);
+    assert.strictEqual(pinLib.isVpBranch(q), false);
     const f = qs.defaults(st, pin, 4, {});
-    assert.strictEqual(f.agent, true);
-    const agentWarn = (form) => qs.check(form, st).warnings.filter((w) => /VP Studio components/.test(w));
-    assert.deepStrictEqual(agentWarn(f), []);
-    assert.ok(/turn on "Apply the patches"/.test(agentWarn(Object.assign({}, f, { patches: false }))[0]));
-    // The agent is built against the QBox VP Studio uses: warn when that is another one and this one is not taken.
-    const other = { simulator: '/elsewhere/build/platforms-vp' };
-    assert.ok(qs.check(Object.assign({}, f, { useForSim: false }), st, other).warnings.some((w) => /not built/.test(w)));
-    assert.ok(!qs.check(Object.assign({}, f, { useForSim: true }), st, other).warnings.some((w) => /not built/.test(w)));
-    assert.ok(!qs.check(Object.assign({}, f, { useForSim: false }), st, { simulator: path.join(q, 'build', 'platforms-vp') }).warnings.some((w) => /not built/.test(w)));
-    const empty = qs.inspect(path.join(root, 'new-clone'), { pin });
-    assert.strictEqual(qs.defaults(empty, pin, 4, {}).agent, true);
+    assert.strictEqual(f.patches, undefined);
+    assert.strictEqual(f.agent, undefined);
+    let c = qs.check(f, st);
+    assert.strictEqual(c.errors.length, 1);
+    assert.ok(c.errors[0].startsWith(`QBox at ${q} is not the VP Studio branch (no systemc-components/sim_agent)`), c.errors[0]);
+    assert.ok(/not published yet/.test(c.errors[0]) || /Check it out from/.test(c.errors[0]), c.errors[0]);
+    // Checking out the pinned commit may fix it: a warning, build-qbox.sh checks again.
+    const away = Object.assign({}, st, { head: 'b'.repeat(40), atPin: false });
+    c = qs.check(Object.assign({}, f, { checkout: true }), away);
+    assert.deepStrictEqual(c.errors, []);
+    assert.ok(c.warnings.some((w) => /makes it the VP Studio branch/.test(w)));
+    // The VP Studio branch: no error, and the sim agent is one of its products.
+    fs.mkdirSync(path.join(q, 'systemc-components', 'sim_agent'));
+    fs.mkdirSync(path.join(q, 'systemc-components', 'probes'));
+    fs.writeFileSync(path.join(q, 'systemc-components', 'sim_agent', 'CMakeLists.txt'), '');
+    st = qs.inspect(q, { pin });
+    assert.strictEqual(st.vpBranch, true);
+    assert.deepStrictEqual(qs.check(f, st).errors, []);
+    assert.deepStrictEqual(st.products.map((p) => p.file), ['platforms-vp', 'sim_agent.so', 'probes.so', 'debug_dap.so', 'perf.so']);
+    assert.deepStrictEqual([st.agent.lib, st.agent.exists, st.agent.version], [path.join(q, 'build', 'sim_agent.so'), false, null]);
+    fs.mkdirSync(path.join(q, 'build'));
+    fs.writeFileSync(path.join(q, 'build', 'sim_agent.so'), '');
+    fs.writeFileSync(path.join(q, 'build', 'sim_agent.json'), JSON.stringify({ version: '0.16.1', qbox: { commit: pin.qbox.commit } }));
+    assert.deepStrictEqual([qs.inspect(q, { pin }).agent.exists, qs.inspect(q, { pin }).agent.version], [true, '0.16.1']);
+    assert.ok(!('patches' in st) && !('probesPatch' in st));
+    // An empty folder: cloned only when the pin names a repository.
+    const empty = path.join(root, 'new-clone');
+    const est = qs.inspect(empty, { pin: Object.assign({}, pin, { qbox: Object.assign({}, pin.qbox, { repository: null }) }) });
+    assert.strictEqual(est.kind, 'empty');
+    const ee = qs.check(qs.defaults(est, pin, 4, {}), est).errors;
+    assert.ok(ee.length === 1 && /cannot clone the VP Studio branch of QBox .* it is not published yet/.test(ee[0]) && ee[0].includes('git clone -b vp-studio'), ee[0]);
+    const withRepo = qs.inspect(empty, { pin: Object.assign({}, pin, { qbox: Object.assign({}, pin.qbox, { repository: 'https://example.com/qbox.git' }) }) });
+    assert.deepStrictEqual(qs.check(qs.defaults(withRepo, pin, 4, {}), withRepo).errors, []);
+    assert.ok(/Check it out from https:\/\/example\.com\/qbox\.git/.test(qs.branchHowTo(withRepo)));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('QBox patch 0003: the perf models, registered after 0002, away from 0002\'s lines', () => {
-  const pin = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'qbox.pin.json'), 'utf8'));
-  const rel = 'patches/qbox/0003-vp-studio-perf-models.patch';
-  assert.ok(pin.qbox.patches.indexOf(rel) > pin.qbox.patches.indexOf('patches/qbox/0002-vp-studio-probes-debug-dap.patch'));
-  const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-  assert.match(text, /^From: VP Studio\nSubject: \[PATCH\] systemc-components: add VP Studio's perf models\n/);
-  for (const f of ['perf/CMakeLists.txt', 'perf/README.md', 'perf/include/perf.h', 'perf/src/perf.cc']) assert.ok(text.includes('+++ b/systemc-components/' + f), f);
-  for (const t of ['traffic_gen', 'at_bus', 'dram_ctrl', 'perf_stats']) assert.ok(text.includes(`GSC_MODULE_REGISTER_C(${t})`), t);
-  // The CMakeLists line goes at the end of the file, more than 3 lines from 0002's: build-qbox.sh
-  // recognises an applied patch with "git apply --reverse --check", which needs each patch's context intact.
-  const hunk = /\+\+\+ b\/systemc-components\/CMakeLists\.txt\n(@@[^\n]*\n(?:[ +-][^\n]*\n)+)/.exec(text)[1];
-  assert.ok(hunk.includes('+add_subdirectory(perf)') && !/probes|debug_dap|realtimelimiter/.test(hunk));
-  // The catalog knows the types, from perf.so.
+test('Build QBox: the perf models (perf.so of the VP Studio branch) are in the catalog', () => {
   const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
   for (const t of ['traffic_gen', 'at_bus', 'dram_ctrl', 'perf_stats']) assert.strictEqual(cat.modules[t].library, 'perf.so', t);
   assert.deepStrictEqual(cat.modules.at_bus.introspection.ports.map((p) => [p.name, p.kind]), [['target_socket', 'tlm_target'], ['initiator_socket', 'tlm_initiator']]);
   assert.ok(cat.modules.dram_ctrl.introspection.params.some((p) => p.name === 'scheduler' && p.default === 'fr_fcfs'));
   // Add Module writes the library: the types are not named like it.
   assert.deepStrictEqual(require('../lib/platform/modules').moduleDef(cat, 'traffic_gen'), { type: 'traffic_gen', dylib: 'perf' });
-  // perf 1.1.0: QoS per master on at_bus, priority scheduling in dram_ctrl; perf.so and lib/analysis/qos.js know the same keys.
+  // perf 1.1.0: QoS per master on at_bus, priority scheduling in dram_ctrl.
   assert.ok(cat.modules.at_bus.introspection.params.some((p) => p.name === 'masters' && p.default === ''));
   assert.ok(cat.modules.dram_ctrl.introspection.params.some((p) => p.name === 'qos' && p.default === false));
-  assert.match(text, /PERF_VERSION "1\.2\.0"/);
   // perf 1.2.0: a crossbar, and buses behind buses.
   assert.ok(cat.modules.at_bus.introspection.params.some((p) => p.name === 'topology' && p.default === 'shared'));
   assert.ok(cat.modules.at_bus.introspection.params.some((p) => p.name === 'input_queue' && p.default === 1));
-  for (const k of Object.keys(require('../lib/analysis/qos').KEYS)) assert.ok(text.includes(`k == "${k}"`), k);
 });
 
 test('Build QBox: CMake Tools configuring QBox by itself, and turning it off', () => {
@@ -155,11 +153,11 @@ test('Build QBox: CMake Tools configuring QBox by itself, and turning it off', (
     fs.mkdirSync(path.join(q, 'build', '.cmake', 'api', 'v1', 'query', 'client-vscode'), { recursive: true });
     const st = qs.inspect(q, { cmakeTools: { installed: true } });
     assert.strictEqual(st.cmakeTools.configuredBy, true);
-    const w = qs.check({ src: q, targets: ['aarch64'], cache: { mode: 'none' }, patches: true, checkout: false, agent: false }, st).warnings.filter((x) => /CMake Tools/.test(x));
+    const w = qs.check({ src: q, targets: ['aarch64'], cache: { mode: 'none' }, checkout: false }, st).warnings.filter((x) => /CMake Tools/.test(x));
     assert.strictEqual(w.length, 1);
     assert.ok(/has configured this build directory before/.test(w[0]));
     fs.writeFileSync(f, qs.cmakeToolsOffText('{}'));
-    assert.ok(!qs.check({ src: q, targets: ['aarch64'], cache: { mode: 'none' }, patches: true, checkout: false, agent: false }, qs.inspect(q, { cmakeTools: { installed: true } })).warnings.some((x) => /CMake Tools/.test(x)));
+    assert.ok(!qs.check({ src: q, targets: ['aarch64'], cache: { mode: 'none' }, checkout: false }, qs.inspect(q, { cmakeTools: { installed: true } })).warnings.some((x) => /CMake Tools/.test(x)));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -171,34 +169,31 @@ test('Build QBox view: what the build directory was configured with, defaults th
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-qbox-view-'));
   try {
     const q = path.join(root, 'qbox');
-    fs.mkdirSync(path.join(q, 'systemc-components'), { recursive: true });
+    fs.mkdirSync(path.join(q, 'systemc-components', 'sim_agent'), { recursive: true });
+    fs.mkdirSync(path.join(q, 'systemc-components', 'probes'));
+    fs.writeFileSync(path.join(q, 'systemc-components', 'sim_agent', 'CMakeLists.txt'), '');
     fs.mkdirSync(path.join(q, 'packages'));
     fs.writeFileSync(path.join(q, 'CMakePresets.json'), JSON.stringify({ configurePresets: [
       { name: '_base', hidden: true }, { name: 'gcc', displayName: 'GCC (Release, Make)' }, { name: 'gcc-debug' }, { name: 'clang' }, { name: 'mac' }, { name: 'win-gcc' }] }));
     assert.deepStrictEqual(qs.presets(q).map((p) => p.name), ['gcc', 'gcc-debug', 'clang']);
     // Not configured yet: the pin decides.
-    const pin = { qbox: { commit: 'a'.repeat(40), patches: [] }, build: { preset: 'gcc', libqemuTargets: ['aarch64', 'riscv64'] } };
-    let st = qs.inspect(q, { pin, studioDir: root });
+    const pin = { qbox: { commit: 'a'.repeat(40) }, build: { preset: 'gcc', libqemuTargets: ['aarch64', 'riscv64'] } };
+    let st = qs.inspect(q, { pin });
     assert.strictEqual(st.cache.configured, false);
     let f = qs.defaults(st, pin, 4);
-    assert.deepStrictEqual([f.preset, f.targets, f.cache.mode, f.checkout, f.patches], ['gcc', ['aarch64', 'riscv64'], 'none', false, true]);
-    // No VP Studio components in this QBox: the sim agent (linked to probes.so) is not built by default, and asking for it warns.
-    assert.deepStrictEqual([st.hasProbes, f.agent], [false, false]);
-    assert.ok(/cannot be built/.test(qs.check(Object.assign({}, f, { agent: true }), st).warnings.join(' ')));
-    fs.mkdirSync(path.join(q, 'systemc-components', 'probes'));
-    assert.strictEqual(qs.defaults(qs.inspect(q, { pin, studioDir: root }), pin, 4).agent, true);
+    assert.deepStrictEqual([f.preset, f.targets, f.cache.mode, f.checkout], ['gcc', ['aarch64', 'riscv64'], 'none', false]);
     // Configured (as the user's QBox): aarch64 only, a lower-case packages cache, GCC Release.
     fs.mkdirSync(path.join(q, 'build'));
     fs.writeFileSync(path.join(q, 'build', 'CMakeCache.txt'), [
       'CMAKE_BUILD_TYPE:STRING=Release', 'CMAKE_CXX_COMPILER:FILEPATH=/usr/lib/ccache/c++', 'LIBQEMU_TARGETS:UNINITIALIZED=aarch64',
       `CPM_SOURCE_CACHE:PATH=${path.join(q, 'packages')}`, 'CMAKE_GENERATOR:INTERNAL=Unix Makefiles'].join('\n'));
-    st = qs.inspect(q, { pin, studioDir: root });
+    st = qs.inspect(q, { pin });
     assert.deepStrictEqual([st.cache.compiler, st.cache.buildType, st.cache.targets, st.cache.preset], ['gcc', 'Release', ['aarch64'], 'gcc']);
     f = qs.defaults(st, pin, 4);
     // Defaults are the configured settings, so Build changes nothing (no rebuild of other targets).
     assert.deepStrictEqual([f.preset, f.targets, f.cache.mode, f.cache.dir], ['gcc', ['aarch64'], 'packages', path.join(q, 'packages')]);
     assert.deepStrictEqual(qs.check(f, st), { errors: [], warnings: [], changes: [] });
-    assert.deepStrictEqual(qs.argsFor(f, 'b.sh'), ['b.sh', '--no-catalog', '--no-agent', '--jobs', '4', '--preset', 'gcc', '--targets', 'aarch64', '--cpm-cache', path.join(q, 'packages'), '--no-checkout', q]);
+    assert.deepStrictEqual(qs.argsFor(f, 'b.sh'), ['b.sh', '--no-catalog', '--jobs', '4', '--preset', 'gcc', '--targets', 'aarch64', '--cpm-cache', path.join(q, 'packages'), '--no-checkout', q]);
     // Changes are listed; a compiler change is refused (CMake cannot do it in place).
     const g = Object.assign({}, f, { targets: ['aarch64', 'riscv64'], preset: 'gcc-debug', cache: { mode: 'none', dir: null } });
     const c = qs.check(g, st);
@@ -207,13 +202,12 @@ test('Build QBox view: what the build directory was configured with, defaults th
     assert.ok(/QEMU targets aarch64 → aarch64, riscv64/.test(c.changes.join(' ')) && /Release → Debug/.test(c.changes.join(' ')) && /package cache .* → none/.test(c.changes.join(' ')));
     assert.ok(/cannot change the compiler/.test(qs.check(Object.assign({}, f, { preset: 'clang' }), st).errors[0]));
     assert.ok(/at least one QEMU target/.test(qs.check(Object.assign({}, f, { targets: [] }), st).errors[0]));
-    assert.ok(/patches are not applied/.test(qs.check(Object.assign({}, f, { patches: false }), st).warnings[0]));
     // Not at the pinned commit: a warning; checking out over local changes: refused.
     const other = Object.assign({}, st, { head: 'b'.repeat(40), pinned: 'a'.repeat(40), atPin: false, dirty: true });
     assert.ok(/not the pinned/.test(qs.check(f, other).warnings[0]));
     assert.ok(/commit or stash/.test(qs.check(Object.assign({}, f, { checkout: true }), other).errors[0]));
-    const a2 = qs.argsFor(Object.assign({}, f, { checkout: true, patches: false }), 'b.sh');
-    assert.ok(a2.includes('--no-patches') && !a2.includes('--no-checkout') && a2[a2.length - 1] === q);
+    const a2 = qs.argsFor(Object.assign({}, f, { checkout: true }), 'b.sh');
+    assert.ok(!a2.includes('--no-patches') && !a2.includes('--no-agent') && !a2.includes('--no-checkout') && a2[a2.length - 1] === q);
     // QBox's own Packages folder is not passed (QBox uses it by itself).
     assert.strictEqual(qs.cacheDir({ src: q, cache: { mode: 'Packages', dir: path.join(q, 'Packages') } }), null);
     assert.strictEqual(qs.commandLine(['bash', "/a b/it's"]), "bash '/a b/it'\\''s'");
@@ -228,9 +222,12 @@ test('Build QBox view: the page script compiles, no style attributes, stable ids
   assert.ok(scripts.length === 1);
   assert.doesNotThrow(() => new Function(scripts[0]));
   assert.ok(!/<[^>]+\sstyle=/.test(html));
-  for (const id of ['src', 'src-browse', 'checkout', 'preset', 'targets', 'jobs', 'cache', 'cache-dir', 'cache-browse', 'patches', 'plist', 'agent', 'useForSim', 'msgs', 'cmd', 'build', 'move']) {
+  for (const id of ['src', 'src-browse', 'checkout', 'preset', 'targets', 'jobs', 'cache', 'cache-dir', 'cache-browse', 'useForSim', 'msgs', 'cmd', 'build', 'move']) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
+  // No patch options and no separate sim agent build any more.
+  for (const id of ['patches', 'plist', 'agent']) assert.ok(!html.includes(`id="${id}"`), id);
+  assert.ok(!html.includes('buildSimAgent'));
   assert.ok(html.includes("post({ type: 'ready' })") && html.includes("post({ type: 'build' })"));
 });
 
@@ -251,7 +248,7 @@ test('Build QBox: host packages from check-deps.sh stop the build, with the apt 
   // check(): an error (Build stays off) that names the packages and the command.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-deps-'));
   try {
-    const form = { src: tmp, preset: 'gcc', targets: ['aarch64'], cache: { mode: 'none' }, patches: true, agent: false, useForSim: true };
+    const form = { src: tmp, preset: 'gcc', targets: ['aarch64'], cache: { mode: 'none' }, useForSim: true };
     const st = qs.inspect(tmp);
     const c = qs.check(form, st, { deps: d });
     const e = c.errors.find((x) => /^This host lacks/.test(x));
@@ -272,6 +269,7 @@ test('Build QBox: host packages from check-deps.sh stop the build, with the apt 
   for (const w of ['libelf', 'libzip', 'glib-2.0', 'pixman-1', 'slirp', 'sdl2', 'epoxy', 'libjpeg', 'virglrenderer']) assert.ok(p.missing.some((i) => i.what === w), w);
   for (const w of ['cmake', 'git', 'make', 'clang', 'clang++', 'ld.lld', 'libfdt.h', 'asio.hpp', 'python3 venv']) assert.ok(p.items.some((i) => i.what === w), w);
   assert.ok(!p.items.some((i) => i.what === 'gcc'));
+  assert.ok(!p.items.some((i) => i.what === 'patch'), 'the libqemu patch is applied with git');
   const human = cp.spawnSync('bash', [script], { encoding: 'utf8', env: Object.assign({}, process.env, { PKG_CONFIG_LIBDIR: '/nonexistent', PKG_CONFIG_PATH: '' }) });
   assert.strictEqual(human.status, 1);
   assert.ok(/libzip  \(package libzip-dev\)/.test(human.stderr), human.stderr);

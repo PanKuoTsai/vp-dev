@@ -11,6 +11,7 @@ const common = require('./common');
 const platformFiles = require('./platformFiles');
 const simUi = require('./simUi');
 const profileUi = require('./profileUi');
+const agentUi = require('./agentUi');
 
 async function cmdStartFtrace(arg) {
   const uri = await platformFiles.pickPlatform(arg);
@@ -22,7 +23,7 @@ async function cmdStartFtrace(arg) {
 async function ftraceStatus() {
   if (!shared.agent) { vscode.window.showErrorMessage('No simulation is connected. Start one with "VP Studio: Start Simulation with Function Trace".'); return undefined; }
   if (!shared.agentMethods.includes('ftrace.getStatus')) {
-    vscode.window.showErrorMessage(`This sim agent has no function trace (that needs agent ${ftrace.MIN_AGENT}). Run "VP Studio: Build Sim Agent" and start again.`);
+    agentUi.rebuildAgent(`This sim agent has no function trace (that needs agent ${ftrace.MIN_AGENT}).`);
     return undefined;
   }
   const st = await shared.agent.request('ftrace.getStatus');

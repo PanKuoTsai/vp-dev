@@ -1,9 +1,9 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-11-28T11:46:02Z",
+  "generated": "2026-11-29T04:43:43Z",
   "qbox": {
-    "commit": "1dd01f4b1fbf8ecddf10093a992807369ea161ef",
-    "dirty": true,
+    "commit": "4db6a03dfb09964f3a7d719a38bcfbc6573e2b7c",
+    "dirty": false,
     "libdir": "<qbox>/build"
   },
   "libraryErrors": [],
@@ -1524,7 +1524,7 @@
       "introspection": {
         "status": "failed",
         "reason": "killed by signal Aborted",
-        "log": "        SystemC 3.0.2-Accellera --- Nov 28 2026 19:28:53\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\n\nFatal: platform.dut: node_exe_path CCI parameter is not set!\nIn file: <qbox>/systemc-components/component_constructor/include/component_constructor.h:43\n\nInfo: (I99) simulation aborted\n"
+        "log": "        SystemC 3.0.2-Accellera --- Nov 29 2026 12:10:17\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\n\nFatal: platform.dut: node_exe_path CCI parameter is not set!\nIn file: <qbox>/systemc-components/component_constructor/include/component_constructor.h:43\n\nInfo: (I99) simulation aborted\n"
       },
       "hint": "Loads the shared library named by node_exe_path (and needs node_name) in its constructor, so it cannot be introspected without a real component."
     },
@@ -5200,7 +5200,7 @@
       "introspection": {
         "status": "failed",
         "reason": "killed by signal Aborted",
-        "log": "\n        SystemC 3.0.2-Accellera --- Nov 28 2026 19:28:53\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nterminate called after throwing an instance of 'sc_core::sc_report'\n  what():  Error: cciutils.find_sc_obj: Unable to find platform.dep_reg_router.reg_router in sc_object platform.dep_reg_router\nIn file: <qbox>/systemc-components/common/src/cciutils.cc:39\n"
+        "log": "\n        SystemC 3.0.2-Accellera --- Nov 29 2026 12:10:17\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\nterminate called after throwing an instance of 'sc_core::sc_report'\n  what():  Error: cciutils.find_sc_obj: Unable to find platform.dep_reg_router.reg_router in sc_object platform.dep_reg_router\nIn file: <qbox>/systemc-components/common/src/cciutils.cc:39\n"
       },
       "hint": "Arguments are a container holding a reg_router and a gs_memory for the registers; not introspected."
     },
@@ -11745,7 +11745,7 @@
       "introspection": {
         "status": "failed",
         "reason": "killed by signal Aborted",
-        "log": "        SystemC 3.0.2-Accellera --- Nov 28 2026 19:28:53\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\n\nFatal: platform.dut: py_module_dir and py_module_name parameters shouldn't be empty!\nIn file: <qbox>/systemc-components/python_binder/src/python_binder.cc:392\n\nInfo: (I99) simulation aborted\n"
+        "log": "        SystemC 3.0.2-Accellera --- Nov 29 2026 12:10:17\n        Copyright (c) 1996-2025 by all Contributors,\n        ALL RIGHTS RESERVED\n\nFatal: platform.dut: py_module_dir and py_module_name parameters shouldn't be empty!\nIn file: <qbox>/systemc-components/python_binder/src/python_binder.cc:392\n\nInfo: (I99) simulation aborted\n"
       },
       "hint": "Imports the Python module named by py_module_dir and py_module_name in its constructor, so it cannot be introspected without a real module."
     },
@@ -13400,6 +13400,112 @@
             "type": "bool",
             "default": true,
             "description": "Record from the start; trace.setPoints turns it on and off while running"
+          }
+        ],
+        "subModules": []
+      }
+    },
+    "sim_agent": {
+      "library": "sim_agent.so",
+      "isContainer": false,
+      "source": "systemc-components/sim_agent/src/sim_agent.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "sim_agent",
+        "ports": [
+          {
+            "name": "bus",
+            "kind": "tlm_initiator",
+            "vector": true,
+            "defaultSize": 0,
+            "cppType": "sc_core::sc_vector<tlm_utils::simple_initiator_socket<sim_agent, 32u, tlm::tlm_base_protocol_types> >"
+          }
+        ],
+        "params": [
+          {
+            "name": "buses",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Number of bus_N initiator sockets, each bound to a router, for mem.read and mem.write"
+          },
+          {
+            "name": "exceptions",
+            "type": "bool",
+            "default": false,
+            "description": "Record the exceptions and interrupts the vCPUs take, and stop on the ones asked for (exc.*; needs the libidlinker plugin, see profile_id)"
+          },
+          {
+            "name": "exceptions_buffer",
+            "type": "unsigned long",
+            "default": 4096,
+            "description": "Exception and interrupt events kept (the newest)"
+          },
+          {
+            "name": "ftrace",
+            "type": "bool",
+            "default": false,
+            "description": "Instrument guest calls and returns for the function trace (ftrace.*; needs the libidlinker plugin, see profile_id)"
+          },
+          {
+            "name": "ftrace_buffer",
+            "type": "unsigned long",
+            "default": 262144,
+            "description": "Function trace records kept per vCPU (32 bytes each; the newest are kept)"
+          },
+          {
+            "name": "host",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "127.0.0.1",
+            "description": "Address to listen on"
+          },
+          {
+            "name": "plugin_qemu",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Name of the QEMU instance whose libidlinker plugin writes profile_id (the plugin id is only valid there); empty: the first one"
+          },
+          {
+            "name": "port",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "TCP port to listen on; 0 picks a free port (printed at start)"
+          },
+          {
+            "name": "profile",
+            "type": "bool",
+            "default": false,
+            "description": "Sample the guest software's program counter (needs the libidlinker plugin, see profile_id)"
+          },
+          {
+            "name": "profile_id",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "QEMU plugin id, written by libidlinker (-plugin libidlinker.so,key=<this parameter>)"
+          },
+          {
+            "name": "profile_period",
+            "type": "unsigned long",
+            "default": 10000,
+            "description": "Instructions per vCPU between two samples"
+          },
+          {
+            "name": "restore_from",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Checkpoint folder (ckpt.save) to load right after the simulation starts"
+          },
+          {
+            "name": "restore_paused",
+            "type": "bool",
+            "default": false,
+            "description": "Stay paused after restoring a checkpoint"
+          },
+          {
+            "name": "watch_debugger",
+            "type": "bool",
+            "default": true,
+            "description": "Stop SystemC time while a debugger has the QEMU VM stopped (state \"halted\")"
           }
         ],
         "subModules": []

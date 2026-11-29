@@ -21,8 +21,7 @@ function draw() {
   const stats = $('stats'); stats.textContent = '';
   stats.append(stat('QBox commit', st.head ? short(st.head) : st.kind === 'empty' ? 'to clone' : '–', st.atPin ? 'the pinned commit' : st.head ? 'pinned ' + short(st.pinned) : '', st.head && !st.atPin ? 'warn' : ''));
   stats.append(stat('Build directory', st.cache && st.cache.configured ? (st.cache.preset + (st.cache.targets ? ' · ' + st.cache.targets.join(', ') : '')) : 'not configured', st.cache && st.cache.configured ? (st.cache.cpm ? 'cache ' + st.cache.cpm : 'no package cache') : ''));
-  const ap = st.patches.filter((p) => p.applied === true).length;
-  stats.append(stat('Patches', st.patches.length ? ap + ' / ' + st.patches.length : '–', 'applied', st.patches.length && ap < st.patches.length ? 'warn' : ''));
+  stats.append(stat('VP Studio branch', st.vpBranch === true ? 'yes' : st.vpBranch === false ? 'no' : '–', st.vpBranch === false ? 'no systemc-components/sim_agent' : (st.tag || st.branch || ''), st.vpBranch === false ? 'warn' : ''));
   const pv = st.products[0];
   stats.append(stat('Simulator', pv.exists ? 'built' : 'missing', pv.exists ? when(pv.mtime) : 'build/platforms-vp', pv.exists ? '' : 'warn'));
   const pr = st.products.slice(1).filter((p) => p.exists).length;
@@ -30,14 +29,15 @@ function draw() {
   stats.append(stat('VP Studio components', pr + ' / ' + want, st.products.slice(1).map((p) => p.file).join(', '), pr < want ? 'warn' : ''));
   const dp = S.deps;
   stats.append(stat('Host packages', !dp ? 'checking…' : dp.missing.length ? dp.missing.length + ' missing' : 'all present', !dp ? '' : dp.missing.length ? 'see Build' : 'tools and libraries QBox needs', dp && dp.missing.length ? 'warn' : ''));
-  stats.append(stat('Sim agent', st.agent && st.agent.exists ? (st.agent.version || 'built') : 'not built', st.agent && st.agent.older ? 'older than probes.so: rebuild' : '', st.agent && st.agent.older ? 'warn' : ''));
+  stats.append(stat('Sim agent', st.agent && st.agent.exists ? (st.agent.version || 'built') : 'not built', 'build/sim_agent.so', st.agent && !st.agent.exists && pv.exists ? 'warn' : ''));
   // 1 QBox folder
   if (document.activeElement !== $('src')) $('src').value = form.src || '';
-  $('src-kind').textContent = { qbox: 'QBox source', empty: 'empty: cloned at the pinned commit', other: 'not a QBox source folder' }[st.kind] || '';
+  $('src-kind').textContent = { qbox: st.vpBranch === false ? 'QBox source, not the VP Studio branch' : 'QBox source', empty: st.repository ? 'empty: cloned at the pinned commit' : 'empty: clone the VP Studio branch here yourself', other: 'not a QBox source folder' }[st.kind] || '';
   const sf = $('src-facts'); sf.textContent = '';
   if (st.kind === 'qbox') {
     sf.append(fact('Commit', short(st.head), st.atPin ? 'good' : 'warn', st.head || ''));
     sf.append(fact('Pinned', short(st.pinned), '', st.pinned || ''));
+    sf.append(fact('VP Studio branch', st.vpBranch ? 'yes' : 'no', st.vpBranch ? 'good' : 'warn', st.vpBranch ? '' : 'no systemc-components/sim_agent'));
     sf.append(fact('Local changes', st.dirty === null ? 'unknown' : st.dirty ? 'yes' : 'none', st.dirty ? 'warn' : ''));
   }
   $('checkout-box').hidden = !(st.kind === 'qbox' && st.head && !st.atPin);
@@ -70,19 +70,7 @@ function draw() {
   const custom = form.cache.mode === 'custom';
   $('cache-custom').hidden = !custom;
   if (document.activeElement !== $('cache-dir')) $('cache-dir').value = custom ? form.cache.dir || '' : '';
-  // 4 patches
-  $('patches').checked = form.patches !== false;
-  const pl = $('plist'); pl.textContent = '';
-  for (const p of st.patches) {
-    const li = el('li');
-    li.append(el('span', 'st ' + (p.applied === true ? 'yes' : 'no'), p.applied === true ? 'applied' : p.applied === false ? 'not applied' : 'unknown'));
-    li.append(el('span', 'mono', p.target));
-    const t = el('span', 'ttl', p.title || p.file); t.title = p.file; li.append(t);
-    pl.append(li);
-  }
-  if (!st.patches.length) pl.append(el('li', 'muted', st.kind === 'empty' ? 'Applied after the clone.' : 'No patch information.'));
-  // 5 after
-  $('agent').checked = !!form.agent;
+  // 4 after
   $('useForSim').checked = !!form.useForSim;
   $('use-d').textContent = S.simulator === S.built ? 'VP Studio already uses ' + S.built + '.' : 'Sets vpStudio.executable to ' + S.built + ' (now ' + S.simulator + ').';
   // Build
@@ -144,8 +132,6 @@ $('cache').addEventListener('change', (e) => {
 });
 $('cache-dir').addEventListener('change', () => { form.cache = { mode: 'custom', dir: $('cache-dir').value.trim() }; send(); });
 $('cache-browse').addEventListener('click', () => post({ type: 'browse', field: 'cache' }));
-$('patches').addEventListener('change', () => { form.patches = $('patches').checked; send(); });
-$('agent').addEventListener('change', () => { form.agent = $('agent').checked; send(); });
 $('useForSim').addEventListener('change', () => { form.useForSim = $('useForSim').checked; send(); });
 $('build').addEventListener('click', () => post({ type: 'build' }));
 $('move').addEventListener('click', () => post({ type: 'moveBuild' }));

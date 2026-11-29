@@ -4,8 +4,6 @@
 
 # Build outputs of the tools users build on their machine
 tools/qbox-catalog/qbox-catalog
-tools/sim-agent/*.so
-tools/sim-agent/*.json
 tools/*/build/
 models/*/build/
 **/build/

@@ -6,7 +6,8 @@ It lists the module types of the pinned QBox (`qbox.pin.json`) with their
 ports, parameters and constructor arguments. VP Studio checks platforms
 against it and fills the Add Module and parameter forms from it.
 
-Regenerate it when the pinned QBox commit or its patches change:
+Regenerate it when the pinned QBox commit (a commit of the VP Studio branch of
+QBox) changes:
 
 ```sh
 tools/qbox-catalog/build.sh <qbox>/build
@@ -18,7 +19,8 @@ tools/qbox-catalog/qbox-catalog --qbox-src <qbox> --libdir <qbox>/build \
 QBox. The details are in `tools/qbox-catalog/README.md`.
 
 The file records where it came from, in `qbox`: the commit, whether the QBox
-tree had changes (`dirty`, which is true for a QBox with VP Studio's patches)
+tree had changes (`dirty`; catalogs made before the VP Studio branch, from a
+QBox with VP Studio's patches applied, say true)
 and the build folder it read. `VP Studio: Check QBox Version` and the tests
 compare that commit with the pin.
 

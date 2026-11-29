@@ -11,8 +11,9 @@ put tools/vp-py on PYTHONPATH.
         status = sim.wait_for_pause(timeout=60)
         print(status["time"]["text"])
 
-The methods follow the protocol in tools/sim-agent/README.md; each returns the
-agent's result as Python values (dict, list, ...).
+The methods follow the protocol in the sim agent's README
+(systemc-components/sim_agent in the VP Studio branch of QBox); each returns
+the agent's result as Python values (dict, list, ...).
 """
 
 import json

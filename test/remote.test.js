@@ -286,3 +286,12 @@ test('remote: mapText maps a path only where it starts; ports below the ephemera
   assert.ok(vals.every((v) => v >= 20000 && v <= 32767), vals.join(','));
   assert.strictEqual(new Set(vals).size, vals.length);
 });
+
+test('remote: the sim agent next to the simulator first (the VP Studio branch of QBox), then an older VP Studio\'s build', () => {
+  const remote = require('../lib/sim/remote');
+  const rc = remote.config({ host: 'h', root: '/home/me/qbox', executable: '/home/me/qbox/build/platforms-vp' });
+  assert.deepStrictEqual(remote.agentCandidates(rc, '/home/me'), ['/home/me/qbox/build/sim_agent', '/home/me/.vp-studio/build/sim-agent/sim_agent']);
+  // Check Remote Host and Start Simulation use them; Build Sim Agent on Remote Host is gone.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'remoteUi.js'), 'utf8');
+  assert.ok(src.includes('remote.agentCandidates(rc, homeDir)') && !/buildSimAgent|'sim-agent'/.test(src));
+});

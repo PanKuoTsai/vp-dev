@@ -13,8 +13,8 @@ const agentUi = require('./agentUi');
 function versionReport(exePath) {
   let p;
   try { p = pin.readPin(path.join(common.ROOT, 'qbox.pin.json')); } catch (e) { p = undefined; }
-  const lib = agentUi.simAgentLibrary({ quiet: true });
-  return pin.versionReport({ pin: p, exePath, catalog: catalogUi.catalog(), agentLib: lib && lib + '.so', studioDir: common.ROOT });
+  const lib = agentUi.simAgentLibrary({ quiet: true, exePath });
+  return pin.versionReport({ pin: p, exePath, catalog: catalogUi.catalog(), agentLib: lib && lib + '.so' });
 }
 
 /**
@@ -41,7 +41,7 @@ function showVersionReport(r) {
   common.outputChannel().clear();
   shared.versionOutput.appendLine(pin.formatReport(r));
   shared.versionOutput.appendLine('');
-  shared.versionOutput.appendLine('To build the tested QBox with a matching sim agent and catalog: tools/qbox-pin/build-qbox.sh <dir>');
+  shared.versionOutput.appendLine('To build the tested QBox (the VP Studio branch, which builds the sim agent with it): "VP Studio: Build QBox", or tools/qbox-pin/build-qbox.sh <dir>');
   shared.versionOutput.show(true);
 }
 

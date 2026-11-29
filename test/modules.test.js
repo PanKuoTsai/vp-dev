@@ -11,6 +11,8 @@ test('module types to add: from the catalog, containers hidden, summarized', () 
   const choices = modules.typeChoices(catalog);
   const names = choices.map((c) => c.type);
   assert.ok(names.includes('Pl011') && names.includes('cpu_arm_cortexA53') && !names.includes('Container'));
+  // VP Studio adds the sim agent, the probes and the debug port itself.
+  for (const t of ['sim_agent', 'tracer', 'signal_tracer', 'debug_dap']) assert.ok(catalog.modules[t] && !names.includes(t), t);
   assert.ok(/ports · \d+ params · needs QemuInstance$/.test(choices.find((c) => c.type === 'cpu_arm_cortexA53').summary));
 });
 

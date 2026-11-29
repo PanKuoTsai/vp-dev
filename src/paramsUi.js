@@ -81,7 +81,7 @@ async function cmdSetParam(node) {
     res = await shared.agent.request('cci.setParam', { name: p.name, valueJson: json });
   } catch (e) {
     const why = e.code === -32004 && /conversion/.test(e.message) ? `${p.type} does not accept ${json}`
-      : e.code === -32601 ? 'this sim agent is older than 0.3.0 and cannot set parameters; rebuild it with tools/sim-agent/build.sh' : e.message;
+      : e.code === -32601 ? 'this sim agent is older than 0.3.0 and cannot set parameters; rebuild QBox from the VP Studio branch, which rebuilds the agent' : e.message;
     vscode.window.showErrorMessage(`Could not set ${p.name}: ${why}.`);
     return;
   }

@@ -1,5 +1,5 @@
 'use strict';
-// Building: the Build QBox view, the sim agent, the bundled modules and wizard models.
+// Building: the Build QBox view (QBox builds the sim agent too), the bundled modules and wizard models.
 const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
@@ -14,7 +14,6 @@ const catalogUi = require('./catalogUi');
 const platformFiles = require('./platformFiles');
 const modelUi = require('./modelUi');
 const simUi = require('./simUi');
-const agentUi = require('./agentUi');
 const remoteUi = require('./remoteUi');
 const platformView = require('./platformView');
 const menuUi = require('./menuUi');
@@ -98,8 +97,7 @@ function qboxDepsOf(preset, force = false) {
 }
 
 function qboxStatus(src) {
-  const lib = agentUi.simAgentLibrary({ quiet: true });
-  return qboxsetup.inspect(src, { pin: qboxPin(), studioDir: common.ROOT, dirty: qboxDirtyOf(src), agentLib: lib ? lib + '.so' : null, cmakeTools: cmakeToolsState() });
+  return qboxsetup.inspect(src, { pin: qboxPin(), dirty: qboxDirtyOf(src), cmakeTools: cmakeToolsState() });
 }
 
 /** Whether CMake Tools is installed, and its auto-configure settings in the user settings. */
@@ -116,7 +114,7 @@ function cmakeToolsState() {
 function qboxDefaults(src, keep = {}) {
   const st = qboxStatus(src);
   const f = qboxsetup.defaults(st, qboxPin(), Math.max(1, os.cpus().length), { env: process.env.CPM_SOURCE_CACHE || '' });
-  for (const k of ['agent', 'useForSim', 'jobs']) if (keep[k] !== undefined) f[k] = keep[k];
+  for (const k of ['useForSim', 'jobs']) if (keep[k] !== undefined) f[k] = keep[k];
   return f;
 }
 
@@ -148,10 +146,10 @@ function qboxSave() {
 }
 
 /**
- * Build QBox: a view with the QBox folder, its build settings, the package
- * cache, VP Studio's patches and what to do afterwards; Build runs
- * tools/qbox-pin/build-qbox.sh (checkout, patches, configure, build) for both
- * the first build and later ones.
+ * Build QBox: a view with the QBox folder (the VP Studio branch of QBox), its
+ * build settings, the package cache and what to do afterwards; Build runs
+ * tools/qbox-pin/build-qbox.sh (checkout, configure, build; QBox's build
+ * makes the sim agent) for both the first build and later ones.
  */
 async function cmdBuildQbox() {
   if (shared.qboxPanel) { shared.qboxPanel.reveal(undefined, false); qboxPost(); return; }
@@ -178,7 +176,7 @@ async function qboxMessage(m) {
       shared.qboxForm = Object.assign(shared.qboxForm, {
         preset: String(f.preset || shared.qboxForm.preset), targets: Array.isArray(f.targets) ? f.targets.map(String) : shared.qboxForm.targets,
         cache: f.cache && typeof f.cache === 'object' ? { mode: String(f.cache.mode), dir: f.cache.dir ? String(f.cache.dir) : null } : shared.qboxForm.cache,
-        jobs: Math.max(1, Math.min(256, Number(f.jobs) || 1)), patches: f.patches !== false, checkout: !!f.checkout, agent: !!f.agent, useForSim: !!f.useForSim,
+        jobs: Math.max(1, Math.min(256, Number(f.jobs) || 1)), checkout: !!f.checkout, useForSim: !!f.useForSim,
       });
     }
     qboxSave();
@@ -187,7 +185,7 @@ async function qboxMessage(m) {
     const isSrc = m.field === 'src';
     const u = await vscode.window.showOpenDialog({
       canSelectFolders: true, canSelectFiles: false, canSelectMany: false,
-      openLabel: isSrc ? 'Use for QBox' : 'Use as package cache', title: isSrc ? 'QBox source folder (or an empty folder for a new clone)' : 'Folder for the dependencies\' sources (CPM_SOURCE_CACHE)',
+      openLabel: isSrc ? 'Use for QBox' : 'Use as package cache', title: isSrc ? 'QBox source folder: the VP Studio branch of QBox' : 'Folder for the dependencies\' sources (CPM_SOURCE_CACHE)',
       defaultUri: isSrc ? (shared.qboxForm.src ? vscode.Uri.file(shared.qboxForm.src) : undefined) : (shared.qboxForm.cache && shared.qboxForm.cache.dir ? vscode.Uri.file(shared.qboxForm.cache.dir) : undefined),
     });
     if (!u || !u.length) { qboxPost(); return; }
@@ -195,7 +193,7 @@ async function qboxMessage(m) {
     qboxSave();
     qboxPost();
   } else if (m.type === 'command') {
-    const cmd = { checkQbox: 'vpStudio.checkQBox', buildSimAgent: 'vpStudio.buildSimAgent' }[m.name];
+    const cmd = { checkQbox: 'vpStudio.checkQBox' }[m.name];
     if (cmd) await vscode.commands.executeCommand(cmd);
     qboxPost();
   } else if (m.type === 'moveBuild') {
@@ -272,28 +270,23 @@ async function qboxBuild(opts = {}) {
       await cfg.update('executable', built, remoteUi.configTarget(cfg, 'executable'));
       notes.push(`vpStudio.executable is now ${built}`);
     }
-    // Build Sim Agent builds against the QBox VP Studio uses (vpStudio.executable).
-    const agentHere = form.agent && path.resolve(simUi.simulatorPath(undefined).exePath) === built;
-    if (form.agent && !agentHere) notes.push('sim agent not built: VP Studio uses another QBox (tick "Use this QBox for simulations")');
+    // The VP Studio branch of QBox builds the sim agent next to the simulator.
+    const agent = path.join(path.dirname(built), 'sim_agent.so');
+    if (fs.existsSync(agent)) {
+      shared.agentLibWarned = false;
+      const v = pin.agentVersion(agent);
+      notes.push(`sim agent${v ? ' ' + v : ''} in build/`);
+    } else {
+      notes.push('no build/sim_agent.so: this QBox is not the VP Studio branch');
+      vscode.window.showWarningMessage(`QBox was built, but without the sim agent (no ${agent}): pause, continue, parameters, tracing and the register views need it. ${pin.notVpBranchText(path.resolve(form.src), qboxPin().qbox)}`);
+    }
     qboxRun.last = { code, at: Date.now(), text: notes.join('; ') };
-    qboxPost();
-    if (agentHere) await cmdBuildSimAgent();
   } else {
     qboxRun.last = { code, at: Date.now(), text: 'see the terminal' };
     qboxDepsOf(form.preset, true); // a package may be what failed
     vscode.window.showErrorMessage(`Building QBox failed (exit code ${code}); see the terminal.`);
   }
   qboxPost();
-}
-
-/** Build the sim agent into the extension folder, where Start Simulation looks for it. */
-async function cmdBuildSimAgent() {
-  fs.mkdirSync(catalogUi.buildDir('sim-agent'), { recursive: true });
-  const code = await runToolBuild('Sim Agent', 'sim-agent', [catalogUi.buildDir('sim-agent', 'sim_agent.so')]);
-  if (code === undefined) return;
-  shared.agentLibWarned = false;
-  if (code === 0) vscode.window.showInformationMessage('Built the sim agent for your QBox. Simulations started from VP Studio now include it: pause, continue, parameters, tracing.');
-  else vscode.window.showErrorMessage(`Building the sim agent failed (exit code ${code}); see the terminal.`);
 }
 
 /** Build a module library that comes with VP Studio (tools/<dir>/build.sh) against the user's QBox. */
@@ -338,6 +331,5 @@ async function cmdBuildModel(arg) {
 }
 
 exports.cmdBuildQbox = cmdBuildQbox;
-exports.cmdBuildSimAgent = cmdBuildSimAgent;
 exports.cmdBuildBundled = cmdBuildBundled;
 exports.cmdBuildModel = cmdBuildModel;

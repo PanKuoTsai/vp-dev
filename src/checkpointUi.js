@@ -11,6 +11,7 @@ const common = require('./common');
 const catalogUi = require('./catalogUi');
 const platformFiles = require('./platformFiles');
 const simUi = require('./simUi');
+const agentUi = require('./agentUi');
 
 async function cmdSaveCheckpoint() {
   if (shared.runningRemote) {
@@ -24,14 +25,14 @@ async function cmdSaveCheckpoint() {
   let info;
   try { info = await shared.agent.request('agent.getInfo'); } catch (e) { vscode.window.showErrorMessage(`The sim agent did not answer: ${e.message}`); return; }
   if (!(info.methods || []).includes('ckpt.save')) {
-    vscode.window.showErrorMessage(`This sim agent (${info.version}) cannot save checkpoints; it needs ${checkpoint.MIN_AGENT}. Rebuild it with "VP Studio: Build Sim Agent" and start the simulation again.`);
+    agentUi.rebuildAgent(`This sim agent (${info.version}) cannot save checkpoints; it needs ${checkpoint.MIN_AGENT}.`);
     return;
   }
   if (info.checkpoints === false) {
     const pick = await vscode.window.showErrorMessage(
       "This QBox's libqemu does not save the state of its devices (GIC, virtio, …), so a checkpoint would not run.", {
         modal: true,
-        detail: 'Apply VP Studio\'s patches/libqemu/0001-register-device-vmstate.patch in libqemu\'s sources (QBox\'s build/_deps/libqemu-src, or libqemu_SOURCE_DIR in build/CMakeCache.txt when QBox uses a CPM source cache) with git apply and rebuild QBox (cmake --build build), or build QBox with tools/qbox-pin/build-qbox.sh.',
+        detail: 'The VP Studio branch of QBox patches libqemu for this (its package-lock.cmake applies the patch when QBox is configured). Build that branch with "VP Studio: Build QBox"; Check QBox Version tells which QBox the simulator comes from.',
       }, 'Check QBox Version');
     if (pick) vscode.commands.executeCommand('vpStudio.checkQBox');
     return;

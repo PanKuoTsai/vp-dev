@@ -1,9 +1,9 @@
 # Container image
 
-A container image with QBox at the pinned commit (see
-[`tools/qbox-pin`](../qbox-pin/README.md)), plus the sim agent and component
-catalog built against it. The image is built by `tools/qbox-pin/build-qbox.sh`,
-the same script used for a local build.
+A container image with the VP Studio branch of QBox at the pinned commit (see
+[`tools/qbox-pin`](../qbox-pin/README.md)); its build makes the sim agent, and
+the component catalog is built against it. The image is built by
+`tools/qbox-pin/build-qbox.sh`, the same script used for a local build.
 
 > **Status:** these files have not been built or run yet. The development
 > machine has neither docker nor podman. `build-qbox.sh` itself was verified
@@ -12,12 +12,17 @@ the same script used for a local build.
 ## Build
 
 ```sh
-tools/container/build-image.sh [--jobs N]
+tools/container/build-image.sh [--jobs N] [--qbox DIR]
 ```
+
+`--qbox DIR` is a checkout of the VP Studio branch of QBox to build from
+(given to the build as the named context `qbox`). It is required while
+`qbox.pin.json` names no repository for the branch (it is not published yet);
+once it does, the image clones the branch itself.
 
 The image is tagged `vp-studio-qbox:qbox-<first 12 characters of the commit>`.
 It uses docker, or podman if docker is missing; set `VP_CONTAINER_ENGINE` to
-choose. The build fetches QBox and its dependencies and compiles QEMU, so
+choose. The build fetches QBox's dependencies and compiles QEMU, so
 expect it to take a long time.
 
 ## Run from VP Studio

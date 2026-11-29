@@ -102,7 +102,7 @@ async function findKernelOffset(symbols) {
 async function refreshProfile() {
   if (!shared.profilePanel || !shared.agent) return;
   if (!shared.agentMethods.includes('profile.read')) {
-    shared.profilePanel.webview.postMessage({ type: 'profile', problem: 'this sim agent cannot profile (that needs agent 0.8.0); run "VP Studio: Build Sim Agent" and start again', rows: [] });
+    shared.profilePanel.webview.postMessage({ type: 'profile', problem: 'this sim agent cannot profile (that needs agent 0.8.0); rebuild QBox from the VP Studio branch (VP Studio: Build QBox), which rebuilds the agent, and start again', rows: [] });
     return;
   }
   const res = await shared.agent.request('profile.read', shared.profileCpu === '' ? {} : { cpu: Number(shared.profileCpu) }, { timeoutMs: 30000 });

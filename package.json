@@ -94,13 +94,11 @@
       { "command": "vpStudio.mapSources", "title": "Map Kernel Sources…", "category": "VP Studio", "icon": "$(file-symlink-directory)", "enablement": "vpStudio.guestDebug" },
       { "command": "vpStudio.remote.selectHost", "title": "Select Simulation Host…", "category": "VP Studio", "icon": "$(remote)" },
       { "command": "vpStudio.remote.check", "title": "Check Remote Host", "category": "VP Studio", "icon": "$(vm-connect)" },
-      { "command": "vpStudio.remote.buildSimAgent", "title": "Build Sim Agent on Remote Host", "category": "VP Studio", "icon": "$(cloud-upload)" },
       { "command": "vpStudio.remote.forgetPassword", "title": "Forget Remote Password", "category": "VP Studio", "icon": "$(key)" },
       { "command": "vpStudio.generateModel", "title": "Generate Model Code", "category": "VP Studio", "icon": "$(file-code)" },
       { "command": "vpStudio.buildModel", "title": "Build Model", "category": "VP Studio", "icon": "$(tools)" },
       { "command": "vpStudio.remote.buildModel", "title": "Build Model on Remote Host", "category": "VP Studio", "icon": "$(cloud-upload)" },
       { "command": "vpStudio.buildQbox", "title": "Build QBox", "category": "VP Studio", "icon": "$(package)" },
-      { "command": "vpStudio.buildSimAgent", "title": "Build Sim Agent", "category": "VP Studio", "icon": "$(tools)" },
       { "command": "vpStudio.menu", "title": "Menu…", "category": "VP Studio", "icon": "$(circuit-board)" }
     ],
     "submenus": [
@@ -196,12 +194,10 @@
       ],
       "vpStudio.menu.setup": [
         { "command": "vpStudio.buildQbox", "when": "vpStudio.localSim", "group": "1_section@1" },
-        { "command": "vpStudio.buildSimAgent", "when": "vpStudio.localSim", "group": "1_section@2" },
-        { "command": "vpStudio.checkQBox", "when": "vpStudio.localSim", "group": "1_section@3" },
+        { "command": "vpStudio.checkQBox", "when": "vpStudio.localSim", "group": "1_section@2" },
         { "command": "vpStudio.remote.selectHost", "group": "2_section@1" },
         { "command": "vpStudio.remote.check", "group": "2_section@2" },
-        { "command": "vpStudio.remote.buildSimAgent", "group": "2_section@3" },
-        { "command": "vpStudio.remote.forgetPassword", "when": "vpStudio.passwordLogin", "group": "2_section@4" }
+        { "command": "vpStudio.remote.forgetPassword", "when": "vpStudio.passwordLogin", "group": "2_section@3" }
       ],
       "editor/title": [
         { "submenu": "vpStudio.menu", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "navigation@0" },
@@ -368,7 +364,7 @@
           "scope": "machine-overridable",
           "type": "string",
           "default": "",
-          "description": "Sim agent library (sim_agent.so) added to every simulation started from VP Studio, for pause, continue and the parameter view. Empty uses tools/sim-agent/vp_sim_agent.so in the extension folder (built by tools/sim-agent/build.sh); a path (absolute or relative to the workspace folder) uses another build; \"none\" starts simulations without it."
+          "description": "Sim agent library (sim_agent.so) added to every simulation started from VP Studio, for pause, continue and the parameter view. Empty uses sim_agent.so next to the simulator (the VP Studio branch of QBox builds it into build/ with platforms-vp), then the separate build of older VP Studio versions; a path (absolute or relative to the workspace folder) uses another build; \"none\" starts simulations without it."
         },
         "vpStudio.perf.timeoutSeconds": {
           "type": "number",

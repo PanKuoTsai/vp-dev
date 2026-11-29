@@ -6,8 +6,22 @@ VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangel
 
 ### 變更
 
+- **QBox 改用 VP Studio 分支，VP Studio 不再帶模擬器程式碼**：VP Studio 需要的 QBox 修正與元件改成 QBox 上的一個分支（分支 `vp-studio`，以上游 tag `v7.4.5` 為基礎，tag `v7.4.5-vp1`）：MTTCG 多 CPU 開機修正、`probes`、`debug_dap`、`perf` 元件、sim agent（`systemc-components/sim_agent`，0.16.1），以及存檔與還原需要的 libqemu 修補（QBox 下載 libqemu 後以 `PATCH_COMMAND` 套用，重新設定時不會重複套用）。分支另有 `vp-studio/README.md` 說明加了哪些 commit、`vp-studio/UPSTREAM.md` 是給上游的報告草稿。QBox 自己的建置就會產生 `build/sim_agent.so`（與 `sim_agent.json`），放在 `build/platforms-vp` 旁邊。分支尚未公開，目前要從拿到的分支副本 clone；日後改成公開的 fork。
+- **要做的事**：把你的 QBox 換成 VP Studio 分支（以前套用過修補的 QBox 不算；另外 clone 一份，或 checkout 這個分支），再以 **Build QBox** 重建（INSTALL.md 第 3 節）。遠端主機與容器裡的 QBox 也一樣（INSTALL.md 第 9、11、12、13 節）。
+- **`qbox.pin.json` 改為 `pinVersion` 2**：記錄上游（`upstream`、`base`）、分支、tag 與 commit，`repository` 在分支公開前為 `null`；不再有 `patches`。交付套件（Export Kit）的 `kit.json` 與 README 也改為寫出分支、tag 與 commit，不再附修補檔。
+- **sim agent 的位置**：依序找設定 `vpStudio.simAgent.library`、模擬器旁的 `sim_agent.so`、以前版本 VP Studio 自己建置的位置（擴充套件使用者資料夾的 `build/sim-agent/`），vp-run 相同。遠端模擬先找 `vpStudio.remote.executable` 旁的 `sim_agent.so`，再找 `~/.vp-studio/build/sim-agent/`；Check Remote Host 改為列出模擬器旁的 agent 與遠端 QBox 是否為 VP Studio 分支。
+- **Check QBox Version**：多列出模擬器的 QBox 是否為 VP Studio 分支，不是時警告「QBox at … is not the VP Studio branch (no systemc-components/sim_agent)」；不再檢查修補。
+- **Build QBox 檢視**：拿掉修補的選項與狀態、拿掉「Build the sim agent」（QBox 的建置會產生它，建完檢查 `build/sim_agent.so`）。資料夾不是 VP Studio 分支時以錯誤說明怎麼做；空資料夾只有在釘選有 `repository` 時才會 clone。缺 agent、agent 太舊時的提示改為提供「Build QBox」（遠端時說明要在主機上以該分支重建 QBox）。
+- **`tools/qbox-pin/build-qbox.sh`**：不再套用修補、不再另外建 sim agent；不是 VP Studio 分支時拒絕建置（`--force` 照樣建，但沒有 sim agent）；`--no-agent`、`--no-patches` 仍接受但不做任何事。元件目錄改寫到 `<QBox>/build/vp-studio/`（以前是 `<QBox>/vp-studio/`，與分支的說明資料夾同名），不在 QBox 原始碼樹留下檔案。
+- **內附的元件目錄**：由 `v7.4.5-vp1` 重新產生（多了 `sim_agent`）。**Add Module** 不再列出 VP Studio 自己加入的 `sim_agent`、`tracer`、`signal_tracer`、`debug_dap`。
+- 容器映像（`tools/container`）：`build-image.sh` 新增 `--qbox DIR`（分支公開前必填），sim agent 從 `/opt/qbox/build/` 取出。
 - **QBox 釘選改為 v7.4.5**（commit `1dd01f4b`，2026-11-25；以前是 v7.4.3 之後的 `adfde798`）。libqemu 隨之由 libqemu-v11.0-v0.17 升為 v0.21。三個 QBox 修補與 libqemu 修補不需修改即可套用；內附的元件目錄由這版重新產生（新增 `qemu_pcie`、`clic_riscv`，`qemu_rciep_pci` 已從 QBox 移除；並補上修補 0002 的 `tracer`、`signal_tracer`、`debug_dap`）。既有的 QBox 建置要換到這個 commit 重建（Build QBox 勾選 checkout 釘選 commit），sim agent 也要重建；Check QBox Version 在舊建置上會報與釘選不一致。
 - **INSTALL.md 第 13 節**：實測通過的 Windows 11＋Ubuntu 22.04 工作站做法（QBox 與 sim agent 在工作站的容器中建置、模擬器在工作站上執行），與手冊第 3.1 節相同；第 1、12 節指向它。
+
+### 移除
+
+- 指令 **Build Sim Agent** 與 **Build Sim Agent on Remote Host**：sim agent 隨 QBox 的 VP Studio 分支一起建置。
+- `patches/`（QBox 修補 0001–0003、libqemu 修補、`make-patches.js`、上游報告草稿）、`tools/sim-agent/`（sim agent 原始碼與建置腳本）、`tools/qbox-pin/apply-patch.sh`：都已移到 QBox 的 VP Studio 分支。
 
 ### 修正
 

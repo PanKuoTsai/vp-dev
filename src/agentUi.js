@@ -14,21 +14,27 @@ const gicUi = require('./gicUi');
 const crossUi = require('./crossUi');
 const profileUi = require('./profileUi');
 const menuUi = require('./menuUi');
+const simUi = require('./simUi');
 
 const AGENT_INSTANCE = launch.AGENT_INSTANCE;
 
 /**
  * Path of the agent library without ".so" (QBox appends it), or undefined when
- * disabled or not built. "vpStudio.simAgent.library" empty means the copy
- * built in the extension folder by tools/sim-agent/build.sh.
+ * disabled or not built. "vpStudio.simAgent.library" empty means: sim_agent.so
+ * next to the simulator (the VP Studio branch of QBox builds it there), then
+ * the separate builds of older VP Studio versions.
+ * exePath: the simulator; default the one of the active platform.
+ * @param {{ quiet?: boolean, exePath?: string }} [opts]
  */
-function simAgentLibrary({ quiet = false } = {}) {
+function simAgentLibrary({ quiet = false, exePath } = {}) {
   const setting = (common.cfg().get('simAgent.library') || '').trim();
   if (setting === 'none') return undefined;
-  // sim_agent.so; vp_sim_agent.so is the name of builds before 2026-11-20.
-  let file = setting || catalogUi.firstExisting(catalogUi.buildDir('sim-agent', 'sim_agent.so'), path.join(common.ROOT, 'tools', 'sim-agent', 'sim_agent.so'),
-    catalogUi.buildDir('sim-agent', 'vp_sim_agent.so'), path.join(common.ROOT, 'tools', 'sim-agent', 'vp_sim_agent.so')) ||
-    catalogUi.buildDir('sim-agent', 'sim_agent.so');
+  if (exePath === undefined) {
+    const ed = vscode.window.activeTextEditor;
+    exePath = simUi.simulatorPath(ed && common.isPlatform(ed.document) ? ed.document.uri : undefined).exePath;
+  }
+  const nextToSim = launch.agentCandidates({ exePath })[0];
+  let file = setting || launch.findAgent({ exePath, dirs: [catalogUi.buildDir(), path.join(common.ROOT, 'tools')] }) || nextToSim;
   if (!path.isAbsolute(file)) {
     const folder = (vscode.workspace.workspaceFolders || [])[0];
     if (folder) file = path.join(folder.uri.fsPath, file);
@@ -39,17 +45,34 @@ function simAgentLibrary({ quiet = false } = {}) {
       shared.agentLibWarned = true;
       const own = !setting;
       vscode.window.showWarningMessage(
-        `VP Studio: the sim agent is not built${own ? '' : ` (${file} not found)`}, so pause, continue, the parameter view, ` +
+        `VP Studio: the sim agent is not built${own ? ` (no ${file})` : ` (${file} not found)`}, so pause, continue, the parameter view, ` +
         'tracing and debugger time sync are off. ' +
-        (own ? 'Build it once for your QBox with "VP Studio: Build Sim Agent".' : 'Build it, or fix "vpStudio.simAgent.library" ("none" hides this message).'),
-        ...(own ? ['Build Sim Agent'] : []), 'Open Settings').then((p) => {
-        if (p === 'Build Sim Agent') vscode.commands.executeCommand('vpStudio.buildSimAgent');
+        (own ? 'The VP Studio branch of QBox builds it with the simulator: build that QBox with "VP Studio: Build QBox".' : 'Build it, or fix "vpStudio.simAgent.library" ("none" hides this message).'),
+        ...(own ? ['Build QBox'] : []), 'Open Settings').then((p) => {
+        if (p === 'Build QBox') vscode.commands.executeCommand('vpStudio.buildQbox');
         else if (p === 'Open Settings') vscode.commands.executeCommand('workbench.action.openSettings', 'vpStudio.simAgent.library');
       });
     }
     return undefined;
   }
   return file.slice(0, -3);
+}
+
+/**
+ * Tell that the sim agent is missing or too old and how to get a new one. It
+ * comes with QBox (the VP Studio branch builds build/sim_agent.so), so on this
+ * machine the way is Build QBox; on a remote host it is rebuilding QBox there.
+ * text: what cannot be done, ending with a full stop. error: an error instead of a warning.
+ */
+function rebuildAgent(text, { error = true } = {}) {
+  const show = error ? vscode.window.showErrorMessage : vscode.window.showWarningMessage;
+  const remoteHost = String(common.cfg().get('remote.host') || '').trim();
+  if (remoteHost) {
+    show(`${text} The sim agent is built with QBox on ${remoteHost}: rebuild QBox there from the VP Studio branch (cmake --build build makes build/sim_agent.so), then start the simulation again.`);
+    return;
+  }
+  show(`${text} The sim agent is built with QBox: rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), then start the simulation again.`, 'Build QBox')
+    .then((p) => p && vscode.commands.executeCommand('vpStudio.buildQbox'));
 }
 
 function setAgentContext() {
@@ -141,7 +164,7 @@ async function connectAgent({ host = '127.0.0.1', port, auto, handshake = false,
     info = await client.request('agent.getInfo', undefined, { timeoutMs: infoTimeoutMs });
     if (info.protocol !== simagent.PROTOCOL) {
       client.close();
-      vscode.window.showErrorMessage(`The sim agent speaks protocol ${info.protocol}; this extension needs ${simagent.PROTOCOL}. Rebuild tools/sim-agent.`);
+      vscode.window.showErrorMessage(`The sim agent speaks protocol ${info.protocol}; this extension needs ${simagent.PROTOCOL}. Rebuild QBox from the VP Studio branch (Build QBox), which rebuilds the agent.`);
       updateAgentItem();
       return;
     }
@@ -213,10 +236,7 @@ async function runTimed(absolute) {
   const method = absolute ? 'sim.runUntil' : 'sim.runFor';
   if (!shared.agent) return agentCall(method);
   if (!shared.agentMethods.includes(method)) {
-    const p = await vscode.window.showWarningMessage(
-      'This sim agent cannot stop at a simulated time (that needs agent 0.4.0 or later). Rebuild it, then restart the simulation.',
-      'Build Sim Agent');
-    if (p) vscode.commands.executeCommand('vpStudio.buildSimAgent');
+    rebuildAgent('This sim agent cannot stop at a simulated time (that needs agent 0.4.0 or later).', { error: false });
     return undefined;
   }
   if (shared.agentStatus && shared.agentStatus.state === 'halted') {
@@ -274,6 +294,7 @@ async function cmdConnectAgent() {
 
 exports.AGENT_INSTANCE = AGENT_INSTANCE;
 exports.simAgentLibrary = simAgentLibrary;
+exports.rebuildAgent = rebuildAgent;
 exports.setAgentContext = setAgentContext;
 exports.connectAgent = connectAgent;
 exports.disconnectAgent = disconnectAgent;

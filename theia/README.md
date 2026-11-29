@@ -100,7 +100,7 @@ During development, use `npm --prefix theia/electron-app start <folder>`.
 
 Libraries VP Studio builds on the user's machine are written to the
 extension's user data folder, `~/.theia/globalStorage/novatek.vp-studio/build/`.
-This covers Build Sim Agent and the catalog tool for Build Model. The application folder is read-only inside the AppImage, so this
+This covers the catalog tool for Build Model (the sim agent is built with QBox, next to its simulator). The application folder is read-only inside the AppImage, so this
 is required.
 
 ## Browser application
@@ -129,5 +129,5 @@ application, the unpacked package and the AppImage:
 - Check QBox Version reported that everything matches.
 - The CDT debuggers `gdb` and `gdbtarget` were registered.
 
-From inside the AppImage, **Build Sim Agent** built the agent in 15 s into the
-user data folder.
+From inside the AppImage, Build Sim Agent (since removed: the VP Studio branch
+of QBox builds the agent) built the agent in 15 s into the user data folder.

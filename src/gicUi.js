@@ -71,7 +71,7 @@ async function refresh() {
   if (!panel || busy) return;
   const post = (m) => panel && panel.webview.postMessage(Object.assign({ type: 'gic', live }, m));
   if (!shared.agent || !shared.runningDoc) { post({ problem: 'Start a simulation (VP Studio: Start Simulation) to see its interrupt controller.' }); return; }
-  if (!shared.agentMethods.includes('mem.read')) { post({ problem: 'This sim agent cannot read registers (that needs agent 0.6.0). Run "VP Studio: Build Sim Agent" and start the simulation again.' }); return; }
+  if (!shared.agentMethods.includes('mem.read')) { post({ problem: 'This sim agent cannot read registers (that needs agent 0.6.0). To get a newer one, rebuild QBox from the VP Studio branch ("VP Studio: Build QBox"), which rebuilds the agent, and start the simulation again.' }); return; }
   const gics = gic.layout(shared.runningDoc);
   if (!gics.length) {
     const why = gics.skipped && gics.skipped.length ? ` (${gics.skipped.join('; ')})` : '';

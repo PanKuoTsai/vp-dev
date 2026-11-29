@@ -1,22 +1,18 @@
 {
-  "pinVersion": 1,
+  "pinVersion": 2,
   "qbox": {
-    "repository": "https://github.com/qualcomm/qbox.git",
-    "tag": "v7.4.5",
-    "commit": "1dd01f4b1fbf8ecddf10093a992807369ea161ef",
-    "date": "2026-11-25",
-    "patches": [
-      "patches/qbox/0001-mttcg-register-woken-cpu.patch",
-      "patches/qbox/0002-vp-studio-probes-debug-dap.patch",
-      "patches/qbox/0003-vp-studio-perf-models.patch"
-    ]
+    "upstream": "https://github.com/qualcomm/qbox.git",
+    "base": "v7.4.5",
+    "branch": "vp-studio",
+    "tag": "v7.4.5-vp1",
+    "commit": "4db6a03dfb09964f3a7d719a38bcfbc6573e2b7c",
+    "repository": null,
+    "note": "The VP Studio branch of QBox (upstream v7.4.5 plus VP Studio's commits: the MTTCG wake-up fix, the probes, debug_dap, perf and sim_agent components, and the libqemu vmstate patch) is not published yet. Set repository to its clone URL when the fork exists.",
+    "date": "2026-11-29"
   },
   "libqemu": {
     "tag": "libqemu-v11.0-v0.21",
-    "note": "fetched by QBox's CMake into build/_deps/libqemu-src; the patches are applied there after configure",
-    "patches": [
-      "patches/libqemu/0001-register-device-vmstate.patch"
-    ]
+    "note": "fetched and patched by QBox's CMake (PATCHES in package-lock.cmake of the VP Studio branch)"
   },
   "build": {
     "preset": "gcc",

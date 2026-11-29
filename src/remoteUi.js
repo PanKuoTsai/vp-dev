@@ -89,7 +89,7 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
       }
     }
     // What the remote host must have: the simulator, the platform's files, the agent.
-    const agentRemote = remoteLib(homeDir, 'sim-agent', 'sim_agent');
+    const agentPlaces = remote.agentCandidates(rc, homeDir);
     const wantAgent = (c.get('simAgent.library') || '').trim() !== 'none';
     const files = remote.platformFiles(platform.data, platformDir).filter((f) => f.role !== 'symbols')
       .map((f) => (f.remoteOnly ? { local: '', remote: f.file, role: f.role } : { local: f.file, remote: remote.mapPath(localRoot, rc.root, f.file), role: f.role }));
@@ -101,8 +101,9 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     }
     const checks = [{ local: '', remote: rc.executable, role: 'simulator' }, { local: '', remote: `${rc.buildDir}/compile_commands.json`, role: 'qboxbuild' }, ...files.filter((f) => f.remote)];
     if (wantAgent) {
-      checks.push({ local: '', remote: agentRemote + '.so', role: 'agent' }, { local: '', remote: agentRemote + '.json', role: 'agent-info' });
-      // The probes are QBox components (patch 0002) from sim agent 0.14.0: the build must have them.
+      // Next to the simulator (the VP Studio branch of QBox), else an older VP Studio's own build.
+      agentPlaces.forEach((a, k) => checks.push({ local: '', remote: a + '.so', role: `agent:${k}` }));
+      // The probes are QBox components from sim agent 0.14.0: the build must have them.
       checks.push({ local: '', remote: `${rc.buildDir}/probes.so`, role: 'qbox:probes.so' });
     }
     for (const b of catalogUi.BUNDLED) checks.push({ local: '', remote: remoteLib(homeDir, b.dir, b.type) + '.so', role: 'bundled', type: b.type });
@@ -118,7 +119,7 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
         .then((p) => p && vscode.commands.executeCommand('workbench.action.openSettings', 'vpStudio.remote'));
       return;
     }
-    const fileStates = state.filter((x) => x.local && x.role !== 'agent');
+    const fileStates = state.filter((x) => x.local && !/^agent/.test(x.role || ''));
     const toSend = fileStates.filter((x) => x.state === 'missing' || generated.includes(x.local));
     const differ = fileStates.filter((x) => x.state === 'size' && !generated.includes(x.local));
     const notHere = toSend.filter((x) => x.localSize === null);
@@ -162,8 +163,9 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     const busy = remote.listeningPorts(await remote.runOk(rc, 'cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; true'));
     const hostVars = hostports.hostPortVariables(platform.data);
     const gdbPort = c.get('debug.gdbPort');
-    const agentState = get('agent');
-    const agentLib = wantAgent && agentState && agentState.state !== 'missing' ? agentRemote : undefined;
+    const agentAt = wantAgent ? agentPlaces.findIndex((a, k) => { const x = get(`agent:${k}`); return x && x.state !== 'missing'; }) : -1;
+    const agentRemote = agentAt >= 0 ? agentPlaces[agentAt] : agentPlaces[0];
+    const agentLib = agentAt >= 0 ? agentRemote : undefined;
     const wanted = [...hostVars.map((v) => ({ name: v.name, preferred: v.port }))];
     if (agentLib) wanted.push({ name: '@agent' });
     // One gdb server per QEMU instance (gdbtargets), as for a simulation on this machine.
@@ -204,8 +206,7 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     if (hostVars.length) options.variableValues = Object.fromEntries(hostVars.map((v) => [v.name, remotePorts[v.name]]));
 
     if (!agentLib && wantAgent) {
-      vscode.window.showWarningMessage(`The sim agent is not built on ${rc.host}, so pause, continue, parameters, tracing and the register view are off. Run "VP Studio: Build Sim Agent on Remote Host".`, 'Build Sim Agent on Remote Host')
-        .then((p) => p && vscode.commands.executeCommand('vpStudio.remote.buildSimAgent'));
+      vscode.window.showWarningMessage(`The sim agent is not on ${rc.host} (no ${agentPlaces[0]}.so), so pause, continue, parameters, tracing and the register view are off. The VP Studio branch of QBox builds it with the simulator: build that QBox there (cmake --build build).`);
     }
     if (opts.openocd) { vscode.window.showErrorMessage('The OpenOCD debug port is not available for remote simulation yet: start it on this machine.'); return; }
     if ((traceIds.length || opts.profile || opts.ftrace) && !agentLib) { vscode.window.showErrorMessage(`Tracing and profiling need the sim agent on ${rc.host}.`); return; }
@@ -265,7 +266,7 @@ async function localFreePort(used) {
 /** Send VP Studio's build sources (tools/<dirs>) to the remote host: <home>/.vp-studio/src. */
 async function uploadBuildSources(rc, homeDir, dirs) {
   const entries = [];
-  const skip = (rel) => /(^|\/)build(\/|$)/.test(rel) || /\.(so|o)$/.test(rel) || rel === 'tools/qbox-catalog/qbox-catalog' || rel === 'tools/sim-agent/sim_agent.json' || rel === 'tools/sim-agent/vp_sim_agent.json';
+  const skip = (rel) => /(^|\/)build(\/|$)/.test(rel) || /\.(so|o)$/.test(rel) || rel === 'tools/qbox-catalog/qbox-catalog';
   for (const d of dirs) {
     const walk = (rel) => {
       for (const e of fs.readdirSync(path.join(common.ROOT, rel), { withFileTypes: true })) {
@@ -281,22 +282,20 @@ async function uploadBuildSources(rc, homeDir, dirs) {
   await remote.uploadTree(rc, entries, `${homeDir}/.vp-studio/src`, require('../lib/setup/tar').write, tmp);
 }
 
-/** Build a library of VP Studio on the remote host against its QBox, in a terminal task. */
+/** Build a module library that comes with VP Studio (catalogUi.BUNDLED) on the remote host against its QBox, in a terminal task. */
 async function cmdRemoteBuild(what) {
   let rc = remoteSettings();
   if (!rc) { vscode.window.showWarningMessage('Set "vpStudio.remote.host" first (or run "VP Studio: Select Simulation Host…").'); return; }
   const homeDir = await remoteHomeOf(rc);
-  rc = await remoteBuildReady(rc, what === 'sim-agent' ? 'Building the sim agent' : `Building ${what}`);
+  rc = await remoteBuildReady(rc, `Building ${what}`);
   if (!rc) return;
-  const dirs = what === 'sim-agent' ? ['sim-agent'] : [what, 'qbox-catalog'];
+  const dirs = [what, 'qbox-catalog'];
   await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Sending the build sources to ${rc.host}` }, () => uploadBuildSources(rc, homeDir, dirs));
   const src = `${homeDir}/.vp-studio/src/tools/${what}/build.sh`;
   const out = remote.remoteBuildDir(homeDir, what);
   const env = `VP_QBOX_CATALOG=${remote.shq(remote.remoteBuildDir(homeDir, 'qbox-catalog') + '/qbox-catalog')}`;
-  const cmd = what === 'sim-agent'
-    ? `mkdir -p ${remote.shq(out)} && bash ${remote.shq(src)} ${remote.shq(rc.buildDir)} ${remote.shq(out + '/sim_agent.so')}`
-    : `${env} bash ${remote.shq(src)} ${remote.shq(rc.buildDir)} --out ${remote.shq(out)}`;
-  const title = what === 'sim-agent' ? 'Sim Agent' : (catalogUi.BUNDLED.find((b) => b.dir === what) || { title: what }).title;
+  const cmd = `${env} bash ${remote.shq(src)} ${remote.shq(rc.buildDir)} --out ${remote.shq(out)}`;
+  const title = (catalogUi.BUNDLED.find((b) => b.dir === what) || { title: what }).title;
   const code = await runRemoteTask(rc, `remote-${what}`, `Build ${title} on ${rc.host}`, cmd);
   if (code === 0) vscode.window.showInformationMessage(`Built the ${title} on ${rc.host} (${out}). Remote simulations use it.`);
   else vscode.window.showErrorMessage(`Building the ${title} on ${rc.host} failed (exit code ${code}); see the terminal.`);
@@ -408,15 +407,24 @@ async function cmdCheckRemote() {
     if (await askpassUi.offerPasswordLogin(rc, e)) cmdCheckRemote();
     return;
   }
-  const agent = remoteLib(homeDir, 'sim-agent', 'sim_agent');
+  const [agentNew, agentOld] = remote.agentCandidates(rc, homeDir);
   const checks = [
     { remote: rc.executable, what: 'simulator' },
-    { remote: `${rc.buildDir}/compile_commands.json`, what: 'QBox build (for building the sim agent there)' },
-    { remote: agent + '.so', what: 'sim agent (Build Sim Agent on Remote Host)' },
+    { remote: `${rc.buildDir}/compile_commands.json`, what: 'QBox build (for building models there)' },
+    { remote: `${path.posix.dirname(rc.buildDir)}/systemc-components/sim_agent/CMakeLists.txt`, what: 'VP Studio branch of QBox (systemc-components/sim_agent)' },
+    { remote: agentNew + '.so', what: 'sim agent (built with the VP Studio branch of QBox)' },
+    { remote: agentOld + '.so', what: 'sim agent of an older VP Studio', optional: true },
     ...catalogUi.BUNDLED.map((b) => ({ remote: remoteLib(homeDir, b.dir, b.type) + '.so', what: `${b.title} (optional)` })),
   ];
   const st = await remote.checkFiles(rc, checks.map((x) => ({ local: '', remote: x.remote })));
-  st.forEach((x, i) => line(x.state !== 'missing', `${checks[i].what}: ${x.remote}${x.state === 'missing' ? ' not found' : ''}`));
+  const newAgent = st[3].state !== 'missing';
+  st.forEach((x, i) => {
+    // The old place only matters when the agent is not next to the simulator.
+    if (checks[i].optional && (newAgent || x.state === 'missing')) return;
+    line(x.state !== 'missing', `${checks[i].what}: ${x.remote}${x.state === 'missing' ? ' not found' : ''}`);
+  });
+  if (!newAgent && st[2].state === 'missing') line(false, `QBox on ${rc.host} is not the VP Studio branch: build that branch there, which makes ${agentNew}.so`);
+  const agent = newAgent || st[4].state === 'missing' ? agentNew : agentOld;
   // A QBox or build folder given for the simulator: find the program and offer to fix the setting.
   if (st[0].state === 'missing' || st[1].state === 'missing') {
     if (await fixRemoteExecutable(rc, 'Simulating and building on the remote host')) { cmdCheckRemote(); return; }

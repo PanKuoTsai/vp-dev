@@ -69,7 +69,7 @@ lib/generate/                產生與匯入：device tree、建模精靈、IP-X
   ipxact.js                  IP-XACT 匯入：暫存器映射、數值與運算式、轉成模型或暫存器描述
   dtcompare.js               device tree 預覽與比對：行差異、以 dtc 轉成同一形式後比較
 lib/setup/                   環境與交付：QBox 版本與建置、交付套件
-  pin.js                     QBox 版本比對：釘選的 commit 與模擬器、目錄、sim agent 各自的來源
+  pin.js                     QBox 版本比對：釘選的 commit 與模擬器、目錄、sim agent 各自的來源；模擬器的 QBox 是否為 VP Studio 分支
   kit.js                     交付套件：找出平台引用的檔案、改寫絕對路徑、匯出、解開與檢查
   tar.js                     串流的 tar（ustar 加 pax）讀寫，供交付套件使用
   qboxsetup.js               建置 QBox：QBox 資料夾與建置目錄的狀態、建置設定、build-qbox.sh 的參數
@@ -96,19 +96,15 @@ tools/vp-py/vpstudio.py      sim agent 的 Python 用戶端（只用標準函式
 examples/                    參考用的範例，不會被指令複製
 examples/ci/                 CI 範例：Python 檢查、GitLab CI、Jenkinsfile
 tools/qbox-catalog/          元件目錄工具（C++）
-tools/sim-agent/             sim agent 模組（C++，QBox 的外部模組函式庫）
-tools/qbox-pin/              建置釘選的 QBox（含 sim agent 與元件目錄）；apply-patch.sh 套用修補，也能把已套用的舊版修補更新到目前版本
-patches/qbox/                套用在釘選 QBox 上的修補，與送上游的報告草稿
-patches/qbox/src/            0002 與 0003 的原始碼（VP Studio 自己的 SystemC 元件）：改這裡，再執行 make-patches.js
-patches/make-patches.js      由 patches/*/src/ 產生對應的 .patch；--check 只檢查是否一致
-patches/libqemu/             套用在 libqemu 上的修補（存檔與還原需要）
+tools/qbox-pin/              建置釘選的 QBox（QBox 的 VP Studio 分支；QBox 自己的建置產生 sim agent）與元件目錄；check-deps.sh 檢查主機套件
+（模擬器端的程式碼：sim agent、probes、debug_dap、perf 與 QBox、libqemu 的修正，都是 QBox 的 VP Studio 分支的 commit，在它的 systemc-components/ 中，不在這個 repository）
 theia/                       獨立版：Theia 的桌面版與瀏覽器版、內建擴充套件清單、建置腳本
 tools/model-build/           建模精靈的模型：編譯、自我測試、元件目錄項目
 tools/container/             容器映像：Dockerfile、建置、執行與取出檔案的腳本
 tools/gdb/vp-linux.py        gdb 的 Linux 感知腳本（由擴充套件載入除錯工作階段）
 tools/askpass/               prebuilt/win32/vp-askpass.exe 的原始碼與建置腳本
 tools/README.md              tools/ 各資料夾的分類：在使用者機器上建置的、直接使用的、維護者用的；整個 tools/ 都隨套件出貨，只排除建置輸出
-qbox.pin.json                這一版測試過的 QBox commit
+qbox.pin.json                這一版測試過的 QBox：VP Studio 分支的 branch、tag 與 commit（pinVersion 2）
 schemas/qbox-platform.schema.json   平台描述 schema（0.1；0.2 加入子系統，0.1 檔案不需修改）
 schemas/qbox-model.schema.json      模型描述 schema
 schemas/qbox-registers.schema.json  暫存器描述 schema（registers/、工作區的 *.registers.json）
