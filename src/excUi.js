@@ -16,6 +16,7 @@ const CATCH_KEY = 'vpStudio.exceptions.catch';
 const KEEP = 500; // events sent to the page at a time
 let panel;
 let timer;
+let timerClient; // the agent connection the polling reads from
 let lastSeq = 0;
 let lastHitSeq = 0;
 let calls = { seq: undefined, data: null }; // the calls before the current catch, read once per catch
@@ -73,7 +74,7 @@ function cmdShowExceptions() {
   panel = vscode.window.createWebviewPanel('vpStudio.exceptions', `Exceptions: ${name}`,
     { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false }, { enableScripts: true, retainContextWhenHidden: true });
   panel.webview.html = excview.render(crypto.randomBytes(16).toString('hex'), panel.webview.cspSource, `Exceptions & Interrupts: ${name}`, exceptions.CATCH);
-  panel.onDidDispose(() => { panel = undefined; clearInterval(timer); timer = undefined; });
+  panel.onDidDispose(() => { panel = undefined; stopTimer(); });
   panel.webview.onDidReceiveMessage((m) => handleMessage(m).catch((e) => vscode.window.showErrorMessage(`Exceptions: ${e.message}`)));
 }
 
@@ -111,8 +112,11 @@ async function refresh(reset) {
 
 /** After connecting to an agent: apply the saved catch rules and start polling the open panel. */
 async function excConnected() {
-  if (!supported()) { refresh().catch(() => {}); return; }
+  // A new connection (a new simulation, most often) counts its events from 0 again.
   lastSeq = 0;
+  lastHitSeq = 0;
+  calls = { seq: undefined, data: null };
+  if (!supported()) { stopTimer(); refresh().catch(() => {}); return; }
   const c = savedCatch();
   if (c.ids.length) {
     try { await shared.agent.request('exc.setCatch', { rules: rulesOf(c) }); } catch (e) { /* not recording, or a bad saved list: nothing to catch with */ }
@@ -120,9 +124,14 @@ async function excConnected() {
   startTimer();
 }
 
+function stopTimer() { clearInterval(timer); timer = undefined; timerClient = undefined; }
+
 function startTimer() {
+  // A timer left from an earlier connection polls nothing (it checks its client): start one for this one.
+  if (timer && timerClient !== shared.agent) stopTimer();
   if (!panel || timer) { refresh(true).catch(() => {}); return; }
   const client = shared.agent;
+  timerClient = client;
   let busy = false;
   timer = setInterval(async () => {
     if (!panel || !panel.visible || busy || !shared.agent || shared.agent !== client) return;
@@ -158,7 +167,7 @@ async function handleMessage(m) {
   } else {
     if (!supported()) throw new Error('not connected to a simulation that records exceptions');
     if (m.type === 'recording') await shared.agent.request('exc.setRecording', { recording: !!m.on });
-    else if (m.type === 'clear') { await shared.agent.request('exc.clear'); lastSeq = 0; await refresh(true); return; }
+    else if (m.type === 'clear') { await shared.agent.request('exc.clear'); lastSeq = 0; lastHitSeq = 0; calls = { seq: undefined, data: null }; await refresh(true); return; }
   }
   await refresh(false);
 }

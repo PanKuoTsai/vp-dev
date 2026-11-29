@@ -230,7 +230,8 @@ async function cmdJumpToCursor(uri) {
       let r;
       try { r = await mi(s, `-break-insert -t -d ${loc}`); } catch (e) { continue; }
       addresses = jump.breakpointAddresses(r);
-      if (r.bkpt && r.bkpt.number) await mi(s, `-break-delete ${r.bkpt.number}`).catch(() => {});
+      const number = jump.breakpointNumber(r); // also for a breakpoint with several locations (an array)
+      if (number) await mi(s, `-break-delete ${number}`).catch(() => {});
       if (addresses.length) break;
     }
     if (!addresses.length) { vscode.window.showWarningMessage(`The debugger has no code for ${where}: no symbols for this file, or no instruction on this line. Map the kernel sources (Map Kernel Sources…) or pick another line.`); return; }

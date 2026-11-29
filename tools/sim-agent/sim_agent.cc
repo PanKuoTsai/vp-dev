@@ -84,7 +84,7 @@ namespace json = vp_rapidjson;
 namespace {
 
 const char* const AGENT_NAME = "sim-agent";
-const char* const AGENT_VERSION = "0.16.0";
+const char* const AGENT_VERSION = "0.16.1";
 const int PROTOCOL_VERSION = 1;
 const size_t MAX_LINE = 1 << 20; // a request longer than this closes the connection
 
@@ -987,6 +987,12 @@ private:
             result, err);
         if (!ok) throw err;
         if (change && !pause && m_vm_ours) qemu_vm(false);
+        // A new state: watch_clock takes new baselines. A clock value kept from an
+        // earlier pause would make it take the next pause for a debugger resuming.
+        if (change) {
+            m_paused_clock = -1;
+            m_last_clock = -1;
+        }
         return change;
     }
 
@@ -1503,9 +1509,15 @@ private:
         struct stat st {};
         if (::fstat(fd, &st) != 0 || uint64_t(st.st_size) != m.size)
             throw rpc_error{ E_REJECTED, file + ": not the size of memory " + m.name };
+        bool seek_ok = true; // SEEK_DATA/SEEK_HOLE work on this file system
         for (uint64_t off = 0; off < m.size;) {
-            const off_t d = ::lseek(fd, off_t(off), SEEK_DATA);
-            const uint64_t data_at = d < 0 ? m.size : std::min<uint64_t>(uint64_t(d), m.size);
+            uint64_t data_at = off;
+            if (seek_ok) {
+                const off_t d = ::lseek(fd, off_t(off), SEEK_DATA);
+                if (d >= 0) data_at = std::min<uint64_t>(uint64_t(d), m.size);
+                else if (errno == ENXIO) data_at = m.size; // only a hole up to the end
+                else seek_ok = false;                       // no hole support: read everything
+            }
             for (uint64_t z = off; z < data_at; z += PG) { // a hole: the memory must read zero
                 const size_t n = size_t(std::min<uint64_t>(PG, data_at - z));
                 if (base) {
@@ -1516,7 +1528,7 @@ private:
                 }
             }
             if (data_at >= m.size) break;
-            const off_t h = ::lseek(fd, off_t(data_at), SEEK_HOLE);
+            const off_t h = seek_ok ? ::lseek(fd, off_t(data_at), SEEK_HOLE) : -1;
             const uint64_t end = h < 0 ? m.size : std::min<uint64_t>(uint64_t(h), m.size);
             for (uint64_t o = data_at; o < end;) {
                 const size_t want = size_t(std::min<uint64_t>(base ? (1u << 20) : PG, end - o));

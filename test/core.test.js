@@ -163,3 +163,47 @@ test('bundled modules: platforms name the type only; the library path is supplie
   // The device tree names the core it is.
   assert.match(require('../lib/generate/devicetree').generate(d, { fileSize: () => 16 }).dts, /compatible = "arm,cortex-a73";/);
 });
+
+// External review 2026-11-29: keys that are not Lua names (reserved words such as
+// "in", CCI names with dots) and strings with control characters.
+test('Lua generation: keys that are not Lua names and strings with control characters', () => {
+  assert.strictEqual(core.luaKey('target_socket'), 'target_socket');
+  assert.strictEqual(core.luaKey('in'), '["in"]');
+  assert.strictEqual(core.luaKey('end'), '["end"]');
+  assert.strictEqual(core.luaKey('socket.sendto'), '["socket.sendto"]');
+  assert.strictEqual(core.luaKey('9lives'), '["9lives"]');
+  assert.strictEqual(core.luaStr('a\nb\r\0"\\'), '"a\\nb\\r\\0\\"\\\\"');
+  const d = load();
+  d.modules.extra_0 = { type: 'biflow_router', params: { 'socket.sendto': 'x\ny', end: 1 }, ports: { in: { bind: 'pl011_uart_0.irq' } } };
+  const lua = core.generate(d, { extraModules: [{ name: 'x', type: 't', params: { 'a.b': 1 }, ports: { in: { bind: 'y.out' } } }] });
+  assert.ok(lua.includes('["socket.sendto"] = "x\\ny";'));
+  assert.ok(lua.includes('["end"] = 1;'));
+  assert.ok(lua.includes('["in"] = {bind = "&pl011_uart_0.irq"};'));
+  assert.ok(lua.includes('platform["x"] = { moduletype = "t"; ["a.b"] = 1; ["in"] = {bind = "&y.out"} }'));
+  // The whole file parses, when a Lua compiler is at hand.
+  const { spawnSync } = require('child_process');
+  const luac = spawnSync('luac', ['-p', '-'], { input: lua });
+  if (!luac.error) assert.strictEqual(luac.status, 0, String(luac.stderr));
+});
+
+test('names: uart_0 is a replica only of a module with count', () => {
+  const d = load();
+  d.modules.periph = { type: 'Container', modules: { uart: { type: 'Pl011', ports: { irq: { bind: 'uart_0.irq' } } } } };
+  d.modules.uart_0 = { type: 'Pl011' };
+  const fl = core.flatten(d);
+  // periph has a single "uart" (no count): uart_0 is the top-level module, not periph.uart's replica.
+  assert.strictEqual(fl.resolve('uart_0', 'periph'), 'uart_0');
+  assert.strictEqual(fl.modules['periph.uart'].ports.irq.bind, 'uart_0.irq');
+  d.modules.periph.modules.uart.count = 2;
+  assert.strictEqual(core.flatten(d).resolve('uart_0', 'periph'), 'periph.uart_0');
+});
+
+test('devicetree.output: a loader inside a subsystem counts', () => {
+  const d = load();
+  d.devicetree = { output: '${TOP}fw/Artifacts/generated.dtb' };
+  const ld = d.modules.load;
+  delete d.modules.load;
+  ld.entries[1].bin_file = '${TOP}fw/Artifacts/generated.dtb';
+  d.modules.boot = { type: 'Container', modules: { load: ld } };
+  assert.deepStrictEqual(core.analyze(d).problems.filter((p) => /devicetree.output/.test(p.message)), []);
+});

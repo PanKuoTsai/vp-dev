@@ -268,3 +268,21 @@ testAsync('remote: the simulator is found when a QBox or build folder was given 
   assert.strictEqual(await remote.findExecutable(rel, undefined, { spawnFn }), exe);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// External review 2026-11-29: a local root that ends a remote path, and ports out of the ephemeral range.
+test('remote: mapText maps a path only where it starts; ports below the ephemeral range', () => {
+  const remote = require('../lib/sim/remote');
+  // Local /home/me/qbox, remote /srv/home/me/qbox: what was mapped (or written remote) is left alone.
+  const once = remote.mapText('a="/home/me/qbox/x"; b="/srv/home/me/qbox/y"; c=file=/home/me/qbox/d.img', '/home/me/qbox', '/srv/home/me/qbox');
+  assert.strictEqual(once, 'a="/srv/home/me/qbox/x"; b="/srv/home/me/qbox/y"; c=file=/srv/home/me/qbox/d.img');
+  // The second pass of remoteUi (the build folder) does not reach into the first one's result.
+  assert.strictEqual(remote.mapText(once, '/home/me', '/R'), once);
+  assert.strictEqual(remote.mapText('x="/home/me/b/s.so"', '/home/me', '/R'), 'x="/R/b/s.so"');
+  // Windows roots too, in every separator form.
+  assert.strictEqual(remote.mapText('a="C:\\\\w\\\\x", b="XC:\\w\\y", c="C:/w/z"', 'C:\\w', '/r'), 'a="/r/x", b="XC:\\w\\y", c="/r/z"');
+  let n = 0;
+  const p = remote.pickPorts(new Set(), Array.from({ length: 50 }, (_, i) => ({ name: `p${i}` })), { random: () => (n++ % 7) / 7 });
+  const vals = Object.values(p);
+  assert.ok(vals.every((v) => v >= 20000 && v <= 32767), vals.join(','));
+  assert.strictEqual(new Set(vals).size, vals.length);
+});

@@ -11,6 +11,8 @@ const pin = require('../lib/setup/pin');
 const models = require('../lib/generate/models');
 const checkpoint = require('../lib/sim/checkpoint');
 const remote = require('../lib/sim/remote');
+const settingtarget = require('../lib/setup/settingtarget');
+const gdbtargets = require('../lib/debug/gdbtargets');
 const shared = require('./shared');
 const common = require('./common');
 const catalogUi = require('./catalogUi');
@@ -98,7 +100,11 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
       if (pick !== 'Start Anyway') return;
     }
     const checks = [{ local: '', remote: rc.executable, role: 'simulator' }, { local: '', remote: `${rc.buildDir}/compile_commands.json`, role: 'qboxbuild' }, ...files.filter((f) => f.remote)];
-    if (wantAgent) checks.push({ local: '', remote: agentRemote + '.so', role: 'agent' }, { local: '', remote: agentRemote + '.json', role: 'agent-info' });
+    if (wantAgent) {
+      checks.push({ local: '', remote: agentRemote + '.so', role: 'agent' }, { local: '', remote: agentRemote + '.json', role: 'agent-info' });
+      // The probes are QBox components (patch 0002) from sim agent 0.14.0: the build must have them.
+      checks.push({ local: '', remote: `${rc.buildDir}/probes.so`, role: 'qbox:probes.so' });
+    }
     for (const b of catalogUi.BUNDLED) checks.push({ local: '', remote: remoteLib(homeDir, b.dir, b.type) + '.so', role: 'bundled', type: b.type });
     const state = await remote.checkFiles(rc, checks);
     const get = (role) => state.find((x) => x.role === role);
@@ -160,23 +166,31 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     const agentLib = wantAgent && agentState && agentState.state !== 'missing' ? agentRemote : undefined;
     const wanted = [...hostVars.map((v) => ({ name: v.name, preferred: v.port }))];
     if (agentLib) wanted.push({ name: '@agent' });
-    if (debug) wanted.push({ name: '@gdb', preferred: gdbPort });
+    // One gdb server per QEMU instance (gdbtargets), as for a simulation on this machine.
+    let gdbTargets = [];
+    if (debug) {
+      gdbTargets = gdbtargets.targets(platform.data, { basePort: gdbPort, preferCpu: c.get('debug.cpuInstance'), param: c.get('debug.gdbPortParam') });
+      if (!gdbTargets.length) gdbTargets = [{ qemu: '', cpus: [], cpu: c.get('debug.cpuInstance'), port: gdbPort, preset: false }];
+      gdbTargets.forEach((t, k) => wanted.push({ name: `@gdb:${k}`, preferred: t.port }));
+    }
     // UART consoles on char_backend_socket: a port on the remote host, forwarded here.
     const uartSockets = consoles.consoles(platform.data).sockets.filter((k) => k.server && !k.problem);
     for (const k of uartSockets) wanted.push({ name: `@uart:${k.name}`, preferred: k.port });
-    const remotePorts = remote.pickPorts(busy, wanted);
+    // Below Linux's ephemeral range (32768-60999), where the host's own outgoing connections take ports.
+    const remotePorts = remote.pickPorts(busy, wanted, { from: 20000, to: 32767 });
     const forwards = [];
     const localOf = {};
     const used = new Set();
     for (const w of wanted) {
-      let lp = w.name === '@agent' ? undefined : w.name === '@gdb' ? gdbPort : w.name.startsWith('@uart:') ? w.preferred : remotePorts[w.name];
-      if (!lp || used.has(lp) || !(await hostports.isPortFree(lp, '127.0.0.1'))) lp = await simagent.freePort();
+      let lp = w.name === '@agent' ? undefined : w.name.startsWith('@gdb:') || w.name.startsWith('@uart:') ? w.preferred : remotePorts[w.name];
+      if (!lp || used.has(lp) || !(await hostports.isPortFree(lp, '127.0.0.1'))) lp = await localFreePort(used);
       used.add(lp);
       localOf[w.name] = lp;
       forwards.push({ local: lp, remote: remotePorts[w.name] });
     }
     const options = {};
-    if (debug) options.overrides = [{ instance: c.get('debug.cpuInstance'), param: c.get('debug.gdbPortParam'), value: remotePorts['@gdb'] }];
+    // Every server gets the port picked on the remote host, also one the platform sets (it may be taken there).
+    if (debug) options.overrides = gdbtargets.overrides(gdbTargets.map((t, k) => Object.assign({}, t, { preset: false, port: remotePorts[`@gdb:${k}`] })), c.get('debug.gdbPortParam'));
     // The console listens on the remote host's loopback, where the SSH forward ends.
     if (uartSockets.length) options.overrides = (options.overrides || []).concat(uartSockets.map((k) => ({ instance: k.name, param: 'address', value: `127.0.0.1:${remotePorts[`@uart:${k.name}`]}` })));
     const uartConsoles = uartSockets.map((k) => Object.assign({}, k, { host: '127.0.0.1', port: remotePorts[`@uart:${k.name}`] }));
@@ -199,9 +213,10 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     if (agentLib) {
       try { agentVersion = JSON.parse(await remote.runOk(rc, `cat ${remote.shq(agentRemote + '.json')}`)).version || null; } catch (e) { agentVersion = null; }
     }
-    const added = simUi.addAgentOptions(options, platform, { agentLib, agentVersion, agentPort: remotePorts['@agent'], traceIds, opts });
+    const qboxFile = (name) => { const x = get(`qbox:${name}`); return !x || x.state !== 'missing'; };
+    const added = simUi.addAgentOptions(options, platform, { agentLib, agentVersion, agentPort: remotePorts['@agent'], traceIds, opts, hasQboxFile: qboxFile });
     if (!added) return;
-    const { probeIds, recording } = added;
+    const { probeIds, recording, buses } = added;
     // Libraries VP Studio builds: the remote builds (a platform's own dylib wins in the generator).
     const libraries = {};
     for (const b of catalogUi.BUNDLED) {
@@ -225,16 +240,26 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     shared.terminal.show(false);
     common.outputChannel().appendLine(`Remote simulation: ${remote.commandLine(args)}`);
     simUi.afterStart({
-      uri, platform, options, debug, port: localOf['@gdb'], traceIds, probeIds, recording, opts, agentPort: localOf['@agent'],
+      uri, platform, options, debug, port: gdbTargets.map((t, k) => localOf[`@gdb:${k}`]).join(', '), traceIds, probeIds, recording, buses, opts, agentPort: localOf['@agent'],
       hostPortValues, movedPorts, where: `on ${rc.host}`, remoteInfo: { host: rc.host, forwards, remoteLua },
       uartConsoles, mapConsolePort: (p) => localOfRemote.get(p),
     });
-    if (debug && localOf['@gdb'] !== gdbPort) {
-      vscode.window.showWarningMessage(`Port ${gdbPort} is taken on this machine, so the gdb server is forwarded to ${localOf['@gdb']}. Change the port in the "VP: attach to target software" configuration for this session.`);
+    const movedGdb = gdbTargets.map((t, k) => ({ t, local: localOf[`@gdb:${k}`] })).filter((x) => x.local !== x.t.port);
+    if (movedGdb.length) {
+      vscode.window.showWarningMessage(`${movedGdb.map((x) => `Port ${x.t.port}${x.t.qemu && gdbTargets.length > 1 ? ` (${x.t.qemu})` : ''}`).join(', ')} ${movedGdb.length === 1 ? 'is' : 'are'} taken on this machine, so the gdb server${movedGdb.length === 1 ? ' is' : 's are'} forwarded to ${movedGdb.map((x) => x.local).join(', ')}. Change the port in the "VP: attach to target software" configuration${gdbTargets.length > 1 ? 's' : ''} for this session.`);
     }
   } finally {
     status.dispose();
   }
+}
+
+/** A free port on this machine that is not in used (freePort can hand out a port just picked and released). */
+async function localFreePort(used) {
+  for (let k = 0; k < 20; k++) {
+    const p = await simagent.freePort();
+    if (!used.has(p)) return p;
+  }
+  throw new Error('no free port on this machine');
 }
 
 /** Send VP Studio's build sources (tools/<dirs>) to the remote host: <home>/.vp-studio/src. */
@@ -292,11 +317,7 @@ async function fixRemoteExecutable(rc, what) {
   }, `Use ${found}`);
   if (!pick) return null;
   const c = common.cfg();
-  const i = c.inspect('remote.executable') || {};
-  const target = i.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
-    : i.workspaceValue !== undefined || (i.globalValue === undefined && vscode.workspace.workspaceFolders) ? vscode.ConfigurationTarget.Workspace
-      : vscode.ConfigurationTarget.Global;
-  await c.update('remote.executable', found, target);
+  await c.update('remote.executable', found, configTarget(c, 'remote.executable'));
   return remoteSettings();
 }
 
@@ -465,6 +486,20 @@ async function cmdSelectHost() {
   await cmdCheckRemote();
 }
 
+/**
+ * The ConfigurationTarget to write key of c (common.cfg(), read with no resource) to: where it is set
+ * already, else the workspace (prefer 'workspace') or the user settings. Never one that throws: no
+ * workspace in a window with no folder, no folder level without a resource.
+ * @param {any} c
+ * @param {string} key
+ * @param {'workspace'|'global'} [prefer]
+ */
+function configTarget(c, key, prefer = 'workspace') {
+  const t = settingtarget.settingTarget(c.inspect(key), { hasWorkspace: !!vscode.workspace.workspaceFolders, prefer });
+  return t === 'folder' ? vscode.ConfigurationTarget.WorkspaceFolder : t === 'workspace' ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+}
+
+exports.configTarget = configTarget;
 exports.needHost = needHost;
 exports.localOnly = localOnly;
 exports.remoteSettings = remoteSettings;

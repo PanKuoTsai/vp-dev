@@ -135,3 +135,14 @@ test('registers: what changed since the last stop, and the register at an addres
   assert.strictEqual(registers.registerAt(periphs, '0x9000000').reg.name, 'DR');
   assert.strictEqual(registers.registerAt(periphs, 0x9000034n), undefined);
 });
+
+// External review 2026-11-29: a GIC address that is not a constant is skipped with a note, not BigInt(null).
+test('gic: a GIC at an address that is not a constant is left out with the reason', () => {
+  const gic = require('../lib/analysis/gic');
+  const doc = JSON.parse(JSON.stringify(require('../templates/ubuntu-aarch64.platform.json')));
+  doc.modules.gic_0.ports.dist_iface.address = { $lua: 'GICD_BASE' };
+  const gs = gic.layout(doc);
+  assert.strictEqual(gs.length, 0);
+  assert.deepStrictEqual(gs.skipped, ['gic_0: the address of dist_iface is not a constant']);
+  assert.deepStrictEqual(gic.layout(JSON.parse(JSON.stringify(require('../templates/ubuntu-aarch64.platform.json')))).skipped, []);
+});

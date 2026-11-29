@@ -127,3 +127,25 @@ testAsync('checkpoint: starting from a checkpoint refuses to copy over a disk an
     assert.strictEqual(disklock.fileLocked(path.join(dir, 'missing.img'), { procLocks: line }), null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('checkpoint: each replica of a replicated disk module keeps its own image', () => {
+  const ck = require('../lib/sim/checkpoint');
+  const disklock = require('../lib/sim/disklock');
+  const doc = { schemaVersion: '0.2', name: 'two-disks', modules: {
+    router: { type: 'router' },
+    blk: { type: 'virtio_mmio_blk', count: 2, params: { blkdev_str: 'file=${TOP}a.img,format=raw,if=none' },
+      perIndex: { 1: { params: { blkdev_str: 'file=${TOP}b.img,format=raw,if=none' } } } },
+  } };
+  const imgs = disklock.diskImages(doc, '/p');
+  assert.deepStrictEqual(imgs.map((d) => [d.module, d.base, d.file]), [['blk_0', 'blk', '/p/a.img'], ['blk_1', 'blk', '/p/b.img']]);
+  // An override of one replica lands in its perIndex, not in the module's params (which perIndex would hide).
+  const p = ck.plan(doc, { topDir: '/p', overrides: [{ instance: 'blk_1', param: 'blkdev_str', value: 'file=/run/b.img,format=raw' }, { instance: 'blk_0', param: 'blkdev_str', value: 'file=/run/a.img,format=raw' }] });
+  assert.deepStrictEqual(p.disks.map((d) => [d.module, d.file]), [['blk_0', '/run/a.img'], ['blk_1', '/run/b.img']]);
+  // Restoring gives each replica its own disk.
+  const manifest = { checkpoint: 1, name: 'c', disks: [{ module: 'blk_0', param: 'blkdev_str', file: 'disk-blk_0-0.img' }, { module: 'blk_1', param: 'blkdev_str', file: 'disk-blk_1-1.img' }] };
+  const rp = ck.restorePlan(manifest, '/ck', doc, { snapshot: true });
+  assert.deepStrictEqual(rp.overrides.map((o) => [o.instance, o.value]), [
+    ['blk_0', 'file=/ck/disk-blk_0-0.img,format=raw,if=none,snapshot=on'],
+    ['blk_1', 'file=/ck/disk-blk_1-1.img,format=raw,if=none,snapshot=on'],
+  ]);
+});

@@ -322,6 +322,18 @@ function traceDisconnected() {
   postTxState();
 }
 
+/**
+ * A new simulation starts: its trace counts from 0, so forget the previous run's records (and where
+ * reading stopped), in the panel and the Transactions tab too.
+ */
+function traceNewRun() {
+  shared.traceSince = 0;
+  shared.traceRecords = [];
+  shared.traceDropped = 0;
+  if (shared.tracePanel) shared.tracePanel.webview.postMessage({ type: 'cleared' });
+  postTx({ type: 'tx', records: [], reset: true });
+}
+
 /** Probes recording now, remembered per platform as the next "Start Simulation with Tracing" choice. */
 async function rememberProbes() {
   if (!shared.extContext || !shared.runningPlatform) return;
@@ -419,10 +431,6 @@ async function cmdStartTrace(context, arg) {
   if (!picked || !picked.length) return;
   const ids = picked.map((p) => p.id);
   await context.workspaceState.update(key, ids);
-  shared.traceSince = 0;
-  shared.traceRecords = [];
-  if (shared.tracePanel) shared.tracePanel.webview.postMessage({ type: 'cleared' });
-  postTx({ type: 'tx', records: [], reset: true });
   await simUi.start(uri, false, ids);
 }
 
@@ -433,6 +441,7 @@ exports.txWatch = txWatch;
 exports.txState = txState;
 exports.traceConnected = traceConnected;
 exports.traceDisconnected = traceDisconnected;
+exports.traceNewRun = traceNewRun;
 exports.cmdChooseProbes = cmdChooseProbes;
 exports.cmdStartTrace = cmdStartTrace;
 exports.cmdExportReplay = cmdExportReplay;

@@ -123,3 +123,38 @@ test('ipxact: 2009 register resets, dim arrays, mixed access and skipped parts',
   assert.throws(() => ip.parse('<design/>'), /a design/);
   assert.throws(() => ip.parse('<component><memoryMaps>'), /not closed/);
 });
+
+test('ipxact: addressUnitBits, huge dim arrays, field resets inside a register reset', () => {
+  const ip = require('../lib/generate/ipxact');
+  const comp = (mapExtra, regs) => `<ipxact:component xmlns:ipxact="http://www.accellera.org/XMLSchema/IPXACT/1685-2014">
+    <ipxact:vendor>v</ipxact:vendor><ipxact:library>l</ipxact:library><ipxact:name>w</ipxact:name><ipxact:version>1</ipxact:version>
+    <ipxact:memoryMaps><ipxact:memoryMap><ipxact:name>mm</ipxact:name>
+      <ipxact:addressBlock><ipxact:name>regs</ipxact:name><ipxact:baseAddress>0x100</ipxact:baseAddress><ipxact:range>0x40</ipxact:range><ipxact:width>32</ipxact:width>
+      ${regs}</ipxact:addressBlock>${mapExtra}</ipxact:memoryMap></ipxact:memoryMaps></ipxact:component>`;
+  const reg = (name, off, extra = '') => `<ipxact:register><ipxact:name>${name}</ipxact:name>${extra}<ipxact:addressOffset>${off}</ipxact:addressOffset><ipxact:size>32</ipxact:size></ipxact:register>`;
+  // Word-addressed (32-bit units): offset 1 is byte 4, the base and range scale too; arrays stay contiguous.
+  const w = ip.parse(comp('<ipxact:addressUnitBits>32</ipxact:addressUnitBits>', reg('A', '0') + reg('B', '1') + reg('C', '2', '<ipxact:dim>2</ipxact:dim>'))).blocks[0];
+  assert.deepStrictEqual(w.registers.map((r) => [r.name, Number(r.offset)]), [['A', 0], ['B', 4], ['C_0', 8], ['C_1', 12]]);
+  assert.strictEqual(w.baseAddress, 0x400n);
+  assert.strictEqual(w.range, 0x100n);
+  const b8 = ip.parse(comp('', reg('A', '0') + reg('B', '4'))).blocks[0];
+  assert.deepStrictEqual(b8.registers.map((r) => Number(r.offset)), [0, 4]);
+  assert.match(ip.parse(comp('<ipxact:addressUnitBits>4</ipxact:addressUnitBits>', reg('A', '0'))).notes.join('\n'), /addressUnitBits 4 is not a whole number of bytes/);
+  // A huge multi-dimensional array is refused before its elements are made.
+  const t0 = Date.now();
+  const big = ip.parse(comp('', reg('M', '0', '<ipxact:dim>100000</ipxact:dim><ipxact:dim>100000</ipxact:dim><ipxact:dim>100000</ipxact:dim>'))).blocks[0];
+  assert.ok(Date.now() - t0 < 2000);
+  assert.deepStrictEqual(big.registers, []);
+  assert.match(big.notes.join('\n'), /M: skipped, more than 4096 array elements/);
+  // A field reset replaces only its own bits of the register's reset.
+  const x = `<spirit:component xmlns:spirit="http://www.spiritconsortium.org/XMLSchema/SPIRIT/1685-2009">
+    <spirit:vendor>v</spirit:vendor><spirit:library>l</spirit:library><spirit:name>r</spirit:name><spirit:version>1</spirit:version>
+    <spirit:memoryMaps><spirit:memoryMap><spirit:name>mm</spirit:name>
+      <spirit:addressBlock><spirit:name>regs</spirit:name><spirit:baseAddress>0</spirit:baseAddress><spirit:range>16</spirit:range><spirit:width>32</spirit:width>
+        <spirit:register><spirit:name>R</spirit:name><spirit:addressOffset>0</spirit:addressOffset><spirit:size>32</spirit:size>
+          <spirit:reset><spirit:value>0x12345678</spirit:value></spirit:reset>
+          <spirit:field><spirit:name>LO</spirit:name><spirit:bitOffset>0</spirit:bitOffset><spirit:bitWidth>8</spirit:bitWidth><spirit:reset><spirit:value>0xAB</spirit:value></spirit:reset></spirit:field>
+          <spirit:field><spirit:name>HI</spirit:name><spirit:bitOffset>8</spirit:bitOffset><spirit:bitWidth>24</spirit:bitWidth></spirit:field></spirit:register>
+      </spirit:addressBlock></spirit:memoryMap></spirit:memoryMaps></spirit:component>`;
+  assert.strictEqual(ip.parse(x).blocks[0].registers[0].reset, 0x123456abn);
+});

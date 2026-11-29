@@ -30,6 +30,8 @@ const versionUi = require('./versionUi');
 const agentUi = require('./agentUi');
 const excUi = require('./excUi');
 const traceUi = require('./traceUi');
+const crossUi = require('./crossUi');
+const ftraceUi = require('./ftraceUi');
 const profileUi = require('./profileUi');
 const menuUi = require('./menuUi');
 
@@ -46,10 +48,12 @@ async function cmdGenerate(arg) {
 /**
  * Add the sim agent, its probes and profiling to the generate options.
  * agentLib: the library path (without .so) as the simulator sees it;
- * agentVersion: its version. Returns { probeIds, recording } or undefined
- * after saying why the start cannot go on.
+ * agentVersion: its version. qboxBuild: QBox's build folder on this machine, or
+ * hasQboxFile(name): whether that build has a file (a remote host's). Returns
+ * { probeIds, recording, buses } or undefined after saying why the start cannot
+ * go on. It changes nothing of the running simulation (afterStart does).
  */
-function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort, traceIds, opts, restore, qboxBuild }) {
+function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort, traceIds, opts, restore = undefined, qboxBuild = undefined, hasQboxFile = undefined }) {
   const c = common.cfg();
   // G-12: with agent 0.9.0, a probe goes at every place one fits; only the
   // chosen ones (traceIds) record from the start, the others wait for
@@ -61,10 +65,10 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
     for (const id of traceIds) if (!probeIds.includes(id)) probeIds.push(id);
     recording = traceIds;
   }
-  if (!agentLib) return { probeIds, recording };
+  if (!agentLib) return { probeIds, recording, buses: [] };
   // One bus socket per router, for the register view (mem.read / mem.write).
-  shared.runningBuses = core.analyze(platform.data).routers;
-  options.extraModules = [launch.agentModule(agentLib, agentPort, shared.runningBuses, restore ? restore.agentParams : {})];
+  const buses = core.analyze(platform.data).routers;
+  options.extraModules = [launch.agentModule(agentLib, agentPort, buses, restore ? restore.agentParams : {})];
   if (opts.ftrace && !pin.versionAtLeast(agentVersion, ftrace.MIN_AGENT)) {
     vscode.window.showErrorMessage(`The function trace needs sim agent ${ftrace.MIN_AGENT} or later (this one is ${agentVersion || 'older'}). Rebuild it with "VP Studio: Build Sim Agent".`, 'Build Sim Agent')
       .then((x) => x && vscode.commands.executeCommand('vpStudio.buildSimAgent'));
@@ -83,7 +87,7 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   if (plug.overrides.length) options.overrides = (options.overrides || []).concat(plug.overrides);
   // The probes and the debug port: QBox components for agent 0.14.0, the agent's library before.
   const libs = trace.probeLibraries(agentVersion, agentLib, pin.versionAtLeast);
-  const qboxHas = (file) => !libs.inQbox || !qboxBuild || fs.existsSync(path.join(qboxBuild, file));
+  const qboxHas = (file) => !libs.inQbox || (hasQboxFile ? hasQboxFile(file) : !qboxBuild || fs.existsSync(path.join(qboxBuild, file)));
   if (opts.openocd) {
     // G-13: the JTAG debug port OpenOCD connects to (agent 0.13.0, QBox's debug_dap from 0.14.0).
     if (!pin.versionAtLeast(agentVersion, debugdap.MIN_AGENT)) {
@@ -110,17 +114,20 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
       return undefined;
     }
   }
-  return { probeIds, recording };
+  return { probeIds, recording, buses };
 }
 
 /** What every start does once the simulator's terminal is open. */
-function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, recording, opts, restore, agentPort, hostPortValues, movedPorts, where, remoteInfo, uartConsoles = [], mapConsolePort = undefined }) {
+function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, recording, buses = [], opts, restore = undefined, agentPort, hostPortValues, movedPorts, where = '', remoteInfo = undefined, uartConsoles = [], mapConsolePort = undefined }) {
   shared.runningPlatform = uri;
   shared.runningDoc = platform.data;
+  shared.runningBuses = buses;
   shared.runningOverrides = (options.overrides || []).slice();
   shared.runningRemote = remoteInfo;
   shared.restoreReported = false;
   shared.registerTree.reset();
+  crossUi.reset(); // the stops of the previous run are not this one's
+  traceUi.traceNewRun();
   setRunning(true, [where || '', debug ? `gdb port ${port}` : '', traceIds.length ? `tracing ${traceIds.length}` : '',
     recording && probeIds.length ? `${probeIds.length} probes` : '', opts.profile ? 'profiling' : '', opts.ftrace ? 'function trace' : '',
     opts.openocd ? `OpenOCD port ${opts.openocd.port}` : '',
@@ -129,7 +136,8 @@ function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, r
   shared.traceTitle = `Transaction Trace: ${path.basename(uri.fsPath, common.SUFFIX)}`;
   shared.profileState = { uri, offset: undefined, offsetAt: 0 };
   if (opts.profile) profileUi.showProfilePanel(uri, true);
-  if (agentPort) agentUi.connectAgent({ port: agentPort, auto: true, handshake: !!remoteInfo });
+  // A large checkpoint is loaded before the agent answers (sim agent README), so wait longer then.
+  if (agentPort) agentUi.connectAgent({ port: agentPort, auto: true, handshake: !!remoteInfo, infoTimeoutMs: restore ? 300000 : 60000 });
   if (traceIds.length) traceUi.showTracePanel(true);
   if (uartConsoles.length) {
     consoleUi.openAll(uartConsoles, { mapPort: mapConsolePort, where: remoteInfo ? `forwarded from ${remoteInfo.host}` : '' });
@@ -157,9 +165,53 @@ function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, r
   }
 }
 
+let starting = false; // a start is being prepared (its dialogs are open)
+
+/** Start Simulation, once at a time: a second click while the first one asks or checks is ignored. */
 async function start(arg, debug, traceIds = [], opts = {}) {
+  if (starting) {
+    vscode.window.setStatusBarMessage('VP Studio: a simulation is being started already', 5000);
+    return;
+  }
+  starting = true;
+  try {
+    await startOnce(arg, debug, traceIds, opts);
+  } finally {
+    starting = false;
+  }
+}
+
+/**
+ * A simulation started from VP Studio runs: ask before replacing it, then stop it now, so its
+ * simulator lets go of the disk images before this start checks them. False: keep it.
+ */
+async function replaceRunning(uri) {
+  if (!shared.simRunning || !shared.terminal) return true;
+  const was = shared.runningPlatform ? path.basename(shared.runningPlatform.fsPath, common.SUFFIX) : 'another platform';
+  const pick = await vscode.window.showWarningMessage(`A simulation of ${was} is running.`, {
+    modal: true, detail: `Stop it and start ${path.basename(uri.fsPath, common.SUFFIX)}?`,
+  }, 'Stop and Start');
+  if (pick !== 'Stop and Start') return false;
+  cmdStop();
+  return true;
+}
+
+/** Wait (up to ms) until no process holds a lock on the platform's disk images: a simulator just stopped. */
+async function waitForDiskLocks(data, dir, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    let locked;
+    try { locked = disklock.lockedImages(data, dir); } catch (e) { return; }
+    if (!locked.length) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+async function startOnce(arg, debug, traceIds, opts) {
   const uri = await platformFiles.pickPlatform(arg);
   if (!uri) return;
+  const stoppedOne = shared.simRunning && !!shared.terminal;
+  if (!(await replaceRunning(uri))) return;
   const c = common.cfg();
   let rc;
   try { rc = remoteUi.remoteSettings(); } catch (e) {
@@ -168,7 +220,7 @@ async function start(arg, debug, traceIds = [], opts = {}) {
   }
   if (rc) {
     try { await remoteUi.startRemote(uri, rc, debug, traceIds, opts); } catch (e) {
-      if (await askpassUi.offerPasswordLogin(rc, e)) { start(arg, debug, traceIds, opts); return; }
+      if (await askpassUi.offerPasswordLogin(rc, e)) { await startOnce(uri, debug, traceIds, opts); return; }
       vscode.window.showErrorMessage(`Remote simulation on ${rc.host}: ${e.message}`);
     }
     return;
@@ -254,6 +306,7 @@ async function start(arg, debug, traceIds = [], opts = {}) {
   } catch (e) { /* the image check is advisory */ }
   // QEMU locks a disk image while a simulation writes to it, so a second
   // simulation of the same platform would stop at start. Say so first.
+  if (stoppedOne && !restore) await waitForDiskLocks(platform.data, path.dirname(uri.fsPath));
   const locked = restore ? [] : disklock.lockedImages(platform.data, path.dirname(uri.fsPath));
   if (locked.length) {
     const l = locked[0];
@@ -312,7 +365,7 @@ async function start(arg, debug, traceIds = [], opts = {}) {
   if (agentLib) agentPort = await simagent.freePort();
   const added = addAgentOptions(options, platform, { agentLib, agentVersion: pin.agentVersion(agentLib && agentLib + '.so'), agentPort, traceIds, opts, restore, qboxBuild: path.dirname(exePath) });
   if (!added) return;
-  const { probeIds, recording } = added;
+  const { probeIds, recording, buses } = added;
   const lua = await platformFiles.generateFor(uri, options);
   if (!lua) return;
   agentUi.disconnectAgent();
@@ -326,7 +379,7 @@ async function start(arg, debug, traceIds = [], opts = {}) {
   const term = shared.terminal;
   const line = `${common.shq(exePath)} ${c.get('luaFlag')} ${common.shq(lua)}`;
   Promise.resolve(term.processId).then(() => term.sendText(line), () => term.sendText(line));
-  afterStart({ uri, platform, options, debug, port, traceIds, probeIds, recording, opts, restore, agentPort, hostPortValues, movedPorts, uartConsoles });
+  afterStart({ uri, platform, options, debug, port, traceIds, probeIds, recording, buses, opts, restore, agentPort, hostPortValues, movedPorts, uartConsoles });
 }
 
 /** Say which disk images are almost full, and how to free space in a Linux guest. */
@@ -412,7 +465,7 @@ function onShellExecutionEnd(e) {
 function setRunning(running, detail) {
   shared.simRunning = !!running;
   menuUi.setCtx('vpStudio.running', running);
-  if (!running) consoleUi.closeAll();
+  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); }
   shared.statusItem.text = running ? `$(debug-stop) VP running${detail ? ' (' + detail + ')' : ''}` : '$(play) VP';
   shared.statusItem.tooltip = running ? 'Stop the simulation' : 'Start the simulation';
   shared.statusItem.command = running ? 'vpStudio.stop' : 'vpStudio.start';

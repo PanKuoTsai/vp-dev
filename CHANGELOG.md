@@ -2,17 +2,78 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
-## 未發布
-
-### 變更
-
-- **INSTALL.md 第 13 節**：實測通過的 Windows 11＋Ubuntu 22.04 工作站做法（QBox 與 sim agent 在工作站的容器中建置、模擬器在工作站上執行），與手冊第 3.1 節相同；第 1、12 節指向它。
-
-## 0.2.12（2026-11-28）
+## 0.2.12（2026-11-29）
 
 ### 變更
 
 - **QBox 釘選改為 v7.4.5**（commit `1dd01f4b`，2026-11-25；以前是 v7.4.3 之後的 `adfde798`）。libqemu 隨之由 libqemu-v11.0-v0.17 升為 v0.21。三個 QBox 修補與 libqemu 修補不需修改即可套用；內附的元件目錄由這版重新產生（新增 `qemu_pcie`、`clic_riscv`，`qemu_rciep_pci` 已從 QBox 移除；並補上修補 0002 的 `tracer`、`signal_tracer`、`debug_dap`）。既有的 QBox 建置要換到這個 commit 重建（Build QBox 勾選 checkout 釘選 commit），sim agent 也要重建；Check QBox Version 在舊建置上會報與釘選不一致。
+- **INSTALL.md 第 13 節**：實測通過的 Windows 11＋Ubuntu 22.04 工作站做法（QBox 與 sim agent 在工作站的容器中建置、模擬器在工作站上執行），與手冊第 3.1 節相同；第 1、12 節指向它。
+
+### 修正
+
+依外部程式審查修正（每一項都先確認問題存在）：
+
+- **sim agent 0.16.1**（要重新 Build Sim Agent）：
+  - 暫停後繼續，接著很快又因 Run For／Run Until 到點、匯流排中斷點或例外攔截而停下時，模擬會立刻自己繼續。原因是 agent 把這次停下誤當成「除錯器讓 VM 繼續」。
+  - 從存檔還原時，如果檔案系統不支援 `SEEK_DATA`（回傳 ENXIO 以外的錯誤），會把客體記憶體清成 0 並回報成功；現在改為整段讀取。
+- **效能模型（修補 0003，要以 Build QBox 更新 QBox）**：`traffic_gen` 在 `max_outstanding` 大於 1、重播檔的長度又變大時，會讓進行中的存取指向已釋放的緩衝區。
+- **產生的 Lua**：
+  - 探針插在由接收端宣告的訊號線（例如 `gic_0.spi_in_N`）時，會產生 Lua 保留字 `in = {…}`，模擬器一啟動就報語法錯誤；保留字與含點的參數名稱現在寫成 `["…"] = …`。
+  - 字串裡的換行等控制字元會被跳脫。
+  - 匯流排探針保留埠的 `relative_addresses`。
+  - 子系統內名稱的解析只把有 `count` 的模組當成複本。
+  - `devicetree.output` 的檢查也看子系統裡的 loader。
+- **Start Simulation**：
+  - 啟動準備中再按一次 Start 會被忽略。
+  - 已有模擬在跑時，先詢問「Stop and Start」，並等舊的模擬器放開磁碟映像。
+  - 啟動失敗不會改到執行中模擬的狀態。
+  - 從存檔啟動時，等待 agent 回應最多 300 秒（大的存檔載入超過 10 秒時，以前會放棄連線）。
+- **重複使用的面板**：
+  - Exceptions & Interrupts 面板在第二次模擬起不再更新的問題已修正；新的模擬也會清掉上一次的攔截紀錄與呼叫列表。
+  - Transaction Trace 面板第二次模擬起一直顯示「Not connected」的問題已修正。
+  - 一般的 Start Simulation 會清掉上一次的交易紀錄。
+  - 新的模擬一開始就暫停時，Peripheral Registers 能正常讀取。
+  - 函式追蹤的狀態列訊息在模擬結束時移除。
+- **Connect to Sim Agent…**（手動連線）：不再沿用上一個平台的暫存器位址與遠端主機。
+- **遠端模擬**：
+  - 多個 QEMU instance 時，每個 instance 各有一個 gdb 埠。
+  - 在主機上檢查 `probes.so`。
+  - 本機轉發埠不會重複。
+  - 遠端的埠改從 20000–32767 挑選，避開 Linux 的臨時埠區間。
+  - 本機與遠端路徑互為前後綴時（例如 `/home/me/qbox` 與 `/srv/home/me/qbox`），路徑不會被替換兩次。
+- **沒有開資料夾或多根工作區時寫設定**：Build QBox 的 Use This QBox、Map Kernel Sources、修正遠端模擬器路徑，改為寫到可用的設定層級，不再報錯。
+- **交付套件（Open Kit／`--import-kit`）**：
+  - 每個解開的檔案都以清理後的路徑比對 SHA256SUMS，以前 `./kit/…`、`kit//…` 這種路徑會跳過檢查；
+  - 沒列在 SHA256SUMS、列了卻不存在的檔案，以及沒有 SHA256SUMS，都算失敗；
+  - kit.json 裡的路徑不能跑出解開的資料夾；
+  - 匯出時也帶上 libqemu 的修補；
+  - 讀得懂 GNU tar 8 GiB 以上檔案的 base-256 大小欄位。
+- **存檔與還原**：有多個磁碟複本（`count`）時，每個複本的磁碟各自還原，不再都套到第一個；也會看各複本的 `perIndex` 參數。
+- **建模精靈產生的程式**：
+  - `transport_dbg` 錯誤時回傳 0；
+  - 除錯傳輸不再檢查 streaming width 與 byte enable；
+  - 64 位元的預設值精確寫出（以前 `0xffffffffffffffff` 會變成無法編譯的數字）。
+- **除錯**：
+  - Jump to Cursor 對有多個位置的行（inline 函式、巨集）不再失敗，暫時中斷點也會刪掉。
+  - Find in Memory 跨過讀不到的頁時位址正確，之後的頁仍會搜尋。
+  - 符號檔路徑含 `\`（Windows）時，傳給 gdb 前會加引號並跳脫。
+- **IP-XACT 匯入**：
+  - 依 `addressUnitBits` 換算位址；
+  - 多維 `dim` 先算總數再展開（上限 4096）；
+  - 欄位的 reset 只取代該欄位的位元。
+- **`vp-run --exec`**：
+  - 腳本在自己的行程群組執行，逾時或中斷時整組結束（必要時 SIGKILL）；
+  - 腳本成功、但模擬時間超過 `--sim-timeout` 或模擬器異常結束時，結果判為失敗。
+- **Python 用戶端 `vpstudio.py` 0.5.0**：
+  - `wait_for_pause()` 遇到中斷點、例外攔截或模擬結束也會返回；
+  - `trace_read()` 讀出發起者；
+  - 多執行緒送出時加鎖。
+- **其他**：
+  - UART 主控台在連線斷掉後寫入不再產生未處理的錯誤；
+  - 關閉視窗時結束 UART 主控台與執行中的效能實驗；
+  - GIC 檢視遇到非常數位址時說明原因；
+  - Third-Party Debugger Setup 遇到非常數的 gdb_port 時報錯，不再寫成 0；
+  - 平台檢視的錯誤頁加上 CSP。
 
 ## 0.2.11（2026-11-27）
 

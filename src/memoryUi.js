@@ -162,4 +162,8 @@ async function sessionStarted(session) {
 
 function sessionEnded(session) { if (session) before.delete(session.id); }
 
-module.exports = { showMemory, sessionStarted, sessionEnded, ensureInspector, cmdMemoryLayout };
+exports.showMemory = showMemory;
+exports.sessionStarted = sessionStarted;
+exports.sessionEnded = sessionEnded;
+exports.ensureInspector = ensureInspector;
+exports.cmdMemoryLayout = cmdMemoryLayout;

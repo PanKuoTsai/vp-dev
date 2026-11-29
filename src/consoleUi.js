@@ -28,7 +28,7 @@ function openOne(c, { host, port, where }) {
       say(`Connected to ${c.uart || c.name} through ${c.name} (${host}:${port}${where ? ', ' + where : ''}).`);
     });
     s.on('data', (b) => write.fire(consoles.toTerminal(b.toString('latin1'))));
-    s.once('error', () => { /* 'close' follows */ });
+    s.on('error', () => { /* 'close' follows; a write to a socket the simulator closed can fail more than once */ });
     s.once('close', () => {
       const was = sock === s;
       sock = undefined;

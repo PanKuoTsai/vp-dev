@@ -88,7 +88,7 @@ async function renderPanel(uri, panel) {
     panel.webview.html = view.render(data, analysis, nonce, panel.webview.cspSource, img, forms, { select, connections, collapsed, route });
   } catch (e) {
     const safe = String(e.message).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
-    panel.webview.html = `<!DOCTYPE html><html><body><p>Cannot show this platform: ${safe}</p><p>Fix the JSON and save to refresh.</p></body></html>`;
+    panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';"></head><body><p>Cannot show this platform: ${safe}</p><p>Fix the JSON and save to refresh.</p></body></html>`;
   }
 }
 

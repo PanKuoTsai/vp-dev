@@ -141,7 +141,13 @@ async function convertFtrace(file, { live, events }) {
   else if (act === 'Reveal Timeline File') vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(jsonFile));
 }
 
+/** The simulation stopped: nothing records any more, so take the recording message off the status bar. */
+function simulationStopped() {
+  if (shared.ftraceStatusMessage) { shared.ftraceStatusMessage.dispose(); shared.ftraceStatusMessage = undefined; }
+}
+
 exports.cmdStartFtrace = cmdStartFtrace;
+exports.simulationStopped = simulationStopped;
 exports.cmdFtraceRecord = cmdFtraceRecord;
 exports.cmdFtraceSave = cmdFtraceSave;
 exports.cmdFtraceConvert = cmdFtraceConvert;

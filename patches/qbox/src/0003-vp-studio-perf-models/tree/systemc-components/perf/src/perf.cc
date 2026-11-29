@@ -428,6 +428,11 @@ private:
         else if (!p_count.get_value() && p_duration.get_value() <= 0)
             SCP_FATAL(()) << "count and duration_ns are both 0: the generator would never stop";
         uint32_t maxo = std::max<uint32_t>(1, p_outstanding.get_value());
+        // One data buffer for every access, sized up front: growing it later would
+        // move it under accesses still in flight.
+        uint32_t maxlen = std::max<uint32_t>(1, p_burst.get_value());
+        for (const auto& i : m_list) maxlen = std::max(maxlen, i.len);
+        m_buf.assign(maxlen, 0);
         Item it;
         for (uint64_t k = 0; next(k, it); k++) {
             if (it.time_ns > now_ns()) wait(ns(it.time_ns - now_ns()));
@@ -440,7 +445,6 @@ private:
 
     void send(const Item& it)
     {
-        if (m_buf.size() < it.len) m_buf.resize(it.len);
         auto* t = m_pool.get();
         t->set_command(it.write ? tlm::TLM_WRITE_COMMAND : tlm::TLM_READ_COMMAND);
         t->set_address(it.addr);

@@ -117,13 +117,16 @@ function applyStatus(status) {
   crossUi.agentState(stopped);
 }
 
-/** Connect to an agent. auto: started by "Start Simulation", so wait for elaboration and stay quiet on failure. */
-async function connectAgent({ host = '127.0.0.1', port, auto, handshake = false }) {
+/**
+ * Connect to an agent. auto: started by "Start Simulation", so wait for elaboration and stay quiet on failure.
+ * infoTimeoutMs: how long agent.getInfo may take (longer while the agent loads a checkpoint).
+ */
+async function connectAgent({ host = '127.0.0.1', port, auto, handshake = false, infoTimeoutMs = 10000 }) {
   disconnectAgent();
   const attempt = ++shared.agentAttempt;
   updateAgentItem('connecting');
   const client = await simagent.connectWithRetry({
-    host, port, totalMs: auto ? 120000 : 3000, shouldStop: () => attempt !== shared.agentAttempt, handshake,
+    host, port, totalMs: auto ? 120000 : 3000, shouldStop: () => attempt !== shared.agentAttempt, handshake, infoTimeoutMs,
   });
   if (attempt !== shared.agentAttempt) { if (client) client.close(); return; }
   if (!client) {
@@ -135,7 +138,7 @@ async function connectAgent({ host = '127.0.0.1', port, auto, handshake = false 
   }
   let info;
   try {
-    info = await client.request('agent.getInfo');
+    info = await client.request('agent.getInfo', undefined, { timeoutMs: infoTimeoutMs });
     if (info.protocol !== simagent.PROTOCOL) {
       client.close();
       vscode.window.showErrorMessage(`The sim agent speaks protocol ${info.protocol}; this extension needs ${simagent.PROTOCOL}. Rebuild tools/sim-agent.`);
@@ -257,7 +260,15 @@ async function cmdConnectAgent() {
   });
   if (!input) return;
   const m = /^(?:([^:\s]+):)?(\d+)$/.exec(input.trim());
-  shared.runningPlatform = undefined; // started elsewhere: which platform it runs is unknown
+  // Started elsewhere: which platform it runs is unknown, so nothing of the last one VP Studio
+  // started applies (register addresses, its buses, a remote host, the stops seen).
+  shared.runningPlatform = undefined;
+  shared.runningDoc = undefined;
+  shared.runningBuses = [];
+  shared.runningRemote = undefined;
+  shared.runningOverrides = [];
+  crossUi.reset();
+  if (shared.registerTree) shared.registerTree.reset();
   await connectAgent({ host: m[1] || '127.0.0.1', port: Number(m[2]), auto: false });
 }
 

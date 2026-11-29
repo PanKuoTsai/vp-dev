@@ -46,7 +46,9 @@ Options:
                        repeatable
   --exec CMD           after the steps, run CMD (with sh -c); its exit code decides the result.
                        It gets VP_AGENT_HOST, VP_AGENT_PORT and the platform's host ports
-                       (VP_HOST_PORT_SSH for HOST_PORT_SSH, and so on) in its environment
+                       (VP_HOST_PORT_SSH for HOST_PORT_SSH, and so on) in its environment.
+                       It is stopped (with what it started) and the run fails when --timeout or
+                       --sim-timeout is reached or the simulator ends abnormally under it
   --snapshot           open the disk images with snapshot=on: the guest's changes are dropped
   --save-checkpoint DIR  after the steps, save a checkpoint of the simulation to DIR (needs the
                        sim agent 0.10.0 and the libqemu patch); --exec and --wait-exit come after it
@@ -463,6 +465,18 @@ async function perfSweepCmd(o, log) {
 }
 
 const KEEP_CONSOLE = 1 << 20; // console text kept for matching and the report
+/** How long --exec has after SIGTERM before SIGKILL (o.execKillGraceMs for tests). */
+const EXEC_KILL_GRACE_MS = 5000;
+
+/**
+ * Whether a sim.stateChanged (params p) is the stop at --sim-timeout: paused for reason
+ * "time" at or after the limit. A script's own sim.runFor stops with reason "time" too.
+ */
+function reachedSimLimit(o, p) {
+  if (!o.simTimeout || !p || p.reason !== 'time') return false;
+  const t = p.time && typeof p.time.seconds === 'number' ? p.time.seconds : undefined;
+  return t === undefined || t >= o.simTimeout.seconds * (1 - 1e-9);
+}
 
 async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   const platformFile = path.resolve(o.platform);
@@ -716,7 +730,8 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       }
     } else {
       client.on('notification', (m, p) => {
-        if (m === 'sim.stateChanged' && p && p.reason === 'time') { simLimitHit = true; waiters.forEach((w) => w()); }
+        // Only the --sim-timeout stop counts: a script's own sim.runFor also stops with reason "time".
+        if (m === 'sim.stateChanged' && reachedSimLimit(o, p)) { simLimitHit = true; waiters.forEach((w) => w()); }
       });
       client.on('close', () => { client = undefined; });
       if (o.simTimeout) {
@@ -803,16 +818,57 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     for (const [k, v] of Object.entries(hostPorts)) env[envName(k)] = String(v);
     const t0 = Date.now();
     log(`running: ${o.exec}`);
-    const child = cp.spawn('sh', ['-c', o.exec], { stdio: ['ignore', 'inherit', 'inherit'], env });
+    // Its own process group, so that a stop reaches what the script started too
+    // (sh -c 'python test.py' leaves python running when only sh is killed).
+    const group = process.platform !== 'win32';
+    const child = cp.spawn('sh', ['-c', o.exec], { stdio: ['ignore', 'inherit', 'inherit'], env, detached: group });
+    let execDone = false;
+    const signalExec = (sig) => {
+      try { if (group) process.kill(-child.pid, sig); else child.kill(sig); } catch (e) { /* gone */ }
+    };
+    // Why the script was stopped: the run's time limit, vp-run interrupted, the
+    // simulated time limit, or the simulator ended abnormally under it.
+    let stopped = null;
     const code = await new Promise((resolve) => {
-      const kill = setTimeout(() => child.kill('SIGTERM'), Math.max(0, deadline - Date.now()));
-      child.on('exit', (c, s) => { clearTimeout(kill); resolve(s ? 128 : c); });
+      let hard;
+      const stop = (r) => {
+        if (stopped || execDone) return;
+        stopped = r;
+        signalExec('SIGTERM');
+        hard = setTimeout(() => signalExec('SIGKILL'), o.execKillGraceMs || EXEC_KILL_GRACE_MS); // a script that ignores SIGTERM
+      };
+      const watch = () => {
+        if (interrupted) stop('interrupted');
+        else if (simLimitHit) stop('simlimit');
+        else if (exited && (exited.signal || exited.code !== 0)) stop('exited');
+      };
+      waiters.push(watch);
+      const timer = setTimeout(() => stop('timeout'), Math.max(0, deadline - Date.now()));
+      const done = (c) => {
+        if (execDone) return;
+        execDone = true;
+        clearTimeout(timer);
+        clearTimeout(hard);
+        waiters = waiters.filter((w) => w !== watch);
+        resolve(c);
+      };
+      child.on('error', (e) => { log(`cannot run ${o.exec}: ${e.message}`); done(127); });
+      child.on('exit', (c, sig) => done(sig ? 128 : c));
+      watch();
     });
+    if (group) { try { process.kill(-child.pid, 'SIGTERM'); } catch (e) { /* nothing left behind */ } }
     const seconds = (Date.now() - t0) / 1000;
-    if (code === 0) {
+    // Even when the script says 0: a crashed simulator or the simulated time limit is a failure.
+    const after = stopped || (simLimitHit ? 'simlimit' : exited && (exited.signal || exited.code !== 0) ? 'exited' : null);
+    if (after) {
+      const msg = after === 'timeout' ? `timed out after ${o.timeout} s running ${o.exec}` : why(after, `while running ${o.exec}`);
+      log(msg);
+      cases.push({ name: `exec ${o.exec}`, seconds, failure: msg });
+      result = fail(after);
+    } else if (code === 0) {
       cases.push({ name: `exec ${o.exec}`, seconds });
     } else {
-      const msg = Date.now() >= deadline ? `timed out after ${o.timeout} s running ${o.exec}` : `${o.exec} exited with ${code}`;
+      const msg = `${o.exec} exited with ${code}`;
       log(msg);
       cases.push({ name: `exec ${o.exec}`, seconds, failure: msg });
       result = EXIT.FAIL;
@@ -867,4 +923,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+module.exports = { parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };

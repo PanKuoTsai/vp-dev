@@ -15,6 +15,7 @@ const platformFiles = require('./platformFiles');
 const modelUi = require('./modelUi');
 const simUi = require('./simUi');
 const agentUi = require('./agentUi');
+const remoteUi = require('./remoteUi');
 const platformView = require('./platformView');
 const menuUi = require('./menuUi');
 
@@ -266,7 +267,9 @@ async function qboxBuild(opts = {}) {
   if (code === 0) {
     const built = path.join(path.resolve(form.src), 'build', 'platforms-vp');
     if (form.useForSim && path.resolve(simUi.simulatorPath(undefined).exePath) !== built) {
-      await vscode.workspace.getConfiguration('vpStudio').update('executable', built, vscode.ConfigurationTarget.Workspace);
+      // A window with no folder has no workspace settings (Build QBox works there too).
+      const cfg = vscode.workspace.getConfiguration('vpStudio');
+      await cfg.update('executable', built, remoteUi.configTarget(cfg, 'executable'));
       notes.push(`vpStudio.executable is now ${built}`);
     }
     // Build Sim Agent builds against the QBox VP Studio uses (vpStudio.executable).

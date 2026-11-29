@@ -203,6 +203,9 @@ test('third-party debuggers: gdbstub of the platform, TRACE32 script and guide',
   assert.match(md, /set architecture aarch64/);
   assert.match(md, /\*\*Not confirmed\.\*\*/);
   assert.throws(() => tp.gdbTarget({ schemaVersion: '0.1', modules: { ram: { type: 'gs_memory' } } }), /no CPU/);
+  // A gdb_port in raw Lua is not taken for port 0 (external review 2026-11-29).
+  d.modules.cpu.perIndex = { 2: { params: { gdb_port: { $lua: 'os.getenv("P")' } } } };
+  assert.throws(() => tp.gdbTarget(d), /cpu_2 sets gdb_port to a value that is not a constant/);
 });
 
 test('memory view: addresses and expressions for Memory Inspector', () => {

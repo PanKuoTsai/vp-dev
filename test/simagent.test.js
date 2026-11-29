@@ -161,6 +161,16 @@ testAsync('agent client: with handshake, a tunnel that accepts and closes is ret
   srv.close();
 });
 
+testAsync('agent client: the handshake waits as long as infoTimeoutMs for agent.getInfo', async () => {
+  // An agent loading a checkpoint answers late.
+  const srv = await fakeAgent((m, s) => { setTimeout(() => s.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocol: 1 } }) + '\n'), 300); return undefined; });
+  assert.strictEqual(await agent.connectWithRetry({ port: srv.port, totalMs: 250, intervalMs: 20, handshake: true, infoTimeoutMs: 100 }), undefined);
+  const c = await agent.connectWithRetry({ port: srv.port, totalMs: 3000, handshake: true, infoTimeoutMs: 2000 });
+  assert.ok(c);
+  c.close();
+  srv.close();
+});
+
 testAsync('uart consoles: socket backends, their UARTs, ports when taken, terminal text', async () => {
   const cs = require('../lib/sim/consoles');
   assert.deepStrictEqual(cs.parseAddress('127.0.0.1:4001'), { host: '127.0.0.1', port: 4001 });

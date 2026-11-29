@@ -117,6 +117,21 @@ test('signal tracing: which connections, and how the tracer is wired in', () => 
   const o2 = trace.traceOptions(d2, ['pl011_uart_0.irq'], '/a/vp', cat);
   assert.deepStrictEqual(o2.extraModules[0].ports, { in: { bind: 'pl011_uart_0.irq' } });
   assert.deepStrictEqual(o2.portOverrides[0], { instance: 'gic_0', port: 'spi_in_379', value: { bind: 'trace_sig_pl011_uart_0_irq.out' } });
+  // "in" is a Lua reserved word: written as ["in"], the same table key for QBox.
+  const lua2 = core.generate(d2, o2);
+  assert.ok(lua2.includes('label = "pl011_uart_0.irq"; ["in"] = {bind = "&pl011_uart_0.irq"} }'), lua2.slice(-400));
+  assert.ok(!/[;{]\s*in = /.test(lua2));
+});
+
+test('trace options: a bus tracer keeps relative_addresses of the port it takes over', () => {
+  const d = load();
+  d.modules.pl011_uart_0.ports.target_socket.relative_addresses = false;
+  const t = trace.traceOptions(d, ['pl011_uart_0.target_socket'], '/x/vp');
+  assert.strictEqual(t.extraModules[0].ports.target_socket.relative_addresses, false);
+  const lua = core.generate(d, t);
+  assert.ok(lua.includes('target_socket = {address = UART0, size = 0x1000, relative_addresses = false, bind = "&router.initiator_socket"}'));
+  // Without the field nothing is added.
+  assert.strictEqual('relative_addresses' in trace.traceOptions(load(), ['pl011_uart_0.target_socket'], '/x/vp').extraModules[0].ports.target_socket, false);
 });
 
 test('signal tracing: records and the VCD file', () => {

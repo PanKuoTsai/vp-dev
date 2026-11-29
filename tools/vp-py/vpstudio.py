@@ -23,7 +23,7 @@ import threading
 import time
 
 __all__ = ["SimAgent", "AgentError"]
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 class AgentError(Exception):
@@ -53,6 +53,7 @@ class SimAgent:
         self.notifications = queue.Queue()  # params of each sim.stateChanged (and any other notification)
         self._pending = {}
         self._lock = threading.Lock()
+        self._send_lock = threading.Lock()  # one message at a time on the socket (calls from several threads)
         self._next_id = 1
         self._seq = 0          # notifications received so far
         self._stop_after = 0   # wait_for_pause looks only at notifications after this one
@@ -143,7 +144,14 @@ class SimAgent:
         msg = {"jsonrpc": "2.0", "id": rid, "method": method}
         if params:
             msg["params"] = params
-        self._sock.sendall((json.dumps(msg) + "\n").encode("utf-8"))
+        data = (json.dumps(msg) + "\n").encode("utf-8")
+        try:
+            with self._send_lock:
+                self._sock.sendall(data)
+        except OSError as e:
+            with self._lock:
+                self._pending.pop(rid, None)
+            raise AgentError(-32002, f"connection to the sim agent closed: {e}") from None
         try:
             reply = q.get(timeout=self.timeout)
         except queue.Empty:
@@ -183,10 +191,17 @@ class SimAgent:
         result, self._stop_after = self._call("sim.runUntil", {"time": time_})
         return result
 
+    # Pauses wait_for_pause returns on besides the timed stop: a bus breakpoint, an
+    # exception catch rule, a pause() from elsewhere (VS Code), the end of the simulation.
+    _STOPPED = ("paused", "ended")
+
     def wait_for_pause(self, timeout=60.0):
-        """Wait for the timed stop of the last run_for or run_until; returns the status it
-        reports (time: where it stopped, requestedTime: the stop asked for). Notifications
-        from before that call, such as the one of a pause(), are skipped."""
+        """Wait for the simulation to stop after the last run_for or run_until; returns the
+        status it reports. For the timed stop, reason is "time" (time: where it stopped,
+        requestedTime: the stop asked for); a bus breakpoint ("breakpoint", with
+        breakpointHit), an exception catch rule ("exception", with exceptionHit) or another
+        client's pause stops it first, and the simulation ending gives state "ended".
+        Notifications from before that call, such as the one of a pause(), are skipped."""
         end = time.monotonic() + timeout
         while True:
             left = end - time.monotonic()
@@ -200,7 +215,7 @@ class SimAgent:
                 continue
             if n["_seq"] <= self._stop_after:
                 continue
-            if n.get("_method") == "sim.stateChanged" and n.get("reason") == "time":
+            if n.get("_method") == "sim.stateChanged" and (n.get("reason") == "time" or n.get("state") in self._STOPPED):
                 return n
 
     def list_params(self, prefix=None, include_internal=False):
@@ -234,13 +249,15 @@ class SimAgent:
         return self.call("trace.clear")
 
     def trace_read(self, since=0, max=2000):
-        """Records after sequence number since, as dicts."""
+        """Records after sequence number since, as dicts. initiator (agent 0.12.0) is the
+        port that issued the access ("cpu_3.mem"), "" when unknown or from older agents."""
         r = self.call("trace.read", since=since, max=max)
         points = r["points"]
-        keys = ("seq", "time", "point", "rw", "address", "length", "data", "status")
+        keys = ("seq", "time", "point", "rw", "address", "length", "data", "status", "initiator")
         out = []
         for rec in r["records"]:
             d = dict(zip(keys, rec))
+            d.setdefault("initiator", "")
             d["point"] = points[d["point"]] if d["point"] < len(points) else d["point"]
             d["address"] = int(d["address"], 16)
             out.append(d)

@@ -7,6 +7,7 @@ const guestlinux = require('../lib/debug/guestlinux');
 const shared = require('./shared');
 const common = require('./common');
 const menuUi = require('./menuUi');
+const remoteUi = require('./remoteUi');
 
 const DEBUG_TYPE = 'gdbtarget';
 const linuxScript = () => path.join(shared.extContext.extensionPath, 'tools', 'gdb', 'vp-linux.py');
@@ -169,13 +170,13 @@ async function cmdMapSources() {
     return;
   }
   const map = Object.assign({}, common.cfg().get('debug.sourceMap') || {}, { [m.from]: m.to });
-  await common.cfg().update('debug.sourceMap', map, vscode.ConfigurationTarget.Workspace);
+  await common.cfg().update('debug.sourceMap', map, remoteUi.configTarget(common.cfg(), 'debug.sourceMap'));
   for (const cmd of guestlinux.substituteCommands({ [m.from]: m.to })) await s.customRequest('evaluate', guestlinux.evaluateArgs(cmd));
   const ed = await vscode.window.showTextDocument(vscode.Uri.file(m.file), { preview: true, preserveFocus: false });
   const line = Math.max(0, (missing.line || 1) - 1);
   ed.selection = new vscode.Selection(line, 0, line, 0);
   ed.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.InCenter);
-  vscode.window.showInformationMessage(`Kernel sources: ${m.from} is now read from ${m.to}. The next stop shows the source in the editor; the mapping is saved in the workspace settings (vpStudio.debug.sourceMap) and applied at every attach.`);
+  vscode.window.showInformationMessage(`Kernel sources: ${m.from} is now read from ${m.to}. The next stop shows the source in the editor; the mapping is saved in the settings (vpStudio.debug.sourceMap) and applied at every attach.`);
 }
 
 /** The guest kernel's log (printk ring buffer), read through the debugger, in an editor. */

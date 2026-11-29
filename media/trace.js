@@ -135,7 +135,7 @@ const schedule = () => { if (!pending) { pending = true; requestAnimationFrame((
 window.addEventListener('message', (ev) => {
   const m = ev.data || {};
   if (m.type === 'records') {
-    seen = true; setState();
+    seen = true; ended = false; setState(); // records come only while connected (a restart reuses the panel)
     let newSig = false;
     for (const r of m.records || []) { all.push(r); if (r.dir === 'S' && !sigPoints.has(r.point)) { sigPoints.add(r.point); newSig = true; } }
     if (newSig) points = []; // rebuild the lists

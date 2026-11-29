@@ -20,7 +20,7 @@ bin/vp-run --qbox ~/qbox --snapshot --timeout 900 --junit boot.xml \
 | `--timeout SEC` | 整次執行的實際時間上限，預設 600 秒 |
 | `--sim-timeout TIME` | 模擬時間到 TIME（例如 `30 s`）就算失敗；需要 sim agent 0.4.0 以上 |
 | `--wait-exit` | 步驟完成後等模擬器自己結束（例如送出 `poweroff` 之後），結束碼 0 才算通過；沒有任何步驟時也是如此 |
-| `--exec CMD` | 步驟完成後執行 CMD（`sh -c`），以它的結束碼為準；環境變數有 `VP_AGENT_HOST`、`VP_AGENT_PORT`、`VP_PLATFORM` 與平台的主機轉發埠（`HOST_PORT_SSH` 對應 `VP_HOST_PORT_SSH`） |
+| `--exec CMD` | 步驟完成後執行 CMD（`sh -c`），以它的結束碼為準；環境變數有 `VP_AGENT_HOST`、`VP_AGENT_PORT`、`VP_PLATFORM` 與平台的主機轉發埠（`HOST_PORT_SSH` 對應 `VP_HOST_PORT_SSH`）。腳本在自己的行程群組執行：`--timeout`、`--sim-timeout`、中斷 vp-run 或模擬器異常結束時，整個群組收到 SIGTERM，5 秒後 SIGKILL；腳本結束後留下的子行程也會被結束。腳本結束碼為 0，但模擬時間超過 `--sim-timeout`（結束碼 1）或模擬器以非 0 結束碼或訊號結束（結束碼 3）時，結果仍是失敗；模擬器以 0 結束（例如腳本讓客體 poweroff）不算失敗 |
 | `--snapshot` | 以 `snapshot=on` 開磁碟映像：客體的修改不寫回，每次都從同一份映像開始，也不會累積 `*.journal~`（K-11） |
 | `--param INST.NAME=VALUE` | 這次執行改一個模組參數（VALUE 以 JSON 解析，失敗就當字串） |
 | `--fail-on REGEX` | 主控台一出現符合 REGEX 的輸出（例如 `Segmentation fault\|Kernel panic`）就失敗，不必等 `--expect` 逾時；可重複 |

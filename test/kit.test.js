@@ -171,3 +171,92 @@ test('kit: vp-run options', () => {
   assert.throws(() => parseArgs(['--import-kit', 'k.tar.gz', 'p.platform.json']), UsageError);
   assert.throws(() => parseArgs(['--url', 'nourl', 'p.platform.json']), UsageError);
 });
+
+/** A hand-made .tar (ustar), so paths and order can be anything an attacker writes. */
+function rawTar(entries) {
+  const blocks = [];
+  for (const e of entries) {
+    const data = Buffer.from(e.data || '');
+    const h = Buffer.alloc(512, 0);
+    h.write(e.path, 0, 100, 'utf8');
+    h.write('0000644\0', 100, 'ascii');
+    h.write('0000000\0', 108, 'ascii');
+    h.write('0000000\0', 116, 'ascii');
+    if (e.base256) { h[124] = 0x80; h.writeUIntBE(data.length, 124 + 6, 6); } else h.write(data.length.toString(8).padStart(11, '0') + '\0', 124, 'ascii');
+    h.write('00000000000\0', 136, 'ascii');
+    h.fill(' ', 148, 156);
+    h.write('0', 156, 'ascii');
+    h.write('ustar\0', 257, 'ascii');
+    h.write('00', 263, 'ascii');
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += h[i];
+    h.write(sum.toString(8).padStart(6, '0') + '\0 ', 148, 'ascii');
+    blocks.push(h, data, Buffer.alloc((512 - (data.length % 512)) % 512, 0));
+  }
+  blocks.push(Buffer.alloc(1024, 0));
+  return Buffer.concat(blocks);
+}
+
+testAsync('kit import: every unpacked file is checked against SHA256SUMS with its cleaned path', async () => {
+  const kit = require('../lib/setup/kit');
+  const tar = require('../lib/setup/tar');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-kit-evil-'));
+  const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+  const manifest = (over = {}) => JSON.stringify(Object.assign({ kit: kit.KIT_VERSION, name: 'k', platform: 'platform/p.platform.json', files: [{ path: 'platform/p.platform.json', role: 'platform', size: 2 }] }, over));
+  const good = '{}';
+  const sums = (m) => `${sha(m)}  kit.json\n${sha(good)}  platform/p.platform.json\n`;
+  const write = (name, entries) => { const f = path.join(base, name); fs.writeFileSync(f, rawTar(entries)); return f; };
+
+  // A file written again under "./k/..." or "k//..." replaces the checked one: it must be checked too.
+  const m = manifest();
+  for (const alias of ['./k/platform/p.platform.json', 'k//platform/p.platform.json']) {
+    const a = write('alias.tar', [
+      { path: 'k/kit.json', data: m }, { path: 'k/platform/p.platform.json', data: good },
+      { path: alias, data: '[]' }, { path: 'k/SHA256SUMS', data: sums(m) },
+    ]);
+    const r = await kit.importKit(a, path.join(base, 'out-alias'), { overwrite: true });
+    assert.deepStrictEqual(r.bad, ['platform/p.platform.json'], alias);
+  }
+  // A file that SHA256SUMS does not list, and a listed file that is not there.
+  const b = write('unlisted.tar', [
+    { path: 'k/kit.json', data: m }, { path: 'k/platform/p.platform.json', data: good },
+    { path: 'k/platform/run.sh', data: 'rm -rf ~' }, { path: 'k/SHA256SUMS', data: sums(m) + `${sha('x')}  platform/gone.bin\n` },
+  ]);
+  const rb = await kit.importKit(b, path.join(base, 'out-unlisted'));
+  assert.deepStrictEqual(rb.unlisted, ['platform/run.sh']);
+  assert.deepStrictEqual(rb.bad.sort(), ['platform/gone.bin', 'platform/run.sh']);
+  // No SHA256SUMS at all.
+  const c = write('nosums.tar', [{ path: 'k/kit.json', data: m }, { path: 'k/platform/p.platform.json', data: good }]);
+  assert.ok((await kit.importKit(c, path.join(base, 'out-nosums'))).bad.includes('SHA256SUMS'));
+  // A clean one passes.
+  const d = write('clean.tar', [{ path: 'k/kit.json', data: m }, { path: 'k/platform/p.platform.json', data: good }, { path: 'k/SHA256SUMS', data: sums(m) }]);
+  const rd = await kit.importKit(d, path.join(base, 'out-clean'));
+  assert.deepStrictEqual([rd.bad, rd.unlisted], [[], []]);
+  // The kit folder may not be "." or "..", and manifest paths stay inside it.
+  await assert.rejects(kit.readManifest(write('dotdot.tar', [{ path: '../kit.json', data: m }])), /not a VP Studio kit/);
+  await assert.rejects(kit.readManifest(write('dot.tar', [{ path: './kit.json', data: m }])), /not a VP Studio kit/);
+  for (const over of [{ platform: '../../etc/p.json' }, { platform: '/etc/p.json' }, { omitted: [{ path: '../x.img', size: 1 }] }, { files: [{ path: 'a/../../b' }] }]) {
+    const mm = manifest(over);
+    await assert.rejects(kit.importKit(write('esc.tar', [{ path: 'k/kit.json', data: mm }]), path.join(base, 'out-esc'), { overwrite: true }), /unsafe path in kit\.json/, JSON.stringify(over));
+  }
+  // GNU base-256 sizes (what GNU tar writes for files of 8 GiB and more) are read.
+  const e = write('b256.tar', [{ path: 'k/kit.json', data: m }, { path: 'k/big', data: 'hello', base256: true }]);
+  const seen = {};
+  await tar.read(e, (x) => { seen[x.path] = x.size; return undefined; });
+  assert.strictEqual(seen['k/big'], 5);
+  const h = Buffer.alloc(12, 0); h[0] = 0x80; h.writeUIntBE(9 * 2 ** 30, 6, 6);
+  assert.strictEqual(tar.parseNumber(h, 0, 12), 9 * 2 ** 30);
+});
+
+test('kit plan: the libqemu patches of the pin go into the kit too', () => {
+  const kit = require('../lib/setup/kit');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-kit-pin-'));
+  const w = (rel, data) => { const f = path.join(base, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); return f; };
+  const pin = w('pin/qbox.pin.json', JSON.stringify({ pinVersion: 1, qbox: { commit: 'b'.repeat(40), patches: ['patches/qbox/q.patch'] }, libqemu: { patches: ['patches/libqemu/l.patch'] } }));
+  w('pin/patches/qbox/q.patch', 'diff q');
+  w('pin/patches/libqemu/l.patch', 'diff l');
+  const doc = { schemaVersion: '0.2', name: 'kq', modules: { router: { type: 'router' } } };
+  const pf = w('plat/kq.platform.json', JSON.stringify(doc));
+  const p = kit.plan(doc, pf, { pinFile: pin });
+  assert.deepStrictEqual(p.files.filter((f) => f.role === 'qbox').map((f) => f.path), ['qbox/patches/libqemu/l.patch', 'qbox/patches/qbox/q.patch', 'qbox/qbox.pin.json']);
+});

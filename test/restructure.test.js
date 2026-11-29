@@ -89,3 +89,27 @@ test('group into a subsystem: moves the text, rewrites references from outside, 
   assert.throws(() => rs.groupPlan(doc, ['gic_0'], 'ram_0'), /already used/);
   assert.throws(() => rs.groupPlan(two, ['periph.pl011_uart_0', 'gic_0'], 'x'), /same subsystem/);
 });
+
+// External review 2026-11-29: qemu_gpex has mmio_iface and mmio_iface_high; renaming
+// or dropping one must not touch the other (only name_N and name_{i} are elements).
+test('replace model: a port whose name starts like another port is left alone', () => {
+  const rs = require('../lib/platform/restructure');
+  const text = fs.readFileSync(examplePath, 'utf8');
+  const doc = JSON.parse(text);
+  const cat2 = JSON.parse(JSON.stringify(catalog));
+  const gpex = JSON.parse(JSON.stringify(cat2.modules.qemu_gpex));
+  gpex.introspection.ports = gpex.introspection.ports.map((p) => (p.name === 'mmio_iface' ? Object.assign({}, p, { name: 'mmio_low' }) : p));
+  cat2.modules.fake_gpex = gpex;
+  const plan = rs.swapPlan(doc, cat2, 'gpex_0', 'fake_gpex');
+  assert.deepStrictEqual(plan.rename.map((r) => `${r.from}>${r.to}`), ['mmio_iface>mmio_low']);
+  const d = JSON.parse(rs.swapText(text, doc, plan, plan.args.now));
+  const p = d.modules.gpex_0.ports;
+  assert.strictEqual(p.mmio_low.address, '0x60300000');
+  assert.strictEqual(p.mmio_iface_high.address, '0x400000000');
+  assert.strictEqual(p.mmio_iface, undefined);
+  // Dropping mmio_iface keeps mmio_iface_high too; vector elements still go.
+  const lost = Object.assign({}, plan, { rename: [], lost: [{ port: 'mmio_iface' }, { port: 'irq_out' }] });
+  const d2 = JSON.parse(rs.swapText(text, doc, lost, plan.args.now));
+  assert.ok(d2.modules.gpex_0.ports.mmio_iface_high && !d2.modules.gpex_0.ports.mmio_iface);
+  assert.ok(!Object.keys(d2.modules.gpex_0.ports).some((k) => /^irq_out_\d+$/.test(k)));
+});

@@ -99,3 +99,25 @@ test('model: files on disk, catalog merge, and the dylib a platform writes', () 
   assert.match(lua, /dylib_path = top\(\)\.\."\.\.\/\.\.\/models\/my_timer\/build\/my_timer";/);
   assert.match(lua, /dylib_path = "uart-pl011";/);
 });
+
+test('model: exact 64-bit defaults, and a debug transport that follows TLM-2', () => {
+  const modelgen = require('../lib/generate/modelgen');
+  const spec = modelgen.template('t64');
+  spec.params.push({ name: 'mask', type: 'uint64_t', default: '0xffffffffffffffff' }, { name: 'w', type: 'uint32_t', default: '0xffffffff' },
+    { name: 'neg', type: 'int64_t', default: -5 });
+  const regs = modelgen.files(spec)[0].text;
+  assert.match(regs, /p_mask\("mask", 18446744073709551615ull,/);
+  assert.match(regs, /p_w\("w", 4294967295u,/);
+  assert.match(regs, /p_neg\("neg", -5ll,/);
+  // Values that do not fit, or a JSON number that already lost digits, are errors.
+  const bad = modelgen.template('t65');
+  bad.params.push({ name: 'a', type: 'uint64_t', default: '0x10000000000000000' }, { name: 'b', type: 'uint32_t', default: '0x100000000' },
+    { name: 'c', type: 'uint64_t', default: 2 ** 64 }); // what JSON.parse makes of 18446744073709551615
+  const msgs = modelgen.check(bad).problems.map((p) => p.message).join('\n');
+  assert.match(msgs, /a: default .* does not fit in uint64_t/);
+  assert.match(msgs, /b: default 4294967296 does not fit in uint32_t/);
+  assert.match(msgs, /c: default .* too large to be exact/);
+  // transport_dbg: 0 bytes on an error, and no streaming-width or byte-enable check (debug initiators leave them 0).
+  assert.match(regs, /transport_dbg\(tlm::tlm_generic_payload& txn\) \{ access\(txn, true\); return txn.is_response_ok\(\) \? txn.get_data_length\(\) : 0; \}/);
+  assert.match(regs, /if \(!debug && \(txn.get_byte_enable_ptr\(\) \|\| txn.get_streaming_width\(\) < len\)\)/);
+});

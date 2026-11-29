@@ -73,7 +73,11 @@ async function refresh() {
   if (!shared.agent || !shared.runningDoc) { post({ problem: 'Start a simulation (VP Studio: Start Simulation) to see its interrupt controller.' }); return; }
   if (!shared.agentMethods.includes('mem.read')) { post({ problem: 'This sim agent cannot read registers (that needs agent 0.6.0). Run "VP Studio: Build Sim Agent" and start the simulation again.' }); return; }
   const gics = gic.layout(shared.runningDoc);
-  if (!gics.length) { post({ problem: 'The running platform has no arm_gicv3 with its dist_iface and redist_iface on a bus.' }); return; }
+  if (!gics.length) {
+    const why = gics.skipped && gics.skipped.length ? ` (${gics.skipped.join('; ')})` : '';
+    post({ problem: `The running platform has no arm_gicv3 with its dist_iface and redist_iface on a bus at a constant address${why}.` });
+    return;
+  }
   busy = true;
   try {
     const g = gics[0];

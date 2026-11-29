@@ -19,6 +19,7 @@ const kmodUi = require('./src/kmodUi');
 const gdbUi = require('./src/gdbUi');
 const crossUi = require('./src/crossUi');
 const simUi = require('./src/simUi');
+const consoleUi = require('./src/consoleUi');
 const remoteUi = require('./src/remoteUi');
 const askpassUi = require('./src/askpassUi');
 const versionUi = require('./src/versionUi');
@@ -226,6 +227,9 @@ function guestViews() {
 
 function deactivate() {
   agentUi.disconnectAgent();
+  consoleUi.closeAll();
+  // A performance experiment or sweep runs simulators of its own: stop them with the window.
+  if (shared.perfAbort) { shared.perfAbort.aborted = true; try { if (shared.perfAbort.onAbort) shared.perfAbort.onAbort(); } catch (e) { /* closing anyway */ } }
   if (shared.terminal) shared.terminal.dispose();
 }
 

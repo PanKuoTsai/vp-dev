@@ -10,7 +10,7 @@ const { load } = require('./helpers');
 test('disk images: found in QEMU option strings, ${TOP} resolved, read-only ones marked', () => {
   const d = load();
   const imgs = disklock.diskImages(d, '/plat/ubuntu');
-  assert.deepStrictEqual(imgs, [{ module: 'virtioblk_0', param: 'blkdev_str', file: '/plat/ubuntu/fw/Artifacts/image_ext4.img', writable: true,
+  assert.deepStrictEqual(imgs, [{ module: 'virtioblk_0', base: 'virtioblk_0', param: 'blkdev_str', file: '/plat/ubuntu/fw/Artifacts/image_ext4.img', writable: true,
     options: 'file=${TOP}fw/Artifacts/image_ext4.img,format=raw,if=none,readonly=off' }]);
   d.modules.virtioblk_0.params.blkdev_str += ',snapshot=on';
   assert.strictEqual(disklock.diskImages(d, '/plat/ubuntu')[0].writable, false);
