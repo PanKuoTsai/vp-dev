@@ -368,12 +368,15 @@
           "type": "string"
         },
         "args": {
-          "description": "Constructor arguments in order. {\"ref\": \"name\"} is a reference to another instance; a string is passed as is.",
+          "description": "Constructor arguments in order. {\"ref\": \"name\"} is a reference to another instance; a string is passed as is; a number is for an integer argument (cpu_riscv64's hart id, for example).",
           "type": "array",
           "items": {
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "integer"
               },
               {
                 "type": "object",

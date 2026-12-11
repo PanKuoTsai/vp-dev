@@ -2,6 +2,18 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 未發布
+
+### 新增
+
+- **整數的建構參數**：平台描述的 `args` 可以寫數字，例如 `cpu_riscv64` 的 hart id：`"args": [{ "ref": "qemu_inst" }, 0]`。產生的 Lua 會寫成數字。
+  - **依元件目錄檢查**：建構參數是整數，卻寫成字串（例如 `"0"`）時，會報錯。QBox 無法把字串轉成整數，以前要到模擬啟動才會失敗。
+  - **Add Module 與 Replace Model**：在整數參數輸入 `3` 或 `0x10`，會寫成數字。
+
+### 修正
+
+- **`construction_priority` 不再被當成未知參數**：這是 QBox 的 Container 讀的設定（數字小的先建構，同一值依名稱順序），每個模組都可以設，和 `log_level` 一樣。以前依元件目錄檢查會警告「has no parameter construction_priority」，vp-run 也會印出。需要它的例子：QEMU 的 `riscv_aclint_mtimer` 要在 CPU 之後建構，否則不會為該 hart 建立計時器。
+
 ## 0.2.12（2026-11-29）
 
 ### 變更

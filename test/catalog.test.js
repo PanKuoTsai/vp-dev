@@ -79,6 +79,7 @@ test('catalog: parameter names and value types are checked', () => {
   d.modules.gic_0.params.has_lpi = 1;
   d.modules.gic_0.params.no_such = 3;
   d.modules.router.params.log_level = 3; // universal, accepted everywhere
+  d.modules.router.params.construction_priority = 1; // read by the Container, also universal
   const ps = catProblems(d);
   const find = (re) => ps.find((p) => re.test(p.message));
   assert.strictEqual(find(/gic_0.num_spi/).severity, 'error');
@@ -126,4 +127,31 @@ test('gdb_port on more than one CPU of a QEMU instance is an error', () => {
   const off = load();
   off.modules.cpu.params.gdb_port = 0;
   assert.deepStrictEqual(gdbErr(off), []);
+});
+
+test('integer constructor arguments: written as numbers, emitted as Lua numbers, strings flagged', () => {
+  const modules = require('../lib/platform/modules');
+  const riscv = (hart) => ({
+    schemaVersion: '0.1', name: 'rv',
+    modules: {
+      qemu_inst_mgr: { type: 'QemuInstanceManager' },
+      qemu_inst: { type: 'QemuInstance', args: [{ ref: 'qemu_inst_mgr' }, 'RISCV64'] },
+      router: { type: 'router' },
+      cpu_0: { type: 'cpu_riscv64', args: [{ ref: 'qemu_inst' }, hart], ports: { mem: { bind: 'router.target_socket' } } },
+    },
+  });
+  const argErr = (d) => catProblems(d).filter((p) => /is an integer/.test(p.message));
+  assert.deepStrictEqual(argErr(riscv(0)), []);
+  assert.match(core.generate(riscv(0)), /args = \{"&platform\.qemu_inst", 0\};/);
+  const e = argErr(riscv('0'));
+  assert.strictEqual(e.length, 1);
+  assert.match(e[0].message, /^cpu_0: argument 2 of cpu_riscv64 is an integer/);
+  // Add Module and Replace Model write what the user types as a number for such an argument.
+  const [, hartSpec] = modules.argSpecs(catalog, 'cpu_riscv64');
+  assert.strictEqual(hartSpec.integer, true);
+  assert.strictEqual(modules.argValue(hartSpec, '3'), 3);
+  assert.strictEqual(modules.argValue(hartSpec, '0x10'), 16);
+  assert.strictEqual(modules.argValue(hartSpec, 'x'), 'x');
+  const [, instSpec] = modules.argSpecs(catalog, 'QemuInstance');
+  assert.strictEqual(modules.argValue(instSpec, '3'), '3');
 });

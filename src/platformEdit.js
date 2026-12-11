@@ -120,7 +120,7 @@ async function cmdAddModule(arg, container) {
         value: modules.existingArg(data, pick.type, i),
       });
       if (v === undefined) return;
-      args.push(v);
+      args.push(modules.argValue(spec, v));
     }
   }
 
@@ -334,7 +334,7 @@ async function swapFlow(uri, base) {
     } else {
       const v = await vscode.window.showInputBox({ title: `${plan.newType}: ${a.spec.label}`, prompt: a.spec.decl, ignoreFocusOut: true });
       if (v === undefined) return;
-      args[a.index] = v;
+      args[a.index] = modules.argValue(a.spec, v);
     }
   }
   const lines = [];
