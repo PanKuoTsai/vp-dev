@@ -202,7 +202,7 @@ test('perf: at_bus QoS per master (masters): parsing, checks, sweeps and statist
   const stats = { format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 1000, initiators: [], memories: [], buses: [{
     name: 'platform.mau0', requestUtilization: 0.4, responseUtilization: 0.97, waitNs: { display: { count: 2, mean: 1, p99: 3 } },
     masters: { display: { bytes: 128, bandwidthMBps: 6000, grants: 2, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, responseWaitNs: { count: 2, mean: 5, p99: 53.75 }, qos: 'min_mbps=6000' } } }] };
-  assert.deepStrictEqual(perf.summary(stats).buses[0].masters, [{ label: 'display', qos: 'min_mbps=6000', bandwidthMBps: 6000, grants: 2, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, waitP99: 3, responseWaitP99: 53.75 }]);
+  assert.deepStrictEqual(perf.summary(stats).buses[0].masters, [{ label: 'display', qos: 'min_mbps=6000', bandwidthMBps: 6000, grants: 2, failed: 0, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, waitP99: 3, responseWaitP99: 53.75 }]);
   assert.strictEqual(perf.metric(stats, 'buses.mau0.masters.display.urgentGrants'), 2);
   assert.strictEqual(perf.metric(stats, 'buses.mau0.masters.display.responseWaitNs.p99'), 53.75);
   assert.ok(perf.listMetrics(stats).includes('buses.mau0.masters.display.bandwidthMBps'));
@@ -263,6 +263,13 @@ test('perf: a system bus (crossbar) in front of two MAUs: relative_addresses, Qo
   assert.deepStrictEqual(perf.failures(failed), ['cpu: 24098 of 48578 accesses failed (access at 0x959f1e40 failed: TLM_ADDRESS_ERROR_RESPONSE)']);
   assert.deepStrictEqual(perf.summary(failed).initiators.map((g) => g.errors), [24098, 0]);
   assert.deepStrictEqual(perf.failures({ initiators: [{ name: 'platform.x', reads: 1, writes: 0, latencyNs: lat }] }), []);
+  // An address error gets the advice about addresses; a memory model that refused accesses says why itself.
+  assert.match(perf.failureHint(failed), /^An address error means/);
+  const refused = { initiators: [{ name: 'platform.dma', reads: 0, writes: 0, errors: 9, firstError: 'access at 0x8000000 failed: TLM_BURST_ERROR_RESPONSE', latencyNs: lat }],
+    memories: [{ name: 'platform.ddr', model: 'DRAMSys 5.7.0 LPDDR4', rejected: 9, firstRejection: 'access at 0x8000000, 256 bytes: it is more bursts than the request buffer holds (request_buffer_size)' }] };
+  assert.strictEqual(perf.failureHint(refused), 'ddr (DRAMSys 5.7.0 LPDDR4) refused 9 accesses, the first one the access at 0x8000000, 256 bytes: it is more bursts than the request buffer holds (request_buffer_size).');
+  refused.initiators[0].firstError = 'access at 0x90000000 failed: TLM_ADDRESS_ERROR_RESPONSE';
+  assert.match(perf.failureHint(refused), /refused 9 accesses.*An address error means/);
 });
 
 test('perf: the Performance panel has no style attributes and its script compiles', () => {
@@ -361,4 +368,37 @@ testAsync('perf: how a run that can be stopped ended (done, stopped, could not b
   assert.strictEqual((ui.match(/\), shared\.perfAbort\);\r?\n {2}shared\.perfAbort = undefined;/g) || []).length, 2);
   assert.match(ui, /if \(end\.stopped\) \{ perfStatus\('idle', 'Stopped', false\); return; \}\r?\n(?: {2}\/\/[^\n]*\n)* {2}if \(end\.error\) \{ perfStatus\('bad', 'Failed', false, end\.error\.message\); throw end\.error; \}/);
   assert.ok(!/finally/.test(ui) && !/no-unsafe-finally/.test(ui));
+});
+
+test('perf: dramsys_ctrl is a DRAM model in a library of its own', () => {
+  const perf = require('../lib/analysis/perf');
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'ddr-contention.platform.json'), 'utf8'));
+  assert.deepStrictEqual(perf.missingLibraries(d, '/qbox/build', () => false), []);
+  d.modules.ddr = { type: 'dramsys_ctrl', params: { config: 'lpddr4-example.json', scheduler: 'FrFcfs' }, ports: d.modules.ddr.ports };
+  assert.ok(perf.isPerfPlatform({ modules: { ddr: d.modules.ddr } }));
+  // The catalog knows the type, its socket and its parameters: no problems, and at_bus is its bus.
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  assert.deepStrictEqual(catalog.modules.dramsys_ctrl.introspection.ports.map((p) => p.name), ['target_socket']);
+  assert.deepStrictEqual(core.analyze(d, { catalog }).problems.filter((p) => p.severity === 'error'), []);
+  const bad = JSON.parse(JSON.stringify(d));
+  bad.modules.ddr.params.sheduler = 'Fifo';
+  assert.ok(core.analyze(bad, { catalog }).problems.some((p) => /sheduler/.test(p.message)));
+  // Its library is checked before the simulator starts.
+  const seen = [];
+  const missing = perf.missingLibraries(d, '/qbox/build', (f) => { seen.push(f); return false; });
+  assert.strictEqual(missing.length, 1);
+  assert.ok(/dramsys_ctrl\.so/.test(missing[0].text) && /ENABLE_DRAMSYS=ON/.test(missing[0].text));
+  assert.deepStrictEqual(seen, [path.join('/qbox/build', 'dramsys_ctrl.so')]);
+  assert.deepStrictEqual(perf.missingLibraries(d, '/qbox/build', () => true), []);
+  // The sweep template offers its metrics, and the summary carries the model's name.
+  assert.ok(perf.sweepTemplate(d, 'x.platform.json').metrics.includes('memories.ddr.rowHitRate'));
+  const stats = perf.parseStats(JSON.stringify({ format: 'vp-perf-stats', simTimeNs: 1000, initiators: [], buses: [],
+    memories: [{ name: 'platform.ddr', bandwidthMBps: 3867, dataBusUtilization: 0.6, rowHitRate: 0.9, rowHits: 9, rowMisses: 1, rowConflicts: 0, refreshes: 0, serviceNs: { mean: 1, p99: 2 }, model: 'DRAMSys 5.7.0 LPDDR4', rejected: 3, detail: { statistics: {} } }] }));
+  const m = perf.summary(stats).memories[0];
+  assert.strictEqual(m.model, 'DRAMSys 5.7.0 LPDDR4');
+  assert.strictEqual(m.rejected, 3);
+  assert.strictEqual(m.setup, null); // nothing in the detail about what ran
+  const run = perf.summary({ memories: [{ name: 'platform.ddr', serviceNs: {}, detail: { memspec: 'MICRON_4Gb_DDR4-1866_8bit_A', config: '/x/configs/ddr4-example.json', memoryBytes: 4294967296, maxBandwidthMBps: 14925.4, statistics: {} } }] }).memories[0];
+  assert.deepStrictEqual(run.setup, { part: 'MICRON_4Gb_DDR4-1866_8bit_A', config: 'ddr4-example.json', bytes: 4294967296, maxMBps: 14925.4 });
+  assert.strictEqual(perf.summary({ memories: [{ name: 'platform.ddr', serviceNs: {} }] }).memories[0].setup, null); // dram_ctrl
 });

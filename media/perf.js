@@ -163,8 +163,27 @@
     const left = two.appendChild(el('div'));
     const right = two.appendChild(el('div'));
     left.appendChild(el('h2', {}, 'Memory'));
-    left.appendChild(table([{ t: 'Memory' }, { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }, { t: 'Service p99 ns', num: 1 }],
-      s.memories.map((m) => ({ cells: [m.label, full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), full(m.rowConflicts), full(m.refreshes), full(m.serviceP99)] })), { label: 'Memories' }));
+    // The model (dramsys_ctrl) goes under the name in small type and refused accesses in a column of
+    // their own, only when there are some: in the name they pushed the last columns out of sight.
+    const anyRejected = s.memories.some((m) => m.rejected > 0);
+    const memName = (m) => {
+      if (!m.model) return m.label;
+      const d = el('div');
+      d.appendChild(el('div', {}, m.label));
+      d.appendChild(el('div', { class: 'model' }, m.model));
+      return d;
+    };
+    left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }, { t: 'Service p99 ns', num: 1 }],
+      s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), full(m.rowConflicts), full(m.refreshes), full(m.serviceP99)] })), { label: 'Memories' }));
+    // What each model ran, under the table where it may wrap: in the name it would push the columns out.
+    const size = (b) => (b >= 2 ** 30 ? +(b / 2 ** 30).toFixed(2) + ' GiB' : +(b / 2 ** 20).toFixed(1) + ' MiB');
+    for (const m of s.memories) {
+      const u = m.setup;
+      if (!u) continue;
+      const parts = [u.part, u.config ? 'config ' + u.config : '', u.bytes ? size(u.bytes) : '',
+        u.maxMBps ? 'at most ' + full(u.maxMBps) + ' MB/s' + (m.bandwidthMBps ? ' (' + pct(m.bandwidthMBps / u.maxMBps) + ' used)' : '') : ''].filter(Boolean);
+      left.appendChild(el('p', { class: 'note setup' }, m.label + ': ' + parts.join(' · ')));
+    }
     right.appendChild(el('h2', {}, 'Buses'));
     // A crossbar has a channel per target and per initiator: its row shows the busiest, the channels follow.
     const brows = [];
@@ -178,22 +197,25 @@
           rq[i] ? rq[i][0] + ' ' + pct(rq[i][1]) : '', rs[i] ? rs[i][0] + ' ' + pct(rs[i][1]) : ''] });
       }
     }
-    right.appendChild(table([{ t: 'Bus' }, { t: 'Topology' }, { t: 'Request channel', num: 1 }, { t: 'Response channel', num: 1 }], brows, { label: 'Buses' }));
+    right.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Bus' }, { t: 'Topology' }, { t: 'Request channel', num: 1 }, { t: 'Response channel', num: 1 }], brows, { label: 'Buses' }));
     body.appendChild(two);
 
     // Per master on each bus: the QoS settings (at_bus masters) and what they did.
+    // Accesses answered with an error (perf 1.3.0 counts them apart) moved no data: a column only when there are some.
+    const anyMasterFailed = s.buses.some((b) => (b.masters || []).some((m) => m.failed > 0));
+    const mf = (v) => (anyMasterFailed ? [v] : []);
     const mrows = [];
     let anyQos = false;
     for (const b of s.buses) {
       if (b.masters && b.masters.length) {
         for (const m of b.masters) {
           anyQos = anyQos || !!m.qos;
-          mrows.push({ cells: [b.label, m.label, m.qos || '–', full(m.bandwidthMBps), full(m.waitP99), full(m.responseWaitP99),
+          mrows.push({ cls: m.failed > 0 ? 'fail' : '', cells: [b.label, m.label, m.qos || '–', ...mf(full(m.failed || 0)), full(m.bandwidthMBps), full(m.waitP99), full(m.responseWaitP99),
             m.grants ? pct(m.urgentGrants / m.grants) : '–', full(m.limitedGrants)] });
         }
       } else {
         // Statistics from perf 1.0.0: only the arbitration wait.
-        for (const [who, w] of Object.entries(b.waitNs)) mrows.push({ cells: [b.label, who, '–', '–', full(w.p99), '–', '–', '–'] });
+        for (const [who, w] of Object.entries(b.waitNs)) mrows.push({ cells: [b.label, who, '–', ...mf('–'), '–', full(w.p99), '–', '–', '–'] });
       }
     }
     body.appendChild(el('h2', {}, 'Masters on each bus'));
@@ -201,7 +223,7 @@
       ? 'QoS is the bus\'s masters setting. Reserved share: grants made within min_mbps (they go first). Held by limit: grants that waited for max_mbps.'
       : 'Set QoS per master with the bus\'s "masters" parameter, e.g. "display: priority=3 min_mbps=6000; cpu: max_mbps=8000".'));
     const wrap = body.appendChild(el('div', { class: 'hscroll' }));
-    wrap.appendChild(table([{ t: 'Bus' }, { t: 'Master' }, { t: 'QoS' }, { t: 'MB/s', num: 1 }, { t: 'Req. wait p99 ns', num: 1 },
+    wrap.appendChild(table([{ t: 'Bus' }, { t: 'Master' }, { t: 'QoS' }, ...(anyMasterFailed ? [{ t: 'Failed', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Req. wait p99 ns', num: 1 },
       { t: 'Resp. wait p99 ns', num: 1 }, { t: 'Reserved share', num: 1 }, { t: 'Held by limit', num: 1 }], mrows, { label: 'Masters on each bus' }));
   }
 

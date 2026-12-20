@@ -4994,6 +4994,99 @@
         "subModules": []
       }
     },
+    "dramsys_ctrl": {
+      "library": "dramsys_ctrl.so",
+      "isContainer": false,
+      "source": "systemc-components/dramsys_ctrl/src/dramsys_ctrl.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "dramsys_ctrl",
+        "ports": [
+          {
+            "name": "target_socket",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "tlm_utils::simple_target_socket<dramsys_ctrl, 32u, tlm::tlm_base_protocol_types>"
+          }
+        ],
+        "params": [
+          {
+            "name": "addressmapping",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces the configuration's address mapping: a DRAMSys addressmapping file (it has to fit the memory specification)"
+          },
+          {
+            "name": "arbiter",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces mcconfig.Arbiter: Simple, Fifo, Reorder"
+          },
+          {
+            "name": "config",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "lpddr4-example.json",
+            "description": "DRAMSys configuration (JSON): a path, or the name of one in DRAMSys's configs folder (ddr3-example.json, ddr4-example.json, lpddr4-example.json, hbm2-example.json, ...)"
+          },
+          {
+            "name": "database",
+            "type": "bool",
+            "default": false,
+            "description": "Let DRAMSys record its trace database (<simulationid>.tdb in the working directory, for its Trace Analyzer): large and slow"
+          },
+          {
+            "name": "max_active_transactions",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Replaces mcconfig.MaxActiveTransactions (0: as in the configuration)"
+          },
+          {
+            "name": "mcconfig",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "More mcconfig settings, \"Key=Value; Key=Value\" (CmdMux=Strict; RespQueue=Reorder; RefreshMaxPostponed=4): applied last"
+          },
+          {
+            "name": "memspec",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces the configuration's memory specification: a DRAMSys memspec file, a path or a name in DRAMSys's configs folder (memspec/JEDEC_8Gb_LPDDR4-3200_16bit.json)"
+          },
+          {
+            "name": "page_policy",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces mcconfig.PagePolicy: Open, OpenAdaptive, Closed, ClosedAdaptive"
+          },
+          {
+            "name": "refresh_policy",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces mcconfig.RefreshPolicy: NoRefresh, AllBank, PerBank, Per2Bank, SameBank"
+          },
+          {
+            "name": "request_buffer_size",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Replaces mcconfig.RequestBufferSize (0: as in the configuration)"
+          },
+          {
+            "name": "scheduler",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Replaces mcconfig.Scheduler: Fifo, FrFcfs, FrFcfsGrp, GrpFrFcfs, GrpFrFcfsWm"
+          }
+        ],
+        "subModules": [
+          "dramsys (DRAMSys::DRAMSys)",
+          "dramsys.arbiter (DRAMSys::ArbiterSimple)",
+          "dramsys.Dram (DRAMSys::Dram)",
+          "dramsys.Phy (DRAMSys::Phy)",
+          "dramsys.controller0 (DRAMSys::Controller)"
+        ]
+      }
+    },
     "dwmac": {
       "library": "dwmac.so",
       "isContainer": false,

@@ -60,7 +60,7 @@ async function perfMessage(m) {
 }
 
 /** The simulator for a performance run, or undefined after saying why not (local QBox with perf.so). */
-function perfSimulator(uri) {
+function perfSimulator(uri, doc) {
   if (common.IS_WINDOWS) { vscode.window.showErrorMessage('Performance experiments run QBox on this machine; VS Code on Windows has no local QBox. Use the vp-run command line on the simulation host (vp-run --perf).'); return undefined; }
   const { cwd, exePath } = simUi.simulatorPath(uri);
   if (!fs.existsSync(exePath)) {
@@ -71,6 +71,11 @@ function perfSimulator(uri) {
   if (!fs.existsSync(path.join(path.dirname(exePath), `${perf.LIBRARY}.so`))) {
     vscode.window.showErrorMessage(`QBox's build (${path.dirname(exePath)}) has no ${perf.LIBRARY}.so, the performance models. They come with the VP Studio branch of QBox: build it with "VP Studio: Build QBox".`, 'Build QBox')
       .then((x) => x && vscode.commands.executeCommand('vpStudio.buildQbox'));
+    return undefined;
+  }
+  const missing = doc ? perf.missingLibraries(doc, path.dirname(exePath)) : [];
+  if (missing.length) {
+    vscode.window.showErrorMessage(missing.map((m) => m.text).join(' '));
     return undefined;
   }
   return { cwd, exePath };
@@ -99,10 +104,10 @@ async function cmdPerfRun(arg) {
   if (shared.perfAbort) { vscode.window.showWarningMessage('A performance run is going on; stop it in the Performance panel first.'); return; }
   const uri = await platformFiles.pickPlatform(arg);
   if (!uri) return;
-  const sim = perfSimulator(uri);
-  if (!sim) return;
   const loaded = await perfPlatform(uri);
   if (!loaded) return;
+  const sim = perfSimulator(uri, loaded.data);
+  if (!sim) return;
   const name = path.basename(uri.fsPath, common.SUFFIX);
   const outDir = path.join(path.dirname(uri.fsPath), 'perf-results');
   const outFile = path.join(outDir, `${name}.perf.json`);
@@ -173,7 +178,7 @@ async function cmdPerfSweep(arg) {
   const problems = perf.checkSweep(spec, doc);
   if (problems.length) { vscode.window.showErrorMessage(`${path.basename(file.fsPath)}: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`); return; }
   const puri = vscode.Uri.file(platformFile);
-  const sim = perfSimulator(puri);
+  const sim = perfSimulator(puri, doc);
   if (!sim) return;
   const loaded = await perfPlatform(puri);
   if (!loaded) return;

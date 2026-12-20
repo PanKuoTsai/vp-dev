@@ -63,7 +63,7 @@ bin/vp-run --import-kit ubuntu-kit.tar.gz --into ~/kits     # 解開並比對 SH
 
 `--omit PATH`（可重複；套件中的路徑或檔名）、`--omit-larger MB`、`--url PATH=URL`、`--allow-missing`（平台引用的檔案不存在時仍匯出）、`--overwrite`（解開到已存在的資料夾）。`--import-kit` 有損壞的檔案或缺少被省略的檔案時結束碼為 1。從解開的套件執行平台時，`vp-run` 也在套件內找建模精靈的模型。
 
-效能實驗（平台由 `traffic_gen`、`at_bus`、`dram_ctrl`、`perf_stats` 組成；QBox 要有 `perf.so`）：
+效能實驗（平台由 `traffic_gen`、`at_bus`、`dram_ctrl` 或 `dramsys_ctrl`、`perf_stats` 組成；QBox 要有 `perf.so`，用 `dramsys_ctrl` 時還要有 `dramsys_ctrl.so`）：
 
 ```sh
 bin/vp-run --qbox ~/qbox --perf templates/perf/ddr-contention.platform.json      # 一次，統計寫到 perf-results/

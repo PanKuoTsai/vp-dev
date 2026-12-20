@@ -80,7 +80,7 @@ Kits (a platform with its files, for someone else to boot):
   --allow-missing      export even when files the platform names do not exist
   --import-kit FILE    unpack a kit into --into DIR (default: .) and check it against its SHA256SUMS
   --overwrite          unpack even when the kit's folder exists already
-Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl, perf_stats; QBox with perf.so):
+Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_ctrl, perf_stats; QBox with perf.so):
   --perf               run the platform until every traffic_gen is done, print the figures and
                        write the statistics (JSON) to --out (default: perf-results/<name>.perf.json
                        next to the platform)
@@ -380,6 +380,11 @@ function perfSetup(o, platformFile, log) {
   }
   if (!fs.existsSync(path.join(path.dirname(exe), `${perf.LIBRARY}.so`))) {
     log(`${path.dirname(exe)} has no ${perf.LIBRARY}.so: build the VP Studio branch of QBox, which has the perf models (tools/qbox-pin/build-qbox.sh)`);
+    return EXIT.SETUP;
+  }
+  const missing = perf.missingLibraries(doc, path.dirname(exe));
+  if (missing.length) {
+    for (const m of missing) log(m.text);
     return EXIT.SETUP;
   }
   let catalog;

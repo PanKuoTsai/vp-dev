@@ -31,7 +31,7 @@ h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--vp-m
 .k1{background:var(--s1)}.k2{background:var(--s2)}.k3{background:var(--s3)}.k4{background:var(--s4)}.k5{background:var(--s5)}.k6{background:var(--s6)}.k7{background:var(--s7)}.k8{background:var(--s8)}
 .c1{stroke:var(--s1)}.c2{stroke:var(--s2)}.c3{stroke:var(--s3)}.c4{stroke:var(--s4)}.c5{stroke:var(--s5)}.c6{stroke:var(--s6)}.c7{stroke:var(--s7)}.c8{stroke:var(--s8)}
 .f1{fill:var(--s1)}.f2{fill:var(--s2)}.f3{fill:var(--s3)}.f4{fill:var(--s4)}.f5{fill:var(--s5)}.f6{fill:var(--s6)}.f7{fill:var(--s7)}.f8{fill:var(--s8)}
-table.data th{position:sticky;top:0;background:var(--vp-bg);z-index:1;white-space:nowrap}
+table.data th{white-space:nowrap}
 table.data td.num,table.data th.num{text-align:right;font-variant-numeric:tabular-nums}
 table.data tr.fail td{color:var(--vscode-errorForeground)}
 tbody tr:hover td{background:var(--vscode-list-hoverBackground)}
@@ -41,6 +41,8 @@ tbody tr:hover td{background:var(--vscode-list-hoverBackground)}
 .checks li{margin:2px 0}
 .note{font-size:12px;color:var(--vp-muted);margin:0;max-width:900px}
 .hscroll{overflow-x:auto;max-width:100%}
+p.setup{margin-top:6px}
+table.data .model{font-size:11px;color:var(--vp-muted);white-space:nowrap}
 table.data tr.sub td{color:var(--vp-muted);font-size:12px;padding-top:2px;padding-bottom:2px;border-top:none}
 .mono{font-family:var(--vp-mono)}
 .empty{padding:24px 0;text-align:center}

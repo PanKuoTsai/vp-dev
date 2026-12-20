@@ -2,13 +2,18 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
-## 未發布
+## 0.2.13（2026-12-20）
 
 ### 新增
 
 - **整數的建構參數**：平台描述的 `args` 可以寫數字，例如 `cpu_riscv64` 的 hart id：`"args": [{ "ref": "qemu_inst" }, 0]`。產生的 Lua 會寫成數字。
   - **依元件目錄檢查**：建構參數是整數，卻寫成字串（例如 `"0"`）時，會報錯。QBox 無法把字串轉成整數，以前要到模擬啟動才會失敗。
   - **Add Module 與 Replace Model**：在整數參數輸入 `3` 或 `0x10`，會寫成數字。
+
+- **DRAMSys 當 DRAM 模型（`dramsys_ctrl`）**：效能實驗的平台可以用 `dramsys_ctrl` 取代 `dram_ctrl`，由 [DRAMSys](https://github.com/tukl-msd/DRAMSys) 5.7.0 依 JEDEC 時序模擬 DDR3、DDR4、LPDDR4 等記憶體（公開版不含 DDR5、LPDDR5）。接法與 `dram_ctrl` 相同：`target_socket` 綁到 `at_bus`。
+  - **需要另外建置**：QBox 以 `-DENABLE_DRAMSYS=ON` 設定後建置才有 `dramsys_ctrl.so`（會下載 DRAMSys 與它需要的套件）。平台用了這個型別而建置目錄沒有它時，Run Performance Experiment 與 `vp-run --perf` 會直接說明，不會等到模擬器啟動才失敗。
+  - **參數**：`config`（DRAMSys 的設定檔，或它隨附範例的檔名，例如 `lpddr4-example.json`）、`memspec`、`addressmapping`，以及取代設定檔內容的 `scheduler`、`page_policy`、`refresh_policy`、`arbiter`、`request_buffer_size`、`max_active_transactions`、`mcconfig`。這些都可以放進效能掃描。
+  - **Performance 面板**：Memory 表在名稱下方以小字標出模型（例如 `DRAMSys 5.7.0 LPDDR4`），有被拒絕的存取時多一欄 Rejected；表格下方列出實際跑的記憶體型號、設定檔、容量與上限頻寬（含用了上限的幾成）；失敗訊息寫出記憶體模型拒絕的原因。匯流排上每個 master 的頻寬只算成功的存取（以前連被拒絕的也算），有失敗時 Masters 表多一欄 Failed；各表的表頭不再固定在頂端（捲動時會蓋住資料列）。DRAMSys 不區分「列未開啟」與「列衝突」，兩者都算在 Misses。長度不是 2 的次方、位址未對齊或超出記憶體大小的存取，DRAMSys 不能處理，會以錯誤回應並計入 rejected。
 
 ### 修正
 
