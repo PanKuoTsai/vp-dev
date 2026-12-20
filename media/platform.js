@@ -85,7 +85,8 @@ function drawRoute(spec){clearRoute();const r=spec&&routeFor(ROUTES,spec);if(!r)
   const last=ys.length?ys[ys.length-1]:null;
   const sx=last!==null&&hang(tb,last)?tb.x-14:tb.x+tb.w/2;
   if(!pts.length&&ys.length)pts.push([Math.min(sx,tb.x+tb.w/2)-40,ys[0]]);
-  ys.forEach(y=>pts.push([sx,y]));
+  // From bus to bus the route follows the wire down the left edge, not a line through the bars' names.
+  if(ys.length>1){const gx=Math.min(...bars.map(b=>boxOf(b).x))-6;ys.forEach(y=>pts.push([gx,y]));pts.push([sx,last]);}else ys.forEach(y=>pts.push([sx,y]));
   if(last!==null&&hang(tb,last))pts.push([sx,tb.y+tb.h/2],[tb.x,tb.y+tb.h/2]);else pts.push([sx,last!==null&&tb.y+tb.h<last?tb.y+tb.h:tb.y]);
   const clean=pts.filter((p,i)=>!i||p[0]!==pts[i-1][0]||p[1]!==pts[i-1][1]);
   if(clean.length>1){const svg=t.ownerSVGElement;const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('class','route-line');

@@ -222,7 +222,8 @@
     body.appendChild(el('p', { class: 'note' }, anyQos
       ? 'QoS is the bus\'s masters setting. Reserved share: grants made within min_mbps (they go first). Held by limit: grants that waited for max_mbps.'
       : 'Set QoS per master with the bus\'s "masters" parameter, e.g. "display: priority=3 min_mbps=6000; cpu: max_mbps=8000".'));
-    const wrap = body.appendChild(el('div', { class: 'hscroll' }));
+    // A long table: it scrolls in its own box, so its header can stay in view without covering a row.
+    const wrap = body.appendChild(el('div', { class: 'hscroll vscroll', tabindex: '0' }));
     wrap.appendChild(table([{ t: 'Bus' }, { t: 'Master' }, { t: 'QoS' }, ...(anyMasterFailed ? [{ t: 'Failed', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Req. wait p99 ns', num: 1 },
       { t: 'Resp. wait p99 ns', num: 1 }, { t: 'Reserved share', num: 1 }, { t: 'Held by limit', num: 1 }], mrows, { label: 'Masters on each bus' }));
   }

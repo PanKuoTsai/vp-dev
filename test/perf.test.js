@@ -402,3 +402,36 @@ test('perf: dramsys_ctrl is a DRAM model in a library of its own', () => {
   assert.deepStrictEqual(run.setup, { part: 'MICRON_4Gb_DDR4-1866_8bit_A', config: 'ddr4-example.json', bytes: 4294967296, maxMBps: 14925.4 });
   assert.strictEqual(perf.summary({ memories: [{ name: 'platform.ddr', serviceNs: {} }] }).memories[0].setup, null); // dram_ctrl
 });
+
+test('perf: several at_bus into one at_bus (AXI channels into an arbiter) raise no warning, and QoS sees their masters', () => {
+  const gen = (bus) => ({ type: 'traffic_gen', dylib: 'perf', params: {}, ports: { initiator_socket: { bind: bus + '.target_socket' } } });
+  const doc = {
+    schemaVersion: '0.2', name: 'x', platform: { moduletype: 'Container' },
+    modules: {
+      a: gen('axi0'), b: gen('axi1'),
+      axi0: { type: 'at_bus', dylib: 'perf' },
+      axi1: { type: 'at_bus', dylib: 'perf', ports: { initiator_socket: { bind: 'arb.target_socket' } } },
+      arb: { type: 'at_bus', dylib: 'perf', params: { arbitration: 'priority', masters: 'a: priority=2; b: min_mbps=100' },
+        ports: { target_socket: { address: '0x0', size: '0x1000', relative_addresses: false, bind: 'axi0.initiator_socket' } } },
+    },
+  };
+  const messages = core.analyze(doc).problems.map((p) => p.message);
+  assert.ok(!messages.some((m) => /approximately-timed initiators only/.test(m)), messages.join('\n'));
+  assert.ok(!messages.some((m) => /whose accesses reach/.test(m)), messages.join('\n'));
+  // every channel reaches the arbiter through the window it declared once
+  const an = core.analyze(doc);
+  assert.deepStrictEqual(an.memoryMap.filter((r) => r.instance === 'arb').map((r) => r.bus).sort(), ['axi0', 'axi1']);
+  assert.ok(!an.connections.some((c) => c.from === 'axi1'));
+  const html = require('../lib/webview/view').render(doc, an);
+  assert.ok(/<title>axi1 → arb<\/title>/.test(html) && /<title>axi0 → arb<\/title>/.test(html));
+  assert.ok(/from axi0, axi1/.test(html));
+  // a route: with an initiator it takes that master's channel; from a bus's own table it starts at that bus
+  doc.modules.mem = { type: 'dram_ctrl', dylib: 'perf', ports: { target_socket: { address: '0x0', size: '0x1000', bind: 'arb.initiator_socket' } } };
+  const df = require('../lib/platform/dataflow');
+  const table = df.routeTable(core.analyze(doc));
+  assert.deepStrictEqual(df.routeFor(table, { region: 'mem.target_socket', from: 'b' }).buses, ['axi1', 'arb']);
+  assert.deepStrictEqual(df.routeFor(table, { region: 'mem.target_socket', bus: 'arb' }).buses, ['arb']);
+  delete doc.modules.mem;
+  doc.modules.arb.params.masters = 'nobody: priority=2';
+  assert.ok(core.analyze(doc).problems.some((p) => /nobody is not a traffic_gen whose accesses reach arb \(a, b\)/.test(p.message)));
+});

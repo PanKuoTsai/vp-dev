@@ -41,6 +41,12 @@ tbody tr:hover td{background:var(--vscode-list-hoverBackground)}
 .checks li{margin:2px 0}
 .note{font-size:12px;color:var(--vp-muted);margin:0;max-width:900px}
 .hscroll{overflow-x:auto;max-width:100%}
+.vscroll{overflow:auto;max-height:70vh;border:1px solid var(--vp-border);border-radius:8px}
+.vscroll table.data{border-collapse:separate;border-spacing:0}
+.vscroll table.data th{position:sticky;top:0;z-index:1;background:var(--surface);box-shadow:inset 0 -1px 0 var(--vp-border)}
+.vscroll th:first-child,.vscroll td:first-child{padding-left:12px}
+.vscroll tbody tr:last-child td{border-bottom:none}
+.vscroll th:last-child,.vscroll td:last-child{padding-right:12px}
 p.setup{margin-top:6px}
 table.data .model{font-size:11px;color:var(--vp-muted);white-space:nowrap}
 table.data tr.sub td{color:var(--vp-muted);font-size:12px;padding-top:2px;padding-bottom:2px;border-top:none}
