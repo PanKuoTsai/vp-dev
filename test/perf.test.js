@@ -229,11 +229,12 @@ test('perf: a system bus (crossbar) in front of two MAUs: relative_addresses, Qo
   const reach = dataflow.reachFrom(a, 'cpu')[0].targets.map((t) => [t.instance, t.depth, '0x' + t.start.toString(16)]);
   assert.deepStrictEqual(reach, [['mau0', 0, '0x0'], ['ddr0', 1, '0x0'], ['mau1', 0, '0x80000000'], ['ddr1', 1, '0x80000000']]);
   const by = dataflow.reachedBy(a, 'ddr1').map((r) => [r.bus, '0x' + r.start.toString(16), r.path.join('>'), r.initiators.map((i) => i.base).join(',')]);
-  assert.deepStrictEqual(by, [['sysbus', '0x80000000', 'sysbus>mau1', 'display,cpu,dma']]);
+  assert.deepStrictEqual(by, [['sysbus', '0x80000000', 'sysbus>mau1', 'cpu,dma']]); // display's addresses are in DDR0
+  assert.deepStrictEqual(dataflow.reachedBy(a, 'ddr1', { wired: true })[0].initiators.map((i) => i.base), ['display', 'cpu', 'dma']);
   // With relative addresses (the default) the window start is added, as on QBox's router.
   const rel = JSON.parse(JSON.stringify(d));
   delete rel.modules.mau1.ports.target_socket.relative_addresses;
-  assert.strictEqual(dataflow.reachFrom(core.analyze(rel), 'cpu')[0].targets.find((t) => t.instance === 'ddr1').start, 0x100000000n);
+  assert.strictEqual(dataflow.decode(core.analyze(rel), 'sysbus').find((t) => t.instance === 'ddr1').start, 0x100000000n);
   // QoS on a MAU names the masters behind the system bus.
   const bad = JSON.parse(JSON.stringify(d));
   bad.modules.mau0.params.masters = 'cpu: priority=3; dma: min_mbps=1';
@@ -431,6 +432,24 @@ test('perf: several at_bus into one at_bus (AXI channels into an arbiter) raise 
   const table = df.routeTable(core.analyze(doc));
   assert.deepStrictEqual(df.routeFor(table, { region: 'mem.target_socket', from: 'b' }).buses, ['axi1', 'arb']);
   assert.deepStrictEqual(df.routeFor(table, { region: 'mem.target_socket', bus: 'arb' }).buses, ['arb']);
+  // the data-flow lists follow a traffic_gen's address range (address, size); a replayed one has none
+  doc.modules.mem2 = { type: 'dram_ctrl', dylib: 'perf', ports: { target_socket: { address: '0x800', size: '0x800', bind: 'arb.initiator_socket' } } };
+  doc.modules.mem.ports.target_socket.size = '0x800';
+  doc.modules.a.params = { address: '0x0', size: '0x400' };
+  doc.modules.b.params = { address: 2048, size: 16 };
+  let an2 = core.analyze(doc);
+  assert.deepStrictEqual(df.initiatorRange(an2, 'b'), { start: 2048n, end: 2063n });
+  assert.deepStrictEqual(df.reachedBy(an2, 'mem').flatMap((r) => r.initiators.map((x) => x.base)), ['a']);
+  assert.deepStrictEqual(df.reachedBy(an2, 'mem2').flatMap((r) => r.initiators.map((x) => x.base)), ['b']);
+  assert.deepStrictEqual(df.reachedBy(an2, 'mem', { wired: true }).flatMap((r) => r.initiators.map((x) => x.base)).sort(), ['a', 'b']);
+  assert.deepStrictEqual(df.reachFrom(an2, 'b')[0].targets.map((t) => t.instance), ['arb', 'mem2']);
+  assert.ok(df.routeFor(df.routeTable(an2), { region: 'mem.target_socket', from: 'b' }).buses.includes('axi1')); // a route is still by the wiring
+  doc.modules.b.params.replay = 'x.csv';
+  an2 = core.analyze(doc);
+  assert.strictEqual(df.initiatorRange(an2, 'b'), null);
+  assert.deepStrictEqual(df.reachedBy(an2, 'mem').flatMap((r) => r.initiators.map((x) => x.base)).sort(), ['a', 'b']);
+  doc.modules.a.params = {}; doc.modules.b.params = {};
+  delete doc.modules.mem2;
   delete doc.modules.mem;
   doc.modules.arb.params.masters = 'nobody: priority=2';
   assert.ok(core.analyze(doc).problems.some((p) => /nobody is not a traffic_gen whose accesses reach arb \(a, b\)/.test(p.message)));
