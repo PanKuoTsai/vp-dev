@@ -2,6 +2,14 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.17（2026-12-21）
+
+### 變更
+
+- **QBox 釘選改為 VP Studio 分支的 `v7.4.5-vp3`**（commit `75b13543`）：比 `v7.4.5-vp1` 多了效能元件 perf 1.3.0、以 DRAMSys 當 DRAM 模型的 `dramsys_ctrl`（QBox 以 `-DENABLE_DRAMSYS=ON` 建置才有）、`platforms/perf/` 的範例平台（DRAMSys、MAU，以及一顆 SoC 兩種板子的平台與說明 `SOC-GUIDE.md`）、QBox 建模指南與範例 SoC。模擬器與 sim agent（0.16.1）的程式沒有變，但 QBox 要換到這個 tag 重建，Check QBox Version 才會顯示一致。發布資料夾的 bundle 改為 `qbox-vp-v7.4.5-vp3.bundle`。
+- **內附的元件目錄由 `v7.4.5-vp3` 重新產生**：122 個型別，多了 `example_timer`。
+- **INSTALL.md**：改為從新的 bundle 取得 `v7.4.5-vp3`，並說明 `-DENABLE_DRAMSYS=ON`（設定時要能連外下載 DRAMSys 等套件）。獨立版同步為 0.2.17。
+
 ## 0.2.16（2026-12-20）
 
 ### 變更

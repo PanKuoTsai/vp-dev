@@ -18,12 +18,12 @@
 
 兩種形態，功能相同，擇一即可：
 
-- **獨立程式**（不需要 VS Code）：執行 `./VP-Studio-0.2.12-x86_64.AppImage ~/qbox`（需要 `libfuse2`）。已內建 CDT GDB Debug Adapter 與 JSON 語言支援。建置方式見 `theia/README.md`。
+- **獨立程式**（不需要 VS Code）：執行 `./VP-Studio-0.2.17-x86_64.AppImage ~/qbox`（需要 `libfuse2`）。已內建 CDT GDB Debug Adapter 與 JSON 語言支援。建置方式見 `theia/README.md`。
 
   在 Ubuntu 23.10、24.04 以後，直接執行會立刻中止，訊息是 `The SUID sandbox helper binary was found, but is not configured correctly`。這時要自己加上 `--no-sandbox`：
 
   ```sh
-  ./VP-Studio-0.2.12-x86_64.AppImage --no-sandbox ~/qbox
+  ./VP-Studio-0.2.17-x86_64.AppImage --no-sandbox ~/qbox
   ```
 
   原因：這些版本預設禁止一般使用者建立 user namespace（`kernel.apparmor_restrict_unprivileged_userns = 1`），Chromium 的沙箱因此改用 setuid 的 `chrome-sandbox`，而 AppImage 裡的檔案不可能屬於 root。用 `sysctl kernel.apparmor_restrict_unprivileged_userns` 檢查：值是 1 才需要加；Ubuntu 22.04、RHEL/Rocky、Fedora、Debian 等預設可直接執行。
@@ -51,14 +51,14 @@ VP Studio 使用的是 **QBox 的 VP Studio 分支**：上游 QBox（目前以 t
 
 一份 QBox 原始碼有 `systemc-components/sim_agent/CMakeLists.txt`（與 `systemc-components/probes`）才是 VP Studio 分支；上游的 QBox 或以前以 VP Studio 修補過的 QBox 都不是，要換成這個分支再重建。
 
-> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。發布資料夾附了這個分支的 git bundle `qbox-vp-v7.4.5-vp2.bundle`（整個分支與 tag 打包成一個檔案），直接從它 clone：
+> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。發布資料夾附了這個分支的 git bundle `qbox-vp-v7.4.5-vp3.bundle`（整個分支與 tag 打包成一個檔案），直接從它 clone：
 >
 > ```sh
-> git clone -b vp-studio qbox-vp-v7.4.5-vp2.bundle ~/qbox
-> git -C ~/qbox checkout v7.4.5-vp1
+> git clone -b vp-studio qbox-vp-v7.4.5-vp3.bundle ~/qbox
+> git -C ~/qbox checkout v7.4.5-vp3
 > ```
 >
-> 分支最新的 commit（tag `v7.4.5-vp2`）另外加了 QBox 建模指南（`vp-studio/guide/`）與範例平台（`platforms/example-soc/`、`systemc-components/example_timer/`）；VP Studio 驗證的是 `v7.4.5-vp1`，兩者的模擬器與 VP Studio 用到的元件相同。
+> `v7.4.5-vp3` 是 VP Studio 驗證的版本。它比先前的 `v7.4.5-vp1` 多了 QBox 建模指南（`vp-studio/guide/`）、範例平台（`platforms/example-soc/`、`systemc-components/example_timer/`）、效能元件 perf 1.3.0，以及以 DRAMSys 當 DRAM 模型的 `dramsys_ctrl`（預設不建置，見下方）。
 >
 > 這樣 clone 出來的是完整的 git repository，Check QBox Version 讀得到它的 commit；不要改用解開的壓縮檔。日後有公開的 fork 時，這一步改成從 fork 的網址 clone，Build QBox 也能直接 clone 到空資料夾。
 
@@ -76,12 +76,21 @@ bash $VPS/tools/qbox-pin/build-qbox.sh ~/qbox
 
 ```sh
 cd ~/qbox
-git checkout v7.4.5-vp1                # qbox.pin.json 的 tag（或 commit）
+git checkout v7.4.5-vp3                # qbox.pin.json 的 tag（或 commit）
 cmake --preset gcc -DLIBQEMU_TARGETS=aarch64
 cmake --build build -j$(nproc)
 ```
 
 建好後 `build/` 下有 `platforms-vp`、`sim_agent.so`（與 `sim_agent.json`）、`probes.so`、`debug_dap.so`、`perf.so`。libqemu 的修補在 configure 時由 CPM 自動套用，不需要另外處理。
+
+**效能實驗要用 DRAMSys 當 DRAM 模型時（`dramsys_ctrl`，選用）**：設定時加 `-DENABLE_DRAMSYS=ON`，建好後多一個 `build/dramsys_ctrl.so`：
+
+```sh
+cmake --preset gcc -DLIBQEMU_TARGETS=aarch64 -DENABLE_DRAMSYS=ON
+cmake --build build -j$(nproc)
+```
+
+設定時會從 GitHub 與 sqlite.org 下載 DRAMSys 與它需要的五個套件，所以這台機器要能連外（或事先備好 CPM 原始碼快取）；沒有對外網路的機器建不起來。沒有加這個選項時其他功能都不受影響，只是平台不能使用 `dramsys_ctrl`（VP Studio 會在執行前提示）。範例平台在 QBox 的 `platforms/perf/`。
 
 **C. 在 VP Studio 中執行 Build QBox**：先安裝 VP Studio（第 2 節），用 VS Code 開啟 QBox 原始碼資料夾，執行 **VP Studio: Build QBox**（Setup）。它開啟一個檢視，上方列出目前的狀態（QBox commit 是否為釘選的、是否為 VP Studio 分支、建置目錄的設定、模擬器、sim agent、probes.so 等 VP Studio 元件、主機套件），下方是建置設定：
 1. **QBox 資料夾**：VP Studio 分支的 QBox 原始碼。不是 VP Studio 分支時檢視會以錯誤說明並停用 Build（照上面的方式取得分支後再選）。不在釘選的 commit 時可勾選先 checkout 釘選的 commit（預設不勾，照現況建置；有本機修改時不會 checkout）。空資料夾只有在 `qbox.pin.json` 有 `qbox.repository` 時才會 clone，現在會說明要自己 clone。
@@ -247,15 +256,15 @@ VP Studio 與 QBox 都只在 Linux 上執行。Windows 上的做法是在 WSL2 �
 6. **執行獨立版**：把下載的 AppImage 從 Windows 複製進來（`<使用者>` 換成 Windows 的帳號名稱）再執行。視窗會出現在 Windows 桌面上：
 
    ```sh
-   cp /mnt/c/Users/<使用者>/Downloads/VP-Studio-0.2.12-x86_64.AppImage ~/
-   chmod +x ~/VP-Studio-0.2.12-x86_64.AppImage
-   ~/VP-Studio-0.2.12-x86_64.AppImage ~/qbox
+   cp /mnt/c/Users/<使用者>/Downloads/VP-Studio-0.2.17-x86_64.AppImage ~/
+   chmod +x ~/VP-Studio-0.2.17-x86_64.AppImage
+   ~/VP-Studio-0.2.17-x86_64.AppImage ~/qbox
    ```
 
    - 出現 FUSE 相關錯誤（例如 `dlopen(): error loading libfuse.so.2` 或 `fuse: device not found`）時，改成解開後執行：
 
      ```sh
-     cd ~ && ./VP-Studio-0.2.12-x86_64.AppImage --appimage-extract
+     cd ~ && ./VP-Studio-0.2.17-x86_64.AppImage --appimage-extract
      ~/squashfs-root/AppRun ~/qbox
      ```
 
@@ -425,11 +434,11 @@ Windows 11（VS Code + VP Studio）──ssh──> Linux 工作站（platforms-
 
 ### 步驟 1：取得 QBox 的 VP Studio 分支（工作站）
 
-VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp1`）。分支還沒有公開的網址：把發布資料夾裡的 `qbox-vp-v7.4.5-vp2.bundle`（分支的 git bundle）複製到工作站的家目錄，再從它 clone：
+VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp3`）。分支還沒有公開的網址：把發布資料夾裡的 `qbox-vp-v7.4.5-vp3.bundle`（分支的 git bundle）複製到工作站的家目錄，再從它 clone：
 
 ```sh
-git clone -b vp-studio ~/qbox-vp-v7.4.5-vp2.bundle ~/qbox
-git -C ~/qbox checkout v7.4.5-vp1
+git clone -b vp-studio ~/qbox-vp-v7.4.5-vp3.bundle ~/qbox
+git -C ~/qbox checkout v7.4.5-vp3
 ls ~/qbox/systemc-components/sim_agent/CMakeLists.txt    # 有這個檔案才是 VP Studio 分支
 ```
 
