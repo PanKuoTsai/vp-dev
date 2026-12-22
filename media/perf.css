@@ -33,6 +33,9 @@ h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--vp-m
 .needsname{fill:var(--vscode-foreground);font-size:11.5px;font-weight:600}
 .winname{fill:var(--vp-muted);font-size:11.5px;font-family:var(--vp-mono)}
 .winname.short{fill:var(--vscode-errorForeground)}
+.winname.thin{display:none}
+.winname.off{display:none}
+.winname.thin.on{display:inline}
 .winname.on{fill:var(--vscode-foreground);font-weight:700}
 .winname.short.on{fill:var(--vscode-errorForeground)}
 .winband{fill:color-mix(in srgb,var(--vp-muted) 13%,transparent)}

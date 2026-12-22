@@ -192,7 +192,7 @@
 
     // Over time (perf 1.5.0): one master's or memory's MB/s, or one bus channel's use, in each bin of the run.
     const tracks = [];
-    for (const g of s.initiators) if (g.series && g.series.length) tracks.push({ key: 'm:' + g.label, name: g.label + ' (MB/s)', values: g.series, unit: 'MB/s', ref: g.requiredMBps || 0, accesses: (g.reads || 0) + (g.writes || 0), until: g.lastDoneNs || 0 });
+    for (const g of s.initiators) if (g.series && g.series.length) tracks.push({ key: 'm:' + g.label, name: g.label + ' (MB/s)', values: g.series, unit: 'MB/s', ref: g.requiredMBps || 0, accesses: (g.reads || 0) + (g.writes || 0), bytes: g.bytes || 0, until: g.lastDoneNs || 0 });
     for (const b of s.buses) {
       if (!b.series) continue;
       for (const [dir, word] of [['request', 'request'], ['response', 'response']]) {
@@ -451,7 +451,7 @@
     const box = el('div', { class: 'chart' });
     // Only the time the rates are measured over: not the warm-up, and not the tail after the masters
     // stopped issuing, where getting less is no shortfall.
-    const lo = s.window ? Math.ceil(s.window.fromNs / s.binNs - 1e-9) : 0;
+    const lo = s.window ? Math.max(0, Math.ceil(s.window.fromNs / s.binNs - 1e-9)) : 0;
     // ... and not past the master's own last access: one that ran for a shorter time is not short after it.
     const until = Math.min(s.window ? s.window.untilNs : Infinity, t.until || Infinity);
     const hi = isFinite(until) ? Math.max(lo + 1, Math.min(t.values.length, Math.floor(until / s.binNs + 1e-9))) : t.values.length;
@@ -459,17 +459,32 @@
     const t0 = lo * s.binNs;
     const fine = vals.length;
     const end = t0 + fine * s.binNs;
-    // At most 16 periods, and about four accesses or more in each.
-    let k = 1;
-    while (fine / k > 16 || (t.accesses && fine / (k * 2) >= 4 && t.accesses / (fine / k) < 4)) k *= 2;
-    const bin = s.binNs * k;
+    // Periods of one fixed length, 10 us, the same for every master so that P7 of one is P7 of another;
+    // longer (20, 50, 100 ...) only when they would be too narrow to draw or the recorded bins are coarser.
+    const W = chartWidth(), H = 250, L = 64, R = 16, T = 30, B = 34;
+    const bin = periodNs(end - t0, s.binNs, Math.max(64, Math.floor((W - L - R) / 8)));
+    // A master that needs less than one access in a period (a few MB/s) has periods with none: those are
+    // left empty, not counted as short. One that should have had accesses and got none is short.
+    const sparse = t.accesses > 0 && t.bytes > 0 && t.ref * bin / 1000 < t.bytes / t.accesses;
     const wins = [];
-    for (let i = 0; i < fine; i += k) {
-      const part = vals.slice(i, i + k);
-      const got = part.reduce((a, b) => a + b, 0) / part.length;
+    for (let from = t0; from < end - 1e-6; from += bin) {
+      const to = Math.min(end, from + bin);
+      // A last piece shorter than half a period is too short to judge.
+      if (wins.length && to - from < bin / 2) break;
+      // The recorded bins do not line up with the periods: each counts for the part of it inside.
+      let sum = 0;
+      for (let i = Math.floor((from - t0) / s.binNs); i < fine && t0 + i * s.binNs < to; i++) {
+        const b0 = t0 + i * s.binNs;
+        // ... except for a master with single accesses far apart: a bin goes whole to the period its middle
+        // is in, or one access would be split over two periods.
+        if (sparse) { const mid = b0 + s.binNs / 2; if (mid >= from && mid < to) sum += vals[i] * s.binNs; continue; }
+        sum += vals[i] * (Math.min(to, b0 + s.binNs) - Math.max(from, b0));
+      }
+      const got = sum / (to - from);
       const diff = got - t.ref;
-      wins.push({ n: wins.length + 1, from: t0 + i * s.binNs, to: Math.min(end, t0 + (i + k) * s.binNs), got, diff, state: Math.abs(diff) <= t.ref * 0.05 ? 'ok' : diff > 0 ? 'over' : 'short' });
+      wins.push({ n: wins.length + 1, from, to, got, diff, state: sparse && got <= 0 ? 'empty' : Math.abs(diff) <= t.ref * 0.05 ? 'ok' : diff > 0 ? 'over' : 'short' });
     }
+    const last = wins[wins.length - 1].to;
     const n = wins.length;
     const short = wins.filter((w) => w.state === 'short');
     const title = t.name.replace(/ \((MB\/s|use)\)$/, '');
@@ -477,11 +492,15 @@
     const head = box.appendChild(el('div', { class: 'needshead' }));
     const pair = (k2, v) => { const sp = head.appendChild(el('span')); sp.appendChild(el('span', { class: 'nk' }, k2 + ' ')); sp.appendChild(el('b', {}, v)); };
     pair('NEEDS', full(t.ref) + ' ' + t.unit);
-    pair('MET', (100 * (n - short.length) / n).toFixed(n - short.length === n || !short.length ? 0 : 1) + '% (' + (n - short.length) + ' of ' + n + ' periods)');
-    head.appendChild(el('span', { class: 'chipstate ' + (short.length ? 'bad' : 'good') }, short.length ? short.length + ' SHORT' : 'NEVER SHORT'));
-    const W = chartWidth(), H = 250, L = 64, R = 16, T = 30, B = 34;
+    pair('PERIOD', num(bin / 1000) + ' µs');
+    const empty = wins.filter((w) => w.state === 'empty').length;
+    const used = n - empty;
+    // Far-apart accesses cannot be judged period by period: one access alone reads as far more than the need.
+    if (sparse) pair('ACCESSES IN', used + ' of ' + n + ' periods (it needs one about every ' + num(t.bytes / t.accesses / t.ref) + ' µs)');
+    else if (used) pair('MET', (100 * (used - short.length) / used).toFixed(short.length ? 1 : 0) + '% (' + (used - short.length) + ' of ' + used + ' periods)');
+    if (!sparse) head.appendChild(el('span', { class: 'chipstate ' + (short.length ? 'bad' : 'good') }, short.length ? short.length + ' SHORT' : 'NEVER SHORT'));
     const svg = box.appendChild(sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': title + ': what it got in each period against the ' + full(t.ref) + ' ' + t.unit + ' it needs' }));
-    const span = Math.max(t.ref * 0.1, ...wins.map((w) => Math.abs(w.diff)));
+    const span = Math.max(t.ref * 0.1, ...wins.map((w) => (w.state === 'empty' ? 0 : Math.abs(w.diff))));
     // The scale ends just past the largest difference, with a label on every other line when there are many.
     const fineStep = niceStep(span / 4);
     const yMax = Math.ceil(span / fineStep - 1e-9) * fineStep;
@@ -504,19 +523,27 @@
       ax.appendChild(sv('line', { class: 'gridline', x1: L, x2: W - R, y1: y(d), y2: y(d) }));
       ax.appendChild(sv('text', { x: L - 8, y: y(d) + 4, 'text-anchor': 'end' }, sign(d)));
     }
-    for (let i = 0; i <= n; i++) ax.appendChild(sv('text', { x: x0(i), y: H - B + 16, 'text-anchor': i === n ? 'end' : i ? 'middle' : 'start' }, num((i === n ? end : t0 + i * bin) / 1000) + (i === n ? ' µs' : '')));
+    // With many periods only every few are named, and the time is written at those.
+    const every = [1, 2, 5, 10, 20].find((e) => slot * e >= 44) || 20;
+    for (let i = 0; i <= n; i += every) {
+      if (i && slot * (n - i) < 76) continue;
+      ax.appendChild(sv('text', { x: x0(i), y: H - B + 16, 'text-anchor': i ? 'middle' : 'start' }, num((t0 + i * bin) / 1000)));
+    }
+    ax.appendChild(sv('text', { x: W - R, y: H - B + 16, 'text-anchor': 'end' }, num(last / 1000) + ' µs'));
     svg.appendChild(sv('line', { class: 'needsline', x1: L, x2: W - R, y1: zero, y2: zero }));
     svg.appendChild(sv('text', { class: 'needsname', x: L - 8, y: zero + 4, 'text-anchor': 'end' }, full(t.ref) + ' needs'));
     const labels = [];
     wins.forEach((w, i) => {
       const cx = x0(i) + slot / 2;
-      labels.push(svg.appendChild(sv('text', { class: 'winname' + (w.state === 'short' ? ' short' : ''), x: cx, y: 20, 'text-anchor': 'middle' }, 'P' + w.n)));
+      labels.push(svg.appendChild(sv('text', { class: 'winname' + (w.state === 'short' ? ' short' : '') + (every > 1 && (w.n - 1) % every ? ' thin' : ''), x: cx, y: 20, 'text-anchor': 'middle' }, 'P' + w.n)));
+      if (w.state === 'empty') return;
+      const pw = Math.max(4, Math.min(44, slot * 0.72));
       if (w.state === 'ok') {
-        svg.appendChild(sv('rect', { class: 'okpill', x: cx - 22, y: zero - 6, width: 44, height: 12, rx: 6 }));
+        svg.appendChild(sv('rect', { class: 'okpill', x: cx - pw / 2, y: zero - 6, width: pw, height: 12, rx: Math.min(6, pw / 2) }));
         if (slot >= 40) svg.appendChild(sv('text', { class: 'oktext', x: cx, y: zero - 12, 'text-anchor': 'middle' }, 'OK'));
         return;
       }
-      const bw = Math.max(6, Math.min(96, slot * 0.72));
+      const bw = Math.max(3, Math.min(96, slot * 0.72));
       const up = w.state === 'over';
       const yy = y(w.diff);
       svg.appendChild(sv('rect', { class: up ? 'overbar' : 'shortbar', x: cx - bw / 2, y: Math.min(zero, yy), width: bw, height: Math.max(2, Math.abs(yy - zero)), rx: 3, fill: up ? undefined : 'url(#' + pid + ')' }));
@@ -530,9 +557,11 @@
       cur = Math.max(0, Math.min(n - 1, i));
       const w = wins[cur];
       band.setAttribute('x', x0(cur)); band.setAttribute('visibility', 'visible');
-      labels.forEach((l, j) => l.classList.toggle('on', j === cur));
+      labels.forEach((l, j) => { l.classList.toggle('on', j === cur); l.classList.toggle('off', j !== cur && Math.abs(j - cur) * slot < 40); });
       detail.replaceChildren();
       detail.appendChild(el('b', {}, '[P' + w.n + ' · ' + num(w.from / 1000) + '–' + num(w.to / 1000) + ' µs] '));
+      if (w.state === 'empty') { detail.appendChild(document.createTextNode('no access in this period (it needs one about every ' + num(t.bytes / t.accesses / t.ref) + ' µs)')); return; }
+      if (sparse) { detail.appendChild(document.createTextNode(full(w.got * (w.to - w.from) / 1000) + ' bytes in this period, ' + full(w.got) + ' ' + t.unit + ' over its ' + num((w.to - w.from) / 1000) + ' µs; whether it keeps up shows in its average and its lag, not here')); return; }
       detail.appendChild(document.createTextNode('got ' + full(w.got) + ' ' + t.unit + ' '));
       detail.appendChild(el('span', { class: w.state === 'short' ? 'shortword' : w.state === 'over' ? 'overword' : 'okword' },
         w.state === 'ok' ? '(what it needs)' : '(' + sign(w.diff) + ' ' + t.unit + ', ' + sign(100 * w.diff / t.ref) + '%: ' + (w.state === 'short' ? 'short of what it needs' : 'more than it needs, catching up or ahead') + ')'));
@@ -541,8 +570,15 @@
     hit.addEventListener('pointermove', (e) => { const sb = svg.getBoundingClientRect(); at(Math.floor(((e.clientX - sb.left) * W / sb.width - L) / slot)); });
     hit.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { at(cur + 1); e.preventDefault(); } if (e.key === 'ArrowLeft') { at(cur - 1); e.preventDefault(); } });
     // It opens on the period that is short by the most, or the first one.
-    at(short.length ? wins.indexOf(short.reduce((a, b) => (b.diff < a.diff ? b : a))) : 0);
+    at(short.length ? wins.indexOf(short.reduce((a, b) => (b.diff < a.diff ? b : a))) : Math.max(0, wins.findIndex((w) => w.state !== 'empty')));
     return box;
+  }
+
+  /** The length of a period: 10 us, or the next of 20, 50, 100 ... that keeps it to `most` periods and no finer than the bins. */
+  function periodNs(spanNs, binNs, most) {
+    let p = 10000;
+    for (let i = 0; spanNs / p > most || p < binNs; i++) p = 10000 * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
+    return p;
   }
 
   const chartWidth = () => Math.max(360, Math.min(1400, ($('body').clientWidth || 720) - 26));
