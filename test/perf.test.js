@@ -533,3 +533,40 @@ test('perf: AXI read and write channels and interleaved targets on an at_bus (pe
   // Older statistics have neither.
   assert.strictEqual(perf.summary({ ...stats, buses: [{ name: 'platform.bus', requestUtilization: 0, responseUtilization: 0 }] }).buses[0].channelMode, 'combined');
 });
+
+test('perf: where the time of an access goes, and what holds a master up (perf 1.7.0)', () => {
+  const perf = require('../lib/analysis/perf');
+  const lat = { mean: 300, p50: 250, p99: 900, max: 1000 };
+  const time = (o) => Object.assign({ total: 0, lag: 0, arbitration: 0, limit: 0, transfer: 0, backpressure: 0, target: 0, response: 0, other: 0 }, o);
+  const stats = { format: 'vp-perf-stats', version: 1, memories: [],
+    initiators: [
+      { name: 'platform.pq', label: 'pq', reads: 10, writes: 5, bytes: 960, bandwidthMBps: 3400, latencyNs: lat, check: { result: 'fail', reasons: ['got 3400 of the 4500 MB/s it needs'], requiredMBps: 4500 },
+        timeNs: time({ total: 60000, lag: 59700, arbitration: 5, transfer: 45, target: 190, response: 60 }) },
+      { name: 'platform.gpu', label: 'gpu', reads: 10, writes: 5, bytes: 960, bandwidthMBps: 800, latencyNs: lat, check: { result: 'fail', reasons: ['got 800 of the 1500 MB/s it needs'], requiredMBps: 1500 },
+        timeNs: time({ total: 1000, arbitration: 700, transfer: 45, target: 200, response: 55 }) },
+      { name: 'platform.old', label: 'old', reads: 1, writes: 0, bytes: 64, bandwidthMBps: 1, latencyNs: lat }],
+    buses: [
+      { name: 'platform.axi7', requestUtilization: 0.9, responseUtilization: 0.5, masters: {
+        gpu: { bandwidthMBps: 800, timeNs: { arbitration: 650, limit: 0, backpressure: 0, target: 0, response: 50, transfer: 20 } },
+        cpu: { bandwidthMBps: 2900, timeNs: { arbitration: 3 } }, osd: { bandwidthMBps: 100 } } },
+      { name: 'platform.mau1', requestUtilization: 0.1, responseUtilization: 0.1, masters: {
+        gpu: { bandwidthMBps: 800, timeNs: { arbitration: 50, target: 200, response: 5 } }, pq: { bandwidthMBps: 3400, timeNs: { target: 190, arbitration: 5 } } } }] };
+  const a = perf.attribution(stats);
+  assert.deepStrictEqual(a.map((x) => [x.label, x.top]), [['pq', 'lag'], ['gpu', 'arbitration']]); // none for statistics without the numbers
+  assert.deepStrictEqual(a[0].stages.map((s) => s.key), perf.STAGES.map(([k]) => k));
+  assert.ok(Math.abs(a[0].stages.reduce((n, s) => n + s.share, 0) - 1) < 1e-9);
+  assert.strictEqual(a[0].inFlight, 300);
+  // Waiting to issue is a symptom: the sentence says what the accesses in flight wait for.
+  assert.strictEqual(a[0].text, 'waits 59.7 µs before it can issue an access: every place of its max_outstanding is taken, because an access in flight takes 300 ns, 63% of it in the memory behind mau1 (its queue and the access itself)');
+  // Waiting for a grant: on which bus, and who is busy there.
+  assert.strictEqual(a[1].bus.arbitration, 'axi7');
+  assert.strictEqual(a[1].text, "70% of an access's 1.0 µs is waiting for a grant on axi7 (busiest there: cpu 2900 MB/s, osd 100 MB/s); it gets more only if an access takes less time or more of them are in flight (max_outstanding)");
+  const lines = perf.verdictLines(stats);
+  assert.strictEqual(lines[0], 'FAIL pq: got 3400 of the 4500 MB/s it needs');
+  assert.ok(lines[1].startsWith('     pq waits 59.7 µs'));
+  assert.strictEqual(lines.length, 5);
+  const sum = perf.summary(stats);
+  assert.strictEqual(sum.attribution.length, 2);
+  assert.deepStrictEqual(sum.stages, perf.STAGES);
+  assert.deepStrictEqual(perf.summary({ ...stats, initiators: [stats.initiators[2]] }).attribution, []);
+});

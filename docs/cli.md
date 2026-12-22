@@ -70,7 +70,7 @@ bin/vp-run --qbox ~/qbox --perf templates/perf/ddr-contention.platform.json     
 bin/vp-run --qbox ~/qbox --perf-sweep templates/perf/cpu-outstanding.perfsweep.json --junit perf.xml
 ```
 
-`--perf` 另外印出每個 master 是否合格：`traffic_gen` 寫了 `rate_mbps`、`min_required_mbps`、`max_latency_ns` 或 `buffer_bytes` 時（QBox 的 perf 1.4.0），結果逐一列出 `PASS <名稱>` 或 `FAIL <名稱>: <原因>`，有任何一個不合格時結束碼為 1。
+`--perf` 另外印出每個 master 是否合格：`traffic_gen` 寫了 `rate_mbps`、`min_required_mbps`、`max_latency_ns` 或 `buffer_bytes` 時（QBox 的 perf 1.4.0），結果逐一列出 `PASS <名稱>` 或 `FAIL <名稱>: <原因>`，有任何一個不合格時結束碼為 1。perf 1.7.0 起，每個 `FAIL` 的下一行多一句話說明它的時間花在哪（例如等自己的 `max_outstanding`、在哪條匯流排等仲裁、在哪個 MAU 後面的記憶體）。
 
 `--perf-sweep` 跑掃描檔中每一種參數組合，在 `--out DIR`（預設掃描檔旁的 `perf-results/<名稱>-<時間>/`）寫出 `results.json`、`results.csv` 與每次的 `run-<n>.json`，並在標準輸出印出各次的指標。掃描檔的 `checks`（`{"metric": …, "min": …, "max": …, "where": {…}}`）是 CI 門檻：任何一項不符或任何一次執行失敗，結束碼為 1；`--junit` 把每項檢查寫成一個 test case。`--jobs N` 同時執行的模擬數（預設 CPU 數的一半）；`--timeout` 是每次執行的上限。
 

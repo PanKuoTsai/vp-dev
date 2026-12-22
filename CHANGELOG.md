@@ -2,6 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.22（2026-12-23）
+
+### 新增
+
+- **瓶頸歸因：一筆存取的時間花在哪**（需要 QBox 的 perf 1.7.0）：Performance 面板在 Initiators 表下方多一張「Where an access spends its time」表。每個 master 一列，把一筆存取從「該送」到「回應回來」的平均時間拆成：等著送出（自己的 `max_outstanding` 用滿）、被 `max_mbps` 限速、等仲裁、目標還不收、在記憶體裡、等回應通道、匯流排本身的傳輸；長條與數字並列，最大的一項以粗體標出。不合格的 master 在表下方各有一句話寫出原因，包含是哪一條匯流排、同一條匯流排上最忙的是誰；等著送出只是結果，句子會接著寫在途的存取主要在等什麼。`vp-run --perf` 在每個 `FAIL` 的下一行印出同一句話。統計檔的 initiator 與每條匯流排的每個 master 多了 `timeNs`，可以當掃描的指標（例如 `initiators.pq.timeNs.target`）。
+
 ## 0.2.21（2026-12-23）
 
 ### 變更

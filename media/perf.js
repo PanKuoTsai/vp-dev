@@ -177,6 +177,8 @@
         + bytesText(b.minBytes) + ' to ' + bytesText(b.maxBytes) + '; ' + (b.events ? (sink ? 'ran empty ' : 'overflowed ') + full(b.events) + ' times, ' + num(b.badNs / 1000) + ' µs in all' : (sink ? 'never ran empty' : 'never overflowed')) + '.'));
     }
 
+    if (s.attribution && s.attribution.length) body.appendChild(whereTime(s, failing));
+
     const withHist = s.initiators.filter((g) => g.histogram);
     if (withHist.length) {
       if (!withHist.some((g) => g.label === S.hist)) S.hist = withHist[0].label;
@@ -584,6 +586,42 @@
     let p = 10000;
     for (let i = 0; spanNs / p > most || p < binNs; i++) p = 10000 * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
     return p;
+  }
+
+  /**
+   * Where an access of each master spends its time (perf 1.7.0): a bar split into the parts, the same parts
+   * as numbers, and in words what holds up the masters that do not get what they need.
+   */
+  function whereTime(s, failing) {
+    const box = el('div', {});
+    box.appendChild(el('h2', {}, 'Where an access spends its time'));
+    const used = s.stages.filter(([key]) => s.attribution.some((a) => a.stages.find((x) => x.key === key).ns >= 0.5));
+    const legend = box.appendChild(el('div', { class: 'stlegend' }));
+    used.forEach(([key, name]) => { const i = legend.appendChild(el('span', {})); i.appendChild(el('span', { class: 'stsw st-' + key })); i.appendChild(document.createTextNode(name)); });
+    const W = 240, H = 12;
+    const bar = (a) => {
+      const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'stbar', role: 'img', 'aria-label': a.label + ': ' + a.stages.filter((x) => x.share >= 0.005).map((x) => x.name + ' ' + pct(x.share)).join(', ') });
+      let x = 0;
+      for (const st of a.stages) {
+        const w = st.share * W;
+        if (w < 0.5) continue;
+        // a 2 px gap of the surface between the parts
+        const r = svg.appendChild(sv('rect', { class: 'st-' + st.key, x: x + (x ? 1 : 0), y: 0, width: Math.max(0.5, w - (x ? 1 : 0) - 1), height: H, rx: 2 }));
+        r.appendChild(sv('title', {}, st.name + ': ' + full(st.ns) + ' ns (' + pct(st.share) + ')'));
+        x += w;
+      }
+      return svg;
+    };
+    const head = [{ t: 'Initiator' }, { t: 'Mean total ns', num: 1 }, { t: '' }, ...used.map(([, name]) => ({ t: name + ' ns', num: 1 })), { t: 'Mostly' }];
+    const rows = s.attribution.map((a) => ({ cells: [a.label, full(a.total), bar(a), ...used.map(([key]) => {
+      const st = a.stages.find((x) => x.key === key);
+      return key === a.top ? el('b', {}, full(st.ns)) : st.ns >= 0.5 ? full(st.ns) : '–';
+    }), a.stages.find((x) => x.key === a.top).name] }));
+    box.appendChild(hscroll(table(head, rows, { label: 'Where an access spends its time' })));
+    box.appendChild(el('p', { class: 'note' }, 'Mean time of one access from when it was due to its response. Waiting to issue is the master waiting for a free place of its own max_outstanding; the other parts are the access in flight.'));
+    const fails = new Set(failing.map((g) => g.label));
+    for (const a of s.attribution.filter((x) => fails.has(x.label))) box.appendChild(el('p', { class: 'note failc' }, a.label + ' ' + a.text + '.'));
+    return box;
   }
 
   const chartWidth = () => Math.max(360, Math.min(1400, ($('body').clientWidth || 720) - 26));

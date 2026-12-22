@@ -93,3 +93,10 @@ details.passed summary{cursor:pointer;color:var(--vp-muted);font-size:12px;margi
 .twocol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:1300px){.twocol{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:760px){.stats{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}.stat{padding:7px 12px}.stat-value{font-size:14px}.stat-sub{display:none}.head{padding:10px 14px}.desc{display:none}}
+.stlegend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 6px;font-size:12px;color:var(--vp-muted)}
+.stlegend>span{display:inline-flex;align-items:center;gap:6px}
+.stsw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.stbar{display:block}
+.st-lag{fill:var(--s1);background:var(--s1)}.st-limit{fill:var(--s2);background:var(--s2)}.st-arbitration{fill:var(--s3);background:var(--s3)}
+.st-backpressure{fill:var(--s4);background:var(--s4)}.st-target{fill:var(--s5);background:var(--s5)}.st-response{fill:var(--s6);background:var(--s6)}
+.st-transfer{fill:var(--s7);background:var(--s7)}.st-other{fill:var(--vp-muted);background:var(--vp-muted)}
