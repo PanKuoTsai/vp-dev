@@ -1106,6 +1106,12 @@
             "description": "round_robin, priority (masters priority or traffic_gen qos, then round robin) or fcfs"
           },
           {
+            "name": "channels",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "combined",
+            "description": "combined (reads and writes share the request channel and the response channel) or axi (separate read and write channels: AR and R for reads, AW+W and B for writes)"
+          },
+          {
             "name": "clock_mhz",
             "type": "double",
             "default": 1000,
@@ -1122,6 +1128,18 @@
             "type": "unsigned int",
             "default": 1,
             "description": "Requests each initiator port holds waiting for arbitration (1: the port waits until its request is granted; more for a bus behind another bus)"
+          },
+          {
+            "name": "interleave",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Targets that share their address ranges in turn, e.g. \"ddr0_ch0 ddr0_ch1\" (module names; several groups separated by ';'): their ranges must be equal and follow one another"
+          },
+          {
+            "name": "interleave_bytes",
+            "type": "unsigned int",
+            "default": 4096,
+            "description": "Bytes that go to one target before the next takes over (interleave)"
           },
           {
             "name": "latency_cycles",

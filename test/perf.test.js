@@ -498,3 +498,38 @@ test('perf: masters against what they need (perf 1.4.0): verdict, console lines,
   stats.initiators[0].check = { result: 'fail', reasons: ['x'], failedChecks: 1 };
   assert.strictEqual(perf.metric(stats, 'initiators.display.check.failedChecks'), 1);
 });
+
+test('perf: AXI read and write channels and interleaved targets on an at_bus (perf 1.6.0)', () => {
+  const core = require('../lib/platform/core');
+  const perf = require('../lib/analysis/perf');
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  const fresh = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'ddr-2ch.platform.json'), 'utf8'));
+  const problems = (change) => { const d = fresh(); change(d.modules.bus.params); return core.analyze(d, { catalog: cat }).problems.map((p) => p.severity + ': ' + p.message); };
+  // The two memories of the example are equal and follow one another: they may share their ranges in turn.
+  assert.deepStrictEqual(problems((p) => { p.channels = 'axi'; p.interleave = 'ddr0 ddr1'; p.interleave_bytes = 4096; }), []);
+  const d = fresh();
+  Object.assign(d.modules.bus.params, { channels: 'axi', interleave: 'ddr0 ddr1' });
+  const lua = core.generate(d);
+  assert.ok(lua.includes('channels = "axi";') && lua.includes('interleave = "ddr0 ddr1";'), lua);
+  // The same mistakes perf.so stops on are reported before the run.
+  assert.ok(/channels must be "combined" or "axi"/.test(problems((p) => { p.channels = 'ahb'; })[0]));
+  assert.ok(/nope is not a target of bus/.test(problems((p) => { p.interleave = 'ddr0 nope'; })[0]));
+  assert.ok(/two targets or more/.test(problems((p) => { p.interleave = 'ddr0'; })[0]));
+  assert.ok(/named twice/.test(problems((p) => { p.interleave = 'ddr0 ddr0'; })[0]));
+  assert.ok(/multiple of interleave_bytes \(3000\)/.test(problems((p) => { p.interleave = 'ddr0, ddr1'; p.interleave_bytes = 3000; })[0]));
+  const apart = fresh();
+  apart.modules.bus.params.interleave = 'ddr0 ddr1';
+  apart.modules.ddr1.ports.target_socket.address = '0x40000000';
+  assert.ok(core.analyze(apart, { catalog: cat }).problems.some((p) => /must be equal in size and follow one another/.test(p.message)));
+  // Statistics: the mode, the interleaved targets, and a read and a write lane per channel.
+  const stats = { format: 'vp-perf-stats', version: 1, initiators: [], memories: [], buses: [{
+    name: 'platform.bus', topology: 'shared', channelMode: 'axi', interleave: 'ddr0, ddr1 every 4096 bytes', requestUtilization: 0.4, responseUtilization: 0.7,
+    channels: { request: { read: 0.1, write: 0.4 }, response: { read: 0.7, write: 0.05 } }, waitNs: {}, masters: {} }] };
+  const b = perf.summary(stats).buses[0];
+  assert.strictEqual(b.channelMode, 'axi');
+  assert.strictEqual(b.interleave, 'ddr0, ddr1 every 4096 bytes');
+  assert.deepStrictEqual(b.channels.response, { read: 0.7, write: 0.05 });
+  assert.strictEqual(perf.metric(stats, 'buses.bus.channels.response.read'), 0.7);
+  // Older statistics have neither.
+  assert.strictEqual(perf.summary({ ...stats, buses: [{ name: 'platform.bus', requestUtilization: 0, responseUtilization: 0 }] }).buses[0].channelMode, 'combined');
+});

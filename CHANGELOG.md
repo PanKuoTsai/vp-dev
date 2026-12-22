@@ -2,6 +2,13 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.20（2026-12-23）
+
+### 新增
+
+- **AXI 的讀寫通道分開**（需要 QBox 的 perf 1.6.0）：`at_bus` 的新參數 `channels`。`combined`（預設）是原本的模型，讀和寫共用一條請求通道與一條回應通道；`axi` 讓讀、寫各走各的通道並同時進行（讀：位址在 AR 占 1 個週期、資料在 R；寫：資料在 W、回應在 B 占 1 個週期）。讀位址不再排在寫入資料後面，寫入回應不再排在讀取資料後面。Performance 面板的 Buses 表在 Topology 欄標出 `AXI`，每條通道分成 read、write 兩列；「Over time」選單也各有一項。
+- **目標交錯（interleave）**（perf 1.6.0）：`at_bus` 的新參數 `interleave`（例如 `"ddr0_ch0 ddr0_ch1"`，多組以 `;` 分開）與 `interleave_bytes`（預設 4096）：同一組的目標輪流分擔合起來的位址範圍，用來表示一顆 DDR 的兩個通道交錯。平台檢查會在執行前報出寫錯的名稱、範圍不相等或不相連、大小不是 `interleave_bytes` 的倍數；Buses 表下方列出交錯的組合。一筆存取整筆送到它第一個 byte 所屬的目標，所以 `interleave_bytes` 要是每筆存取長度的倍數（不是時模擬器會提示一次）。平台檢視的 Data flow 與 Find address 仍依各目標自己的位址範圍顯示，不知道交錯。
+
 ## 0.2.19（2026-12-22）
 
 ### 變更

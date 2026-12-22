@@ -131,7 +131,7 @@
     // The busiest bus channel: where a bus limits the traffic.
     let busiest = null;
     for (const b of s.buses) {
-      const chans = b.topology === 'crossbar'
+      const chans = b.topology === 'crossbar' || b.channelMode === 'axi'
         ? [...Object.entries(b.channels.request).map(([n, u]) => [b.label + ' request ' + n, u]), ...Object.entries(b.channels.response).map(([n, u]) => [b.label + ' response ' + n, u])]
         : [[b.label + ' request channel', b.requestUtilization], [b.label + ' response channel', b.responseUtilization]];
       for (const [text, u] of chans) if (!busiest || u > busiest.u) busiest = { u, text };
@@ -243,9 +243,13 @@
     right.appendChild(el('h2', {}, 'Buses'));
     // A crossbar has a channel per target and per initiator: its row shows the busiest, the channels follow.
     const brows = [];
+    const inter = [];
     for (const b of s.buses) {
-      const xb = b.topology === 'crossbar';
-      brows.push({ cells: [b.label, xb ? 'crossbar' : 'shared', pct(b.requestUtilization), pct(b.responseUtilization)] });
+      // ... and with AXI channels each has a read and a write lane.
+      const axi = b.channelMode === 'axi';
+      const xb = b.topology === 'crossbar' || axi;
+      brows.push({ cells: [b.label, (b.topology === 'crossbar' ? 'crossbar' : 'shared') + (axi ? ', AXI' : ''), pct(b.requestUtilization), pct(b.responseUtilization)] });
+      if (b.interleave) inter.push(b.label + ': ' + b.interleave);
       if (!xb) continue;
       const rq = Object.entries(b.channels.request), rs = Object.entries(b.channels.response);
       for (let i = 0; i < Math.max(rq.length, rs.length); i++) {
@@ -254,6 +258,7 @@
       }
     }
     right.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Bus' }, { t: 'Topology' }, { t: 'Request channel', num: 1 }, { t: 'Response channel', num: 1 }], brows, { label: 'Buses' }));
+    for (const text of inter) right.appendChild(el('p', { class: 'note setup' }, 'Interleaved: ' + text));
     body.appendChild(two);
 
     // Per master on each bus: the QoS settings (at_bus masters) and what they did.
