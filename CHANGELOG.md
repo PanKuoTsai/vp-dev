@@ -2,6 +2,28 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.18（2026-12-22）
+
+### 新增
+
+- **效能實驗自動判斷每個 master 是否合格**（需要 QBox 的 perf 1.4.0）：`traffic_gen` 可以寫出它的需求，結果標出 PASS 或 FAIL 與原因。
+  - **需求的寫法**：`min_required_mbps`（至少要拿到的頻寬；沒寫時以 `rate_mbps` 為準，所以固定速率的 master 不用另外寫，不限速的 CPU 可以用它訂最低要求）、`max_latency_ns`（一筆存取最長可以花多久）、`buffer_bytes` 與 `drain_mbps`（master 自己的緩衝區：以讀為主時由讀回的資料填入、以固定速率取出，空了算 underrun；以寫為主時以固定速率填入、由寫出去的資料清空，滿了算 overflow）。
+  - **落後時間（lag）**：有速率或重播檔的 master，一筆存取「該送的時間」到「實際送出」之間的等待（`max_outstanding` 滿了送不出去）另外統計為 lag；`max_latency_ns` 從該送的時間起算。以前這段時間不在延遲裡，被擋住的 master 延遲數字反而好看。
+  - **Performance 面板**：摘要多一格 Requirements（幾個不合格、是誰）；Initiators 表多 Check 欄，Needs MB/s 欄緊鄰在 MB/s 左邊，有落後時多 Lag p99、Lag max 欄；頻寬不足直接由相鄰的 Needs MB/s 與 MB/s 看出，其他原因（延遲超過上限、緩衝區空了或滿了、存取失敗）與緩衝區的最低／最高水位列在表格下方。掃描結果的 Runs 表多一欄 Check。
+  - **`vp-run --perf`**：印出每個 master 的 PASS／FAIL，有不合格時結束碼為 1。掃描（`--perf-sweep`）的結束碼仍只看掃描檔的 `checks`；可以用 `initiators.<名稱>.check.failedChecks` 這個指標設上限 0。
+  - 都沒寫需求、也沒有 `rate_mbps` 的平台，結果與以前相同。
+
+- **一陣一陣的流量**（perf 1.5.0）：`traffic_gen` 的 `on_ns`、`off_ns`、`peak_mbps`。送 `on_ns` 這麼久、停 `off_ns`，周而復始；送的時候速率是 `peak_mbps`，沒寫時由 `rate_mbps` 換算（`rate_mbps × (on_ns + off_ns) ÷ on_ns`），所以 `rate_mbps` 仍是平均值。顯示、影像這類一條線一條線送的 master 不必再準備重播檔。合格判斷以平均值為需求，緩衝區以平均值取出。
+
+- **時間曲線**（perf 1.5.0）：Performance 面板多一張「Over time」圖，從選單選一個 master 或一顆記憶體（MB/s）、或一條匯流排通道（使用率），看它在整段模擬中每個時間格的值；master 有需求時改畫「和需求的差額」：把量測的時間分成最多 16 個時段（period：P1、P2…），需求是中央的水平線，每個時段多拿的往上畫藍色柱、少拿的往下畫紅色斜線柱並標出差額，差距在 5% 內的標 OK；圖上方一行寫出需求、達標的時段比例與不足的時段數，滑鼠移到某個時段（或用左右方向鍵）時下方一行讀出它的數值。沒有需求的 master、記憶體與匯流排通道仍是折線，滑鼠移上去有十字線與數值；存取很少的 master 會自動放寬每個點涵蓋的時間（每點約四筆存取），不會畫成一筆存取一根尖柱。整段平均看不到的尖峰與斷流在這裡看得到。時間格的長度隨模擬長度自動調整（最多 256 格）。
+
+- **量測視窗**（perf 1.5.0）：頻寬與通道使用率不再把收尾算進去。最後一個 master 停止送出之後、只剩在途存取陸續回來的那一段不計入，以前它會把使用率拉低一點。`perf_stats` 的 `warmup_ns` 可以另外排除開頭的暖機時間。時間曲線仍涵蓋整段模擬，被排除的區段以灰底標出。結果檔多 `window`（`fromNs`、`untilNs`）。
+
+### 變更
+
+- **QBox 釘選改為 VP Studio 分支的 `v7.4.5-vp4`**（commit `7e2f02f7`）：perf 1.5.0。模擬器與 sim agent（0.16.1）的程式沒有變，但 QBox 要換到這個 tag 重建，上面的新功能才有，Check QBox Version 也才會顯示一致。發布資料夾的 bundle 改為 `qbox-vp-v7.4.5-vp4.bundle`。內附的元件目錄由這個 tag 重新產生。
+- **`vp-run --perf` 的結束碼**：固定速率（`rate_mbps`）的 master 現在自動以它為需求，所以原本結束碼 0、但其實供不上的平台，現在會回 1。
+
 ## 0.2.17（2026-12-21）
 
 ### 變更

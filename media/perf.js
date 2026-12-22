@@ -4,8 +4,8 @@
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
   const saved = (vscode && vscode.getState()) || {};
-  const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', lines: saved.lines || '', fix: saved.fix || {} };
-  const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, lines: S.lines, fix: S.fix });
+  const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', time: saved.time || '', lines: saved.lines || '', fix: saved.fix || {} };
+  const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, time: S.time, lines: S.lines, fix: S.fix });
 
   for (const id of ['rerun', 'stop', 'csv', 'reveal']) $(id).addEventListener('click', () => post({ type: 'command', command: id }));
 
@@ -95,6 +95,9 @@
     return t;
   }
 
+  const hscroll = (node) => { const w = el('div', { class: 'hscroll' }); w.appendChild(node); return w; };
+  const bytesText = (v) => (v >= 1048576 ? num(v / 1048576) + ' MiB' : v >= 1024 ? num(v / 1024) + ' KiB' : full(v) + ' B');
+
   function meter(frac) {
     const box = el('div', { class: 'meterbox' });
     const m = box.appendChild(el('div', { class: 'meter' }));
@@ -134,6 +137,15 @@
       for (const [text, u] of chans) if (!busiest || u > busiest.u) busiest = { u, text };
     }
     if (busiest) st.appendChild(stat('Busiest bus channel', pct(busiest.u), busiest.text));
+    // What the masters need (min_required_mbps or rate_mbps, max_latency_ns, buffer_bytes): how many get it.
+    const asked = s.initiators.filter((g) => g.check && g.check !== 'none');
+    const failing = asked.filter((g) => g.check === 'fail');
+    if (asked.length) {
+      const tile = stat('Requirements', failing.length ? failing.length + ' of ' + asked.length + ' fail' : 'all ' + asked.length + ' met',
+        failing.length ? failing.map((g) => g.label).join(', ') : 'every master gets what it needs');
+      tile.classList.add(failing.length ? 'bad' : 'good');
+      st.appendChild(tile);
+    }
 
     const body = $('body');
     body.replaceChildren();
@@ -141,10 +153,29 @@
     const maxBw = Math.max(1, ...s.initiators.map((g) => g.bandwidthMBps || 0));
     // Failed accesses (no target at the address, ...) moved no data: a column only when there are some.
     const anyFailed = s.initiators.some((g) => g.errors > 0);
-    body.appendChild(table(
-      [{ t: 'Initiator' }, { t: 'Reads', num: 1 }, { t: 'Writes', num: 1 }, ...(anyFailed ? [{ t: 'Failed', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: '' }, { t: 'Mean ns', num: 1 }, { t: 'p50 ns', num: 1 }, { t: 'p99 ns', num: 1 }, { t: 'Max ns', num: 1 }],
-      s.initiators.map((g) => ({ cls: g.errors > 0 ? 'fail' : '', cells: [g.label, full(g.reads), full(g.writes), ...(anyFailed ? [full(g.errors || 0)] : []), full(g.bandwidthMBps), meter((g.bandwidthMBps || 0) / maxBw), full(g.mean), full(g.p50), full(g.p99), full(g.max)] })),
-      { label: 'Initiators' }));
+    // Lag: how late the generator was with an access because max_outstanding was full; it is not in the latency.
+    const anyLag = s.initiators.some((g) => g.lagMax > 0);
+    const check = (g) => {
+      if (!g.check || g.check === 'none') return '–';
+      const c = el('span', { class: 'verdict ' + (g.check === 'fail' ? 'failc' : 'pass'), title: g.check === 'fail' ? g.reasons.join('\n') : 'Gets what it needs' }, g.check === 'fail' ? 'FAIL' : 'PASS');
+      return c;
+    };
+    body.appendChild(hscroll(table(
+      [{ t: 'Initiator' }, ...(asked.length ? [{ t: 'Check' }] : []), { t: 'Reads', num: 1 }, { t: 'Writes', num: 1 }, ...(anyFailed ? [{ t: 'Failed', num: 1 }] : []), ...(asked.length ? [{ t: 'Needs MB/s', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: '' }, { t: 'Mean ns', num: 1 }, { t: 'p50 ns', num: 1 }, { t: 'p99 ns', num: 1 }, { t: 'Max ns', num: 1 }, ...(anyLag ? [{ t: 'Lag p99 ns', num: 1 }, { t: 'Lag max ns', num: 1 }] : [])],
+      s.initiators.map((g) => ({ cls: g.errors > 0 ? 'fail' : '', cells: [g.label, ...(asked.length ? [check(g)] : []), full(g.reads), full(g.writes), ...(anyFailed ? [full(g.errors || 0)] : []), ...(asked.length ? [g.requiredMBps ? full(g.requiredMBps) : '–'] : []), full(g.bandwidthMBps), meter((g.bandwidthMBps || 0) / maxBw), full(g.mean), full(g.p50), full(g.p99), full(g.max), ...(anyLag ? [full(g.lagP99), full(g.lagMax)] : [])] })),
+      { label: 'Initiators' })));
+    // What a master's own buffer did.
+    // The table shows a shortfall of bandwidth already (Needs MB/s next to MB/s): only the other reasons are spelled out.
+    for (const g of failing) {
+      const other = g.reasons.filter((r) => !/^got .* MB\/s it needs$/.test(r));
+      if (other.length) body.appendChild(el('p', { class: 'note failc' }, g.label + ': ' + other.join('; ') + '.'));
+    }
+    for (const g of s.initiators.filter((x) => x.buffer)) {
+      const b = g.buffer;
+      const sink = b.kind === 'sink';
+      body.appendChild(el('p', { class: 'note' }, g.label + ' buffer: ' + bytesText(b.bytes) + ', ' + (sink ? 'emptied' : 'filled') + ' at ' + full(b.rateMBps) + ' MB/s; level '
+        + bytesText(b.minBytes) + ' to ' + bytesText(b.maxBytes) + '; ' + (b.events ? (sink ? 'ran empty ' : 'overflowed ') + full(b.events) + ' times, ' + num(b.badNs / 1000) + ' µs in all' : (sink ? 'never ran empty' : 'never overflowed')) + '.'));
+    }
 
     const withHist = s.initiators.filter((g) => g.histogram);
     if (withHist.length) {
@@ -157,6 +188,31 @@
       body.appendChild(row);
       const g = withHist.find((x) => x.label === S.hist);
       body.appendChild(histogram(g));
+    }
+
+    // Over time (perf 1.5.0): one master's or memory's MB/s, or one bus channel's use, in each bin of the run.
+    const tracks = [];
+    for (const g of s.initiators) if (g.series && g.series.length) tracks.push({ key: 'm:' + g.label, name: g.label + ' (MB/s)', values: g.series, unit: 'MB/s', ref: g.requiredMBps || 0, accesses: (g.reads || 0) + (g.writes || 0), until: g.lastDoneNs || 0 });
+    for (const b of s.buses) {
+      if (!b.series) continue;
+      for (const [dir, word] of [['request', 'request'], ['response', 'response']]) {
+        for (const [ch, v] of Object.entries(b.series[dir] || {})) {
+          tracks.push({ key: 'b:' + b.label + ':' + dir + ':' + ch, name: b.label + ' ' + word + ' channel' + (ch === 'shared' ? '' : ' ' + ch) + ' (use)', values: v.map((x) => x * 100), unit: '%', top: 100 });
+        }
+      }
+    }
+    for (const m of s.memories) if (m.series && m.series.length) tracks.push({ key: 'd:' + m.label, name: m.label + ' (MB/s)', values: m.series, unit: 'MB/s', ref: 0 });
+    if (tracks.length && s.binNs > 0) {
+      if (!tracks.some((t) => t.key === S.time)) S.time = tracks[0].key;
+      const row = el('div', { class: 'row' });
+      const lab = row.appendChild(el('label', {}, 'Over time: '));
+      const sel = lab.appendChild(el('select', { 'aria-label': 'What to show over time' }));
+      for (const t of tracks) { const o = sel.appendChild(el('option', { value: t.key }, t.name)); if (t.key === S.time) o.selected = true; }
+      sel.addEventListener('change', () => { S.time = sel.value; keep(); renderRun(S.data); });
+      body.appendChild(row);
+      const track = tracks.find((t) => t.key === S.time);
+      // Against what it needs: the difference in each window. Without a requirement: the value over time.
+      body.appendChild(track.ref ? needsChart(track, s) : timeChart(track, s));
     }
 
     const two = el('div', { class: 'twocol' });
@@ -284,6 +340,211 @@
   }
 
   /** Chart width in CSS pixels, so the text keeps its size: the content column less the chart's padding. */
+  /**
+   * One quantity over the run: a thin line with a light wash under it, what it needs as a quiet dashed
+   * reference line that ends in its name and number, and a soft red wash where it got less than that.
+   */
+  let chartSeq = 0;
+  function timeChart(t, s) {
+    const box = el('div', { class: 'chart' });
+    // A master with few accesses would show as a spike per access: its points are widened until each
+    // holds about four accesses (but at least six points stay), so that the line can be read against what it needs.
+    let bin = s.binNs;
+    let values = t.values;
+    const end = t.values.length * s.binNs; // where the last point ends, whatever its width
+    if (t.accesses) {
+      let k = 1;
+      while (t.values.length / (k * 2) >= 6 && t.accesses / (t.values.length / k) < 4) k *= 2;
+      if (k > 1) {
+        values = [];
+        for (let i = 0; i < t.values.length; i += k) { const part = t.values.slice(i, i + k); values.push(part.reduce((a, b) => a + b, 0) / part.length); }
+        bin *= k;
+      }
+    }
+    const n = values.length;
+    const peak = Math.max(0, ...values);
+    const mean = t.values.length ? t.values.reduce((a, b) => a + b, 0) / t.values.length : 0;
+    // Within 5 % counts as getting it: a slow master's points hold only a few accesses each.
+    const short = t.ref ? values.filter((v) => v < t.ref * 0.95).length : 0;
+    const title = t.name.replace(/ \((MB\/s|use)\)$/, '');
+    box.appendChild(el('p', { class: 'ttl' }, title + ' over time'));
+    box.appendChild(el('p', { class: 'sub' }, 'Averaged over ' + num(bin / 1000) + ' µs at a time. Highest ' + full(peak) + ' ' + t.unit + ', average ' + full(mean) + ' ' + t.unit
+      + (t.ref ? (short ? '; clearly below what it needs ' + Math.round(100 * short / n) + '% of the time (the gap is shaded).' : '; never clearly below what it needs.') : '.')));
+    const W = chartWidth(), H = 210, L = 56, R = 16, T = 14, B = 34;
+    const svg = box.appendChild(sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': t.name + ' over time' }));
+    const top = Math.max(t.top || 0, peak, (t.ref || 0) * 1.15, 1e-9);
+    const step = niceStep(top / 4);
+    const yMax = Math.ceil(top / step - 1e-9) * step;
+    const y = (v) => T + (H - T - B) * (1 - v / yMax);
+    const total = Math.max(end, s.simTimeNs || 0);
+    const x = (ns) => L + (W - L - R) * (ns / total);
+    const mid = (i) => Math.min(end, (i + 0.5) * bin); // a point sits in the middle of its time
+    const ax = svg.appendChild(sv('g', { class: 'axis' }));
+    for (let v = 0; v <= yMax + 1e-9; v += step) {
+      ax.appendChild(sv('line', { class: v === 0 ? 'baseline' : 'gridline', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+      ax.appendChild(sv('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }, num(v)));
+    }
+    const xs = niceStep(total / 1000 / 8);
+    for (let u = 0; u * 1000 <= total + 1e-6; u += xs) ax.appendChild(sv('text', { x: x(u * 1000), y: H - B + 16, 'text-anchor': 'middle' }, num(u)));
+    ax.appendChild(sv('text', { x: (L + W - R) / 2, y: H - 4, 'text-anchor': 'middle' }, 'time, µs'));
+    // What the rates are measured over: the warm-up and the tail are shaded.
+    const w = s.window;
+    if (w) {
+      if (w.fromNs > 0) svg.appendChild(sv('rect', { class: 'outside', x: x(0), y: T, width: Math.max(0, x(w.fromNs) - x(0)), height: H - T - B }));
+      if (w.untilNs < total) svg.appendChild(sv('rect', { class: 'outside', x: x(w.untilNs), y: T, width: Math.max(0, x(total) - x(w.untilNs)), height: H - T - B }));
+    }
+    if (!n) return box;
+    // The line runs through the middle of each stretch of time, and out to both edges of the run.
+    const pts = values.map((v, i) => [x(mid(i)), y(v)]);
+    const path = 'M' + x(0).toFixed(1) + ',' + pts[0][1].toFixed(1) + pts.map((p) => 'L' + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('') + 'L' + x(end).toFixed(1) + ',' + pts[n - 1][1].toFixed(1);
+    const under = path + 'L' + x(end).toFixed(1) + ',' + y(0) + 'L' + x(0).toFixed(1) + ',' + y(0) + 'Z';
+    svg.appendChild(sv('path', { class: 'timearea', d: under }));
+    if (t.ref) {
+      // Short of what it needs: the band between the line and the reference, where the line is below it.
+      // (The band under the reference, cut by everything above the line.)
+      const id = 'vp-above-' + (++chartSeq);
+      const defs = svg.appendChild(sv('defs'));
+      const clip = defs.appendChild(sv('clipPath', { id }));
+      clip.appendChild(sv('path', { d: path + 'L' + x(end).toFixed(1) + ',' + T + 'L' + x(0).toFixed(1) + ',' + T + 'Z' }));
+      svg.appendChild(sv('rect', { class: 'short', 'clip-path': 'url(#' + id + ')', x: x(0), y: y(t.ref), width: x(end) - x(0), height: Math.max(0, y(0) - y(t.ref)) }));
+      // The reference line: quiet, dashed, the full width, named where it ends.
+      svg.appendChild(sv('line', { class: 'needs', x1: L, x2: W - R, y1: y(t.ref), y2: y(t.ref) }));
+      svg.appendChild(sv('text', { class: 'needs-label', x: W - R - 4, y: y(t.ref) - 6, 'text-anchor': 'end' }, 'needs ' + full(t.ref) + ' ' + t.unit));
+    }
+    svg.appendChild(sv('path', { class: 'series c1', d: path }));
+    if (n <= 24) for (const p of pts) svg.appendChild(sv('circle', { class: 'dot f1', cx: p[0], cy: p[1], r: 4 }));
+    // Crosshair: snaps to the nearest stretch of time and reads out its value.
+    const cross = svg.appendChild(sv('line', { class: 'cross', y1: T, y2: H - B, visibility: 'hidden' }));
+    const mark = svg.appendChild(sv('circle', { class: 'dot f1', r: 4, visibility: 'hidden' }));
+    const hit = svg.appendChild(sv('rect', { x: L, y: T, width: W - L - R, height: H - T - B, fill: 'transparent', tabindex: '0', 'aria-label': 'Values over time; use the arrow keys' }));
+    let cur = -1;
+    const at = (i) => {
+      cur = Math.max(0, Math.min(n - 1, i));
+      const p = pts[cur];
+      cross.setAttribute('x1', p[0]); cross.setAttribute('x2', p[0]); cross.setAttribute('visibility', 'visible');
+      mark.setAttribute('cx', p[0]); mark.setAttribute('cy', p[1]); mark.setAttribute('visibility', 'visible');
+      const rows = [{ k: 'k1', v: full(values[cur]) + ' ' + t.unit, label: title }];
+      if (t.ref) rows.push({ k: 'kref', v: full(t.ref) + ' ' + t.unit, label: 'needs' });
+      const sb = svg.getBoundingClientRect();
+      const bb = box.getBoundingClientRect();
+      showTip(box, sb.left - bb.left + p[0] * sb.width / W, sb.top - bb.top + T * sb.height / H + 20, num(cur * bin / 1000) + '–' + num(Math.min(end, (cur + 1) * bin) / 1000) + ' µs', rows);
+    };
+    hit.addEventListener('pointermove', (e) => {
+      const sb = svg.getBoundingClientRect();
+      const px = (e.clientX - sb.left) * W / sb.width;
+      at(Math.floor((px - x(0)) / Math.max(1e-9, x(bin) - x(0))));
+    });
+    hit.addEventListener('focus', () => at(cur < 0 ? 0 : cur));
+    hit.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { at(cur + 1); e.preventDefault(); } if (e.key === 'ArrowLeft') { at(cur - 1); e.preventDefault(); } });
+    const off = () => { cross.setAttribute('visibility', 'hidden'); mark.setAttribute('visibility', 'hidden'); hideTip(); };
+    hit.addEventListener('pointerleave', off);
+    hit.addEventListener('blur', off);
+    return box;
+  }
+
+  /**
+   * A master against what it needs: the measured time in a few periods (P1, P2, ...; not "windows", which
+   * is the word for the measuring window), what it needs as the zero line, and for each period a bar for
+   * how much more (up) or less (down, hatched) it got; a period within 5 % is OK.
+   */
+  function needsChart(t, s) {
+    const box = el('div', { class: 'chart' });
+    // Only the time the rates are measured over: not the warm-up, and not the tail after the masters
+    // stopped issuing, where getting less is no shortfall.
+    const lo = s.window ? Math.ceil(s.window.fromNs / s.binNs - 1e-9) : 0;
+    // ... and not past the master's own last access: one that ran for a shorter time is not short after it.
+    const until = Math.min(s.window ? s.window.untilNs : Infinity, t.until || Infinity);
+    const hi = isFinite(until) ? Math.max(lo + 1, Math.min(t.values.length, Math.floor(until / s.binNs + 1e-9))) : t.values.length;
+    const vals = t.values.slice(lo, hi);
+    const t0 = lo * s.binNs;
+    const fine = vals.length;
+    const end = t0 + fine * s.binNs;
+    // At most 16 periods, and about four accesses or more in each.
+    let k = 1;
+    while (fine / k > 16 || (t.accesses && fine / (k * 2) >= 4 && t.accesses / (fine / k) < 4)) k *= 2;
+    const bin = s.binNs * k;
+    const wins = [];
+    for (let i = 0; i < fine; i += k) {
+      const part = vals.slice(i, i + k);
+      const got = part.reduce((a, b) => a + b, 0) / part.length;
+      const diff = got - t.ref;
+      wins.push({ n: wins.length + 1, from: t0 + i * s.binNs, to: Math.min(end, t0 + (i + k) * s.binNs), got, diff, state: Math.abs(diff) <= t.ref * 0.05 ? 'ok' : diff > 0 ? 'over' : 'short' });
+    }
+    const n = wins.length;
+    const short = wins.filter((w) => w.state === 'short');
+    const title = t.name.replace(/ \((MB\/s|use)\)$/, '');
+    box.appendChild(el('p', { class: 'ttl' }, title + ' against what it needs'));
+    const head = box.appendChild(el('div', { class: 'needshead' }));
+    const pair = (k2, v) => { const sp = head.appendChild(el('span')); sp.appendChild(el('span', { class: 'nk' }, k2 + ' ')); sp.appendChild(el('b', {}, v)); };
+    pair('NEEDS', full(t.ref) + ' ' + t.unit);
+    pair('MET', (100 * (n - short.length) / n).toFixed(n - short.length === n || !short.length ? 0 : 1) + '% (' + (n - short.length) + ' of ' + n + ' periods)');
+    head.appendChild(el('span', { class: 'chipstate ' + (short.length ? 'bad' : 'good') }, short.length ? short.length + ' SHORT' : 'NEVER SHORT'));
+    const W = chartWidth(), H = 250, L = 64, R = 16, T = 30, B = 34;
+    const svg = box.appendChild(sv('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': title + ': what it got in each period against the ' + full(t.ref) + ' ' + t.unit + ' it needs' }));
+    const span = Math.max(t.ref * 0.1, ...wins.map((w) => Math.abs(w.diff)));
+    // The scale ends just past the largest difference, with a label on every other line when there are many.
+    const fineStep = niceStep(span / 4);
+    const yMax = Math.ceil(span / fineStep - 1e-9) * fineStep;
+    const step = yMax / fineStep > 3 ? fineStep * 2 : fineStep;
+    const zero = T + (H - T - B) / 2;
+    const y = (d) => zero - (H - T - B) / 2 * 0.86 * (d / yMax);
+    const slot = (W - L - R) / n;
+    const x0 = (i) => L + slot * i;
+    const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + full(Math.abs(v));
+    // The hatch of a shortfall: it does not rest on colour alone.
+    const pid = 'vp-hatch-' + (++chartSeq);
+    const defs = svg.appendChild(sv('defs'));
+    const pat = defs.appendChild(sv('pattern', { id: pid, width: 8, height: 8, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }));
+    pat.appendChild(sv('rect', { class: 'hatchbg', width: 8, height: 8 }));
+    pat.appendChild(sv('line', { class: 'hatchline', x1: 0, y1: 0, x2: 0, y2: 8 }));
+    const band = svg.appendChild(sv('rect', { class: 'winband', y: 8, height: H - B - 8, width: slot, visibility: 'hidden' }));
+    const ax = svg.appendChild(sv('g', { class: 'axis' }));
+    for (let d = -yMax; d <= yMax + 1e-9; d += step) {
+      if (Math.abs(d) < 1e-9) continue;
+      ax.appendChild(sv('line', { class: 'gridline', x1: L, x2: W - R, y1: y(d), y2: y(d) }));
+      ax.appendChild(sv('text', { x: L - 8, y: y(d) + 4, 'text-anchor': 'end' }, sign(d)));
+    }
+    for (let i = 0; i <= n; i++) ax.appendChild(sv('text', { x: x0(i), y: H - B + 16, 'text-anchor': i === n ? 'end' : i ? 'middle' : 'start' }, num((i === n ? end : t0 + i * bin) / 1000) + (i === n ? ' µs' : '')));
+    svg.appendChild(sv('line', { class: 'needsline', x1: L, x2: W - R, y1: zero, y2: zero }));
+    svg.appendChild(sv('text', { class: 'needsname', x: L - 8, y: zero + 4, 'text-anchor': 'end' }, full(t.ref) + ' needs'));
+    const labels = [];
+    wins.forEach((w, i) => {
+      const cx = x0(i) + slot / 2;
+      labels.push(svg.appendChild(sv('text', { class: 'winname' + (w.state === 'short' ? ' short' : ''), x: cx, y: 20, 'text-anchor': 'middle' }, 'P' + w.n)));
+      if (w.state === 'ok') {
+        svg.appendChild(sv('rect', { class: 'okpill', x: cx - 22, y: zero - 6, width: 44, height: 12, rx: 6 }));
+        if (slot >= 40) svg.appendChild(sv('text', { class: 'oktext', x: cx, y: zero - 12, 'text-anchor': 'middle' }, 'OK'));
+        return;
+      }
+      const bw = Math.max(6, Math.min(96, slot * 0.72));
+      const up = w.state === 'over';
+      const yy = y(w.diff);
+      svg.appendChild(sv('rect', { class: up ? 'overbar' : 'shortbar', x: cx - bw / 2, y: Math.min(zero, yy), width: bw, height: Math.max(2, Math.abs(yy - zero)), rx: 3, fill: up ? undefined : 'url(#' + pid + ')' }));
+      svg.appendChild(sv('line', { class: up ? 'overedge' : 'shortedge', x1: cx - bw / 2, x2: cx + bw / 2, y1: yy, y2: yy }));
+      if (slot >= 40) svg.appendChild(sv('text', { class: up ? 'overtext' : 'shorttext', x: cx, y: up ? yy - 7 : yy + 16, 'text-anchor': 'middle' }, sign(w.diff) + (up || slot < 90 ? '' : ' (' + sign(100 * w.diff / t.ref) + '%)')));
+    });
+    // One period at a time: the pointer or the arrow keys choose it, the line under the chart reads it out.
+    const detail = box.appendChild(el('p', { class: 'windetail' }));
+    let cur = -1;
+    const at = (i) => {
+      cur = Math.max(0, Math.min(n - 1, i));
+      const w = wins[cur];
+      band.setAttribute('x', x0(cur)); band.setAttribute('visibility', 'visible');
+      labels.forEach((l, j) => l.classList.toggle('on', j === cur));
+      detail.replaceChildren();
+      detail.appendChild(el('b', {}, '[P' + w.n + ' · ' + num(w.from / 1000) + '–' + num(w.to / 1000) + ' µs] '));
+      detail.appendChild(document.createTextNode('got ' + full(w.got) + ' ' + t.unit + ' '));
+      detail.appendChild(el('span', { class: w.state === 'short' ? 'shortword' : w.state === 'over' ? 'overword' : 'okword' },
+        w.state === 'ok' ? '(what it needs)' : '(' + sign(w.diff) + ' ' + t.unit + ', ' + sign(100 * w.diff / t.ref) + '%: ' + (w.state === 'short' ? 'short of what it needs' : 'more than it needs, catching up or ahead') + ')'));
+    };
+    const hit = svg.appendChild(sv('rect', { x: L, y: 8, width: W - L - R, height: H - B - 8, fill: 'transparent', tabindex: '0', 'aria-label': 'Periods; use the arrow keys' }));
+    hit.addEventListener('pointermove', (e) => { const sb = svg.getBoundingClientRect(); at(Math.floor(((e.clientX - sb.left) * W / sb.width - L) / slot)); });
+    hit.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { at(cur + 1); e.preventDefault(); } if (e.key === 'ArrowLeft') { at(cur - 1); e.preventDefault(); } });
+    // It opens on the period that is short by the most, or the first one.
+    at(short.length ? wins.indexOf(short.reduce((a, b) => (b.diff < a.diff ? b : a))) : 0);
+    return box;
+  }
+
   const chartWidth = () => Math.max(360, Math.min(1400, ($('body').clientWidth || 720) - 26));
 
   function niceStep(raw) {
@@ -372,8 +633,8 @@
     }
     body.appendChild(el('h2', {}, 'Runs'));
     body.appendChild(table(
-      [{ t: '#', num: 1 }, ...params.map((p) => ({ t: p })), ...metrics.map((m) => ({ t: prettyMetric(m), num: 1 })), { t: 'Result' }],
-      r.runs.map((x) => ({ cls: x.ok ? '' : 'fail', cells: [String(x.index), ...params.map((p) => String(x.values[p])), ...metrics.map((m) => showMetric(m, x.metrics[m])), x.ok ? 'ok' : short(x.error || 'failed')] })),
+      [{ t: '#', num: 1 }, ...params.map((p) => ({ t: p })), ...metrics.map((m) => ({ t: prettyMetric(m), num: 1 })), ...(r.runs.some((x) => x.verdict && x.verdict !== 'none') ? [{ t: 'Check' }] : []), { t: 'Result' }],
+      r.runs.map((x) => ({ cls: x.ok ? '' : 'fail', cells: [String(x.index), ...params.map((p) => String(x.values[p])), ...metrics.map((m) => showMetric(m, x.metrics[m])), ...(r.runs.some((y) => y.verdict && y.verdict !== 'none') ? [x.verdict === 'fail' ? el('span', { class: 'verdict failc', title: 'Not getting what they need: ' + (x.failed || []).join(', ') }, 'FAIL ' + (x.failed || []).length) : x.verdict === 'pass' ? el('span', { class: 'verdict pass' }, 'PASS') : '–'] : []), x.ok ? 'ok' : short(x.error || 'failed')] })),
       { label: 'Runs' }));
   }
 

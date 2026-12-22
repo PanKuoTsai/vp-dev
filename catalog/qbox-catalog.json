@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-20T16:19:02Z",
+  "generated": "2026-12-22T15:10:38Z",
   "qbox": {
-    "commit": "75b13543224b59e9e9f658a3523a17d8c38d4839",
+    "commit": "7e2f02f77d218f938569efdd5cccd356420c8bd6",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -11549,6 +11549,12 @@
             "type": "bool",
             "default": true,
             "description": "Stop the simulation when every traffic_gen is done"
+          },
+          {
+            "name": "warmup_ns",
+            "type": "double",
+            "default": 0,
+            "description": "Leave this long at the start out of the rates, the latencies and the use of the channels (the tail after the last generator stopped issuing is always left out)"
           }
         ],
         "subModules": []
@@ -25706,6 +25712,12 @@
             "description": "First address of the range the accesses fall in"
           },
           {
+            "name": "buffer_bytes",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Size of the master's own buffer: with mostly reads it is filled by the reads and emptied at drain_mbps (a display: running empty fails the check), with mostly writes it is filled at drain_mbps and emptied by the writes (a camera: overflowing fails) (0: no buffer)"
+          },
+          {
             "name": "burst_bytes",
             "type": "unsigned int",
             "default": 64,
@@ -25716,6 +25728,12 @@
             "type": "unsigned long",
             "default": 1000,
             "description": "Number of accesses (0: until duration_ns)"
+          },
+          {
+            "name": "drain_mbps",
+            "type": "double",
+            "default": 0,
+            "description": "The steady rate on the other side of the buffer, in MB/s (0: rate_mbps times the share of reads or writes)"
           },
           {
             "name": "duration_ns",
@@ -25730,16 +25748,46 @@
             "description": "Name in the statistics (default: the module name)"
           },
           {
+            "name": "max_latency_ns",
+            "type": "double",
+            "default": 0,
+            "description": "The longest an access may take, counted from the time it was due (so the time it waited to be issued counts); a longer one fails the check (0: no limit)"
+          },
+          {
             "name": "max_outstanding",
             "type": "unsigned int",
             "default": 4,
             "description": "Most transactions in flight at once"
           },
           {
+            "name": "min_required_mbps",
+            "type": "double",
+            "default": 0,
+            "description": "The bandwidth this master must get, in MB/s; getting less fails its check (0: rate_mbps, when set)"
+          },
+          {
+            "name": "off_ns",
+            "type": "double",
+            "default": 0,
+            "description": "The pause after each on_ns"
+          },
+          {
+            "name": "on_ns",
+            "type": "double",
+            "default": 0,
+            "description": "Bursty traffic: issue for this long, then pause for off_ns, and so on (0: steady at rate_mbps)"
+          },
+          {
             "name": "pattern",
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "sequential",
             "description": "Addresses: sequential, random or stride"
+          },
+          {
+            "name": "peak_mbps",
+            "type": "double",
+            "default": 0,
+            "description": "The rate while issuing, in MB/s (0: rate_mbps * (on_ns + off_ns) / on_ns, so that rate_mbps stays the average)"
           },
           {
             "name": "qos",

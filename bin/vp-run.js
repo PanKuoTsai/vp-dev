@@ -422,7 +422,9 @@ async function perfCmd(o, log) {
   });
   if (!r.ok) { log(r.error); return r.stats ? EXIT.FAIL : EXIT.SIM; }
   log(`statistics: ${outFile} (${r.seconds.toFixed(1)} s)`);
-  return EXIT.PASS;
+  // Masters that say what they need (min_required_mbps, rate_mbps, max_latency_ns, buffer_bytes) decide the result.
+  for (const line of perf.verdictLines(r.stats)) log(line);
+  return perf.verdict(r.stats).result === 'fail' ? EXIT.FAIL : EXIT.PASS;
 }
 
 /** vp-run --perf-sweep: every combination of a sweep file, with its checks. */

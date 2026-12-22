@@ -454,3 +454,47 @@ test('perf: several at_bus into one at_bus (AXI channels into an arbiter) raise 
   doc.modules.arb.params.masters = 'nobody: priority=2';
   assert.ok(core.analyze(doc).problems.some((p) => /nobody is not a traffic_gen whose accesses reach arb \(a, b\)/.test(p.message)));
 });
+
+test('perf: masters against what they need (perf 1.4.0): verdict, console lines, summary', () => {
+  const perf = require('../lib/analysis/perf');
+  const lat = { count: 1, mean: 1, p50: 1, p99: 2, max: 3 };
+  const gen = (label, check, extra = {}) => Object.assign({ name: 'platform.' + label, label, reads: 1, writes: 0, bytes: 64, errors: 0, bandwidthMBps: 10, latencyNs: lat, check }, extra);
+  const stats = {
+    simTimeNs: 1000, complete: true, buses: [], memories: [],
+    initiators: [
+      gen('display', { result: 'fail', reasons: ['got 1862 of the 2000 MB/s it needs', 'its buffer ran empty 3 times, 90 ns in all'], requiredMBps: 2000, maxLatencyNs: 0, late: 0,
+        buffer: { kind: 'sink', bytes: 32768, rateMBps: 2000, events: 3, badNs: 90, minBytes: 0, maxBytes: 16000 } },
+      { lagNs: { count: 1, mean: 5, p50: 5, p99: 30000, max: 34000 }, totalNs: { count: 1, mean: 6, p50: 6, p99: 30002, max: 34003 } }),
+      gen('hdmi', { result: 'pass', reasons: [], requiredMBps: 1500, maxLatencyNs: 0, late: 0 }),
+      gen('cpu', { result: 'none', reasons: [], requiredMBps: 0, maxLatencyNs: 0, late: 0 }),
+    ],
+  };
+  const v = perf.verdict(stats);
+  assert.deepStrictEqual([v.result, v.failed], ['fail', ['display']]);
+  assert.deepStrictEqual(perf.verdictLines(stats), [
+    'FAIL display: got 1862 of the 2000 MB/s it needs; its buffer ran empty 3 times, 90 ns in all', 'PASS hdmi', '1 of 2 masters do not get what they need']);
+  const sum = perf.summary(stats);
+  assert.deepStrictEqual([sum.verdict, sum.failed], ['fail', ['display']]);
+  const d = sum.initiators[0];
+  assert.deepStrictEqual([d.check, d.requiredMBps, d.lagP99, d.lagMax, d.totalMax, d.buffer.kind], ['fail', 2000, 30000, 34000, 34003, 'sink']);
+  assert.strictEqual(sum.initiators[2].check, 'none');
+  // every master that asks gets it
+  stats.initiators[0].check = { result: 'pass', reasons: [] };
+  assert.deepStrictEqual(perf.verdictLines(stats), ['PASS display', 'PASS hdmi', 'all 2 masters get what they need']);
+  // statistics from before 1.4.0 have no check: nothing to say, and the summary still works
+  for (const g of stats.initiators) delete g.check;
+  assert.deepStrictEqual([perf.verdict(stats).result, perf.verdictLines(stats)], ['none', []]);
+  assert.deepStrictEqual([perf.summary(stats).initiators[0].check, perf.summary(stats).initiators[1].lagMax], ['none', 0]);
+  // perf 1.5.0: the series over time and the measuring window pass through; older statistics have none
+  assert.deepStrictEqual([sum.window, sum.binNs, sum.initiators[0].series], [null, 0, null]);
+  const timed = Object.assign({}, stats, { window: { fromNs: 100, untilNs: 900 }, timeline: { binNs: 64 },
+    buses: [{ name: 'platform.bus', requestUtilization: 0.1, responseUtilization: 0.2, series: { request: { shared: [0.1] }, response: { shared: [0.2] } } }],
+    memories: [{ name: 'platform.ddr', serviceNs: {}, series: [5, 6] }] });
+  timed.initiators = stats.initiators.map((g, i) => (i ? g : Object.assign({}, g, { series: [1, 2, 3] })));
+  const st = perf.summary(timed);
+  assert.deepStrictEqual([st.window, st.binNs, st.initiators[0].series, st.buses[0].series.response.shared, st.memories[0].series],
+    [{ fromNs: 100, untilNs: 900 }, 64, [1, 2, 3], [0.2], [5, 6]]);
+  // the numeric form for sweeps and their checks
+  stats.initiators[0].check = { result: 'fail', reasons: ['x'], failedChecks: 1 };
+  assert.strictEqual(perf.metric(stats, 'initiators.display.check.failedChecks'), 1);
+});
