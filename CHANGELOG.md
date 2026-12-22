@@ -2,6 +2,13 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.21（2026-12-23）
+
+### 變更
+
+- **QBox 釘選改為 `v7.4.5-vp5`**（`591627950a68`）：VP Studio 分支多了 perf 1.6.0（`at_bus` 的 `channels: axi` 與 `interleave`，見 0.2.20），`platforms/perf/` 的兩個目標 SoC 平台改為「每個 MAU 有 8 個埠、一個埠對一條 AXI」（拿掉仲裁器到 MAU 的兩條連線 `link0`、`link1`；`arb` 只做位址解碼），`SOC-GUIDE.md` 跟著改寫。內附的元件目錄由這個 tag 重新產生（122 種型別）。以這個建置開 Ubuntu 平台到 `login:` 驗證過。
+- 獨立版（AppImage）與手冊跟著更新到這個版本：手冊第 15 章的 SoC 範例改為新的架構，15.9 的時間圖說明改為固定 10 µs 的時段，新增 15.10「AXI 讀寫通道與 DDR 通道交錯」。
+
 ## 0.2.20（2026-12-23）
 
 ### 新增
