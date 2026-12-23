@@ -12,7 +12,6 @@ lib/analysis/perf.js TS2339 Property 'extraModules' does not exist on type '{}'.
 lib/analysis/perf.js TS2339 Property 'extraModules' does not exist on type '{}'.
 lib/analysis/perf.js TS2339 Property 'overrides' does not exist on type '{}'.
 lib/analysis/perf.js TS2339 Property 'overrides' does not exist on type '{}'.
-lib/analysis/perf.js TS2741 Property 'onOutput' is missing in type '{ doc: any; platformFile: any; exe: any; cwd: any; generateOptions: any; timeoutMs: any; signal: { onAbort: any; }; tag: string; outFile: string; overrides: ({ instance: any; param: any; } & { value: any; })[]; }' but required in type '{ cwd: any; doc: any; exe: any; generateOptions: any; onOutput: any; outFile: any; overrides?: any[]; platformFile: any; signal: any; tag?: string; timeoutMs: any; }'.
 lib/generate/ipxact.js TS2339 Property 'existing' does not exist on type '{}'.
 lib/generate/ipxact.js TS2339 Property 'name' does not exist on type '{}'.
 lib/generate/ipxact.js TS2339 Property 'test' does not exist on type 'string | RegExp'.

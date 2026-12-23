@@ -570,3 +570,62 @@ test('perf: where the time of an access goes, and what holds a master up (perf 1
   assert.deepStrictEqual(sum.stages, perf.STAGES);
   assert.deepStrictEqual(perf.summary({ ...stats, initiators: [stats.initiators[2]] }).attribution, []);
 });
+
+test('perf: scenarios (use cases) in a sweep file: masters off, values set, one check per scenario', () => {
+  const perf = require('../lib/analysis/perf');
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'mau-sysbus.platform.json'), 'utf8'));
+  const spec = { platform: 'mau-sysbus.platform.json', scenarios: [
+    { name: 'all on' },
+    { name: 'no dma', description: 'x', off: ['dma'], set: { 'cpu.max_outstanding': 8, 'sysbus.masters.display.min_mbps': 3000 } }] };
+  assert.deepStrictEqual(perf.checkSweep(spec, doc), []);
+  assert.strictEqual(perf.runCount(spec), 2);
+  const runs = perf.expandSweep(spec);
+  assert.deepStrictEqual(runs.map((r) => [r.index, r.scenario, r.off, r.values]), [[0, 'all on', [], { scenario: 'all on' }], [1, 'no dma', ['dma'], { scenario: 'no dma' }]]);
+  // A master that is off stays in the platform and is told not to run (traffic_gen "enabled", perf 1.8.0).
+  assert.deepStrictEqual(runs[1].overrides, [{ instance: 'cpu', param: 'max_outstanding', value: 8 }, { instance: 'sysbus.masters.display', param: 'min_mbps', value: 3000 }, { instance: 'dma', param: 'enabled', value: false }]);
+  const lua = perf.runLua(doc, { overrides: runs[1].overrides, outFile: '/tmp/x.json' });
+  assert.ok(lua.includes('platform["dma"]["enabled"] = false'), lua.slice(-600));
+  assert.ok(lua.includes('platform["cpu"]["max_outstanding"] = 8'), lua.slice(-600));
+  assert.strictEqual(perf.runLabel(runs[1].values, runs[1].scenario), 'no dma');
+  // With a sweep too: every scenario for every combination, the scenario slowest; a swept value wins over "set".
+  const both = Object.assign({}, spec, { sweep: [{ param: 'cpu.max_outstanding', values: [4, 16] }] });
+  assert.strictEqual(perf.runCount(both), 4);
+  const b = perf.expandSweep(both);
+  assert.deepStrictEqual(b.map((r) => perf.runLabel(r.values, r.scenario)), ['all on, cpu.max_outstanding=4', 'all on, cpu.max_outstanding=16', 'no dma, cpu.max_outstanding=4', 'no dma, cpu.max_outstanding=16']);
+  assert.strictEqual(b[3].overrides.find((o) => o.instance === 'cpu').value, 16);
+  assert.deepStrictEqual(perf.checkSweep(Object.assign({}, both, { checks: [{ metric: 'initiators.cpu.bandwidthMBps', min: 1, where: { scenario: 'no dma' } }] }), doc), []);
+  // A plain sweep is as before.
+  assert.deepStrictEqual(perf.expandSweep({ sweep: [{ param: 'cpu.max_outstanding', values: [4] }] })[0], { index: 0, values: { 'cpu.max_outstanding': 4 }, scenario: undefined, off: [], overrides: [{ instance: 'cpu', param: 'max_outstanding', value: 4 }] });
+  // Mistakes.
+  const bad = (sc) => perf.checkSweep({ platform: 'p', scenarios: sc }, doc).join(' | ');
+  assert.ok(/at least one scenario/.test(bad([])));
+  assert.ok(/"name" is missing/.test(bad([{}])));
+  assert.ok(/used twice/.test(bad([{ name: 'a' }, { name: 'a' }])));
+  assert.ok(/"off" names nope, which the platform does not have/.test(bad([{ name: 'a', off: ['nope'] }])));
+  assert.ok(/"off" names sysbus, a at_bus; only a traffic_gen/.test(bad([{ name: 'a', off: ['sysbus'] }])));
+  assert.ok(/every traffic_gen is off/.test(bad([{ name: 'a', off: ['cpu', 'display', 'dma'] }])));
+  assert.ok(/dma is off in this scenario/.test(bad([{ name: 'a', off: ['dma'], set: { 'dma.rate_mbps': 1 } }])));
+  assert.ok(/no module gpu/.test(bad([{ name: 'a', set: { 'gpu.rate_mbps': 1 } }])));
+  assert.ok(/"sweep" must list|or give "scenarios"/.test(perf.checkSweep({ platform: 'p' }, doc).join(' ')));
+  // What a run did, in short: every master, the busiest channel and memory, and why a master fails.
+  const lat = { mean: 300, p50: 250, p99: 900, max: 1000 };
+  const stats = { format: 'vp-perf-stats', version: 1, perfVersion: '1.8.0',
+    initiators: [
+      { name: 'platform.cpu', label: 'cpu', reads: 1, writes: 0, bytes: 64, bandwidthMBps: 900, latencyNs: lat, check: { result: 'fail', reasons: ['got 900 of the 1000 MB/s it needs'], requiredMBps: 1000 },
+        timeNs: { total: 400, lag: 0, arbitration: 300, limit: 0, transfer: 40, backpressure: 0, target: 50, response: 10, other: 0 } },
+      { name: 'platform.dma', label: 'dma', reads: 0, writes: 0, bytes: 0, bandwidthMBps: 0, latencyNs: lat, enabled: false, check: { result: 'none', reasons: [] } }],
+    buses: [{ name: 'platform.bus', topology: 'shared', requestUtilization: 0.3, responseUtilization: 0.95, channels: { request: { shared: 0.3 }, response: { shared: 0.95 } },
+      masters: { cpu: { bandwidthMBps: 900, timeNs: { arbitration: 300 } } } }],
+    memories: [{ name: 'platform.ddr', bandwidthMBps: 900, dataBusUtilization: 0.4, serviceNs: lat }] };
+  const d = perf.runDigest(stats);
+  assert.deepStrictEqual(d.busiestBus, { text: 'bus response', use: 0.95 });
+  assert.deepStrictEqual(d.busiestMemory, { text: 'ddr', use: 0.4 });
+  assert.deepStrictEqual(d.masters.map((m) => [m.label, m.off, m.check, m.mbps, m.need]), [['cpu', false, 'fail', 900, 1000], ['dma', true, 'none', 0, 0]]);
+  assert.ok(d.masters[0].why.includes('waiting for a grant on bus'));
+  assert.strictEqual(perf.summary(stats).initiators[1].enabled, false);
+  // The schema takes a file with scenarios alone, and still one with a sweep alone.
+  const schema = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schemas', 'vp-perfsweep.schema.json'), 'utf8'));
+  assert.deepStrictEqual(schema.required, ['platform']);
+  assert.deepStrictEqual(schema.anyOf, [{ required: ['sweep'] }, { required: ['scenarios'] }]);
+  assert.deepStrictEqual(Object.keys(schema.properties.scenarios.items.properties), ['name', 'description', 'set', 'off']);
+});

@@ -637,6 +637,7 @@
   function renderSweep(d) {
     const r = d.results;
     const params = (r.sweep || []).map((s) => s.param);
+    const scen = Array.isArray(r.scenarios) && r.scenarios.length ? r.scenarios : null;
     const metrics = [];
     for (const run of r.runs) for (const k of Object.keys(run.metrics || {})) if (!metrics.includes(k)) metrics.push(k);
     if (!metrics.includes(S.metric)) S.metric = metrics[0] || '';
@@ -644,18 +645,25 @@
     const ok = r.runs.filter((x) => x.ok).length;
     const checks = r.checkResults || [];
     const failed = checks.filter((c) => !c.ok).length;
-    $('desc').textContent = 'Sweep of ' + (r.platform || 'the platform') + (r.specFile ? ' (' + r.specFile + ')' : '') + '.';
+    $('desc').textContent = (scen ? 'Scenarios of ' : 'Sweep of ') + (r.platform || 'the platform') + (r.specFile ? ' (' + r.specFile + ')' : '') + '.';
     const st = $('stats');
     st.replaceChildren();
     st.appendChild(stat('Runs', ok + ' / ' + r.runs.length, ok === r.runs.length ? 'all finished' : (r.runs.length - ok) + ' failed'));
-    st.appendChild(stat('Parameters', String(params.length), params.join(', ')));
+    if (scen) {
+      const bad = r.runs.filter((x) => x.ok && x.verdict === 'fail').length;
+      const tile = stat('Scenarios', bad ? bad + ' of ' + scen.length + ' fail' : 'all ' + scen.length + ' pass', scen.map((s) => s.name).join(', '));
+      tile.classList.add(bad ? 'bad' : 'good');
+      st.appendChild(tile);
+    }
+    if (params.length || !scen) st.appendChild(stat('Parameters', String(params.length), params.join(', ')));
     if (checks.length) st.appendChild(stat('Checks', failed ? failed + ' failed' : 'all passed', checks.length + ' checked'));
     const secs = r.runs.reduce((a, x) => a + (x.seconds || 0), 0);
     st.appendChild(stat('Host time', num(secs) + ' s', 'all runs together'));
 
     const body = $('body');
     body.replaceChildren();
-    if (metrics.length) {
+    if (scen) body.appendChild(scenarioTable(r, scen));
+    if (metrics.length && params.length) {
       const row = el('div', { class: 'row' });
       const l1 = row.appendChild(el('label', {}, 'Metric '));
       const ms = l1.appendChild(el('select', { 'aria-label': 'Metric' }));
@@ -711,10 +719,64 @@
       }
     }
     body.appendChild(el('h2', {}, 'Runs'));
-    body.appendChild(table(
-      [{ t: '#', num: 1 }, ...params.map((p) => ({ t: p })), ...metrics.map((m) => ({ t: prettyMetric(m), num: 1 })), ...(r.runs.some((x) => x.verdict && x.verdict !== 'none') ? [{ t: 'Check' }] : []), { t: 'Result' }],
-      r.runs.map((x) => ({ cls: x.ok ? '' : 'fail', cells: [String(x.index), ...params.map((p) => String(x.values[p])), ...metrics.map((m) => showMetric(m, x.metrics[m])), ...(r.runs.some((y) => y.verdict && y.verdict !== 'none') ? [x.verdict === 'fail' ? el('span', { class: 'verdict failc', title: 'Not getting what they need: ' + (x.failed || []).join(', ') }, 'FAIL ' + (x.failed || []).length) : x.verdict === 'pass' ? el('span', { class: 'verdict pass' }, 'PASS') : '–'] : []), x.ok ? 'ok' : short(x.error || 'failed')] })),
-      { label: 'Runs' }));
+    body.appendChild(hscroll(table(
+      [{ t: '#', num: 1 }, ...(scen ? [{ t: 'Scenario' }] : []), ...params.map((p) => ({ t: p })), ...metrics.map((m) => ({ t: prettyMetric(m), num: 1 })), ...(r.runs.some((x) => x.verdict && x.verdict !== 'none') ? [{ t: 'Check' }] : []), { t: 'Result' }],
+      r.runs.map((x) => ({ cls: x.ok ? '' : 'fail', cells: [String(x.index), ...(scen ? [x.scenario || ''] : []), ...params.map((p) => String(x.values[p])), ...metrics.map((m) => showMetric(m, x.metrics[m])), ...(r.runs.some((y) => y.verdict && y.verdict !== 'none') ? [x.verdict === 'fail' ? el('span', { class: 'verdict failc', title: 'Not getting what they need: ' + (x.failed || []).join(', ') }, 'FAIL ' + (x.failed || []).length) : x.verdict === 'pass' ? el('span', { class: 'verdict pass' }, 'PASS') : '–'] : []), x.ok ? 'ok' : short(x.error || 'failed')] })),
+      { label: 'Runs' })));
+  }
+
+  /**
+   * Use cases side by side: a column for each run, a row for each master with what it got against what it
+   * needs, then the busiest bus channel and memory. The run with the most failing masters is the worst.
+   */
+  function scenarioTable(r, scen) {
+    const box = el('div', {});
+    box.appendChild(el('h2', {}, 'Scenarios'));
+    const runs = r.runs;
+    const fails = (x) => (x.ok && x.digest ? x.digest.masters.filter((m) => m.check === 'fail').length : 0);
+    const load = (x) => (x.ok && x.digest ? Math.max(x.digest.busiestBus ? x.digest.busiestBus.use : 0, x.digest.busiestMemory ? x.digest.busiestMemory.use : 0) : 0);
+    // The worst: the most masters short, then the highest use of a channel or memory.
+    const worst = runs.filter((x) => x.ok && x.digest).sort((a, b) => fails(b) - fails(a) || load(b) - load(a))[0];
+    const names = [];
+    for (const x of runs) for (const m of (x.digest ? x.digest.masters : [])) if (!names.includes(m.label)) names.push(m.label);
+    const cell = (x, label) => {
+      if (!x.ok || !x.digest) return el('span', { class: 'failc' }, 'run failed');
+      const m = x.digest.masters.find((q) => q.label === label);
+      if (!m || m.off) return el('span', { class: 'muted' }, 'off');
+      if (m.check === 'none' || !m.check) return full(m.mbps);
+      const bad = m.check === 'fail';
+      const s = el('span', { class: bad ? 'failc' : '', title: bad ? m.reasons.join('\n') + (m.why ? '\n' + label + ' ' + m.why : '') : 'Gets what it needs' });
+      s.appendChild(el('span', { class: 'verdict ' + (bad ? 'failc' : 'pass') }, bad ? '✗ ' : '✓ '));
+      s.appendChild(document.createTextNode(full(m.mbps) + (m.need ? ' / ' + full(m.need) : '')));
+      return s;
+    };
+    const result = (x) => {
+      if (!x.ok) return el('span', { class: 'verdict failc', title: x.error || '' }, 'RUN FAILED');
+      const n = fails(x);
+      const s = el('span', {});
+      s.appendChild(el('span', { class: 'verdict ' + (n ? 'failc' : 'pass') }, n ? n + ' FAIL' : 'PASS'));
+      if (x === worst && runs.length > 1) s.appendChild(el('span', { class: 'muted' }, n ? '  worst' : '  heaviest'));
+      return s;
+    };
+    const use = (u) => (u ? pct(u.use) + ' ' + u.text : '–');
+    const head = [{ t: 'Master: MB/s it got / needs' }, ...runs.map((x) => ({ t: x.label, num: 1 }))];
+    const rows = [{ cells: ['Result', ...runs.map(result)] },
+      ...names.map((n) => ({ cells: [n, ...runs.map((x) => cell(x, n))] })),
+      { cls: 'sub', cells: ['Busiest bus channel', ...runs.map((x) => (x.digest ? use(x.digest.busiestBus) : '–'))] },
+      { cls: 'sub', cells: ['Busiest memory', ...runs.map((x) => (x.digest ? use(x.digest.busiestMemory) : '–'))] }];
+    box.appendChild(hscroll(table(head, rows, { label: 'Scenarios' })));
+    for (const sc of scen) {
+      const off = Array.isArray(sc.off) && sc.off.length ? 'off: ' + sc.off.join(', ') : '';
+      const set = sc.set && Object.keys(sc.set).length ? Object.entries(sc.set).map(([k, v]) => k + ' = ' + v).join(', ') : '';
+      const parts = [sc.description, off, set].filter(Boolean);
+      if (parts.length) box.appendChild(el('p', { class: 'note setup' }, sc.name + ': ' + parts.join(' · ')));
+    }
+    for (const x of runs.filter((q) => q.ok && q.digest)) {
+      for (const m of x.digest.masters.filter((q) => q.check === 'fail')) {
+        box.appendChild(el('p', { class: 'note failc' }, x.label + ' · ' + m.label + ': ' + m.reasons.join('; ') + (m.why ? '. ' + m.label + ' ' + m.why : '') + '.'));
+      }
+    }
+    return box;
   }
 
   /** One line per combination of the other parameters; x = the values of one parameter, evenly spaced in sweep order. */

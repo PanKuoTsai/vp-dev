@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.24（2026-12-23）
+
+### 新增
+
+- **使用情境（scenarios）**（關掉 master 需要 QBox 的 perf 1.8.0）：掃描檔（`*.perfsweep.json`）可以寫 `scenarios`，把同一個平台的幾種用法並排比較，例如 4K 播放、錄影、全部開啟。每個情境有名稱，`off` 列出這個情境裡關掉的 master（`traffic_gen` 的新參數 `enabled` 設為 false：不送存取、不列入合格判斷），`set` 列出要改的參數；可以和 `sweep` 並用。以「Run Performance Sweep…」或 `vp-run --perf-sweep` 執行。Performance 面板多一張「Scenarios」表：每個情境一欄、每個 master 一列，格子是「拿到的／需要的 MB/s」與合格與否（關掉的寫 off），第一列是每個情境的結果並標出最差的一個，最下面是最忙的匯流排通道與記憶體；表下方是各情境的說明與每個不合格 master 的原因。每個情境等於一項檢查：有 master 不合格時 `vp-run` 的結束碼為 1，JUnit 也各有一個 test case。用較舊的 perf.so 跑有 `off` 的情境會報錯，不會默默把該關的 master 也跑進去。
+
+### 修正
+
+- 掃描結果的 Runs 表欄位很多時超出面板：改為在自己的框內水平捲動。
+
 ## 0.2.23（2026-12-23）
 
 ### 變更

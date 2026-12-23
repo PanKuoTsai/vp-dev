@@ -25760,6 +25760,12 @@
             "description": "Stop issuing after this long, in ns (0: no limit)"
           },
           {
+            "name": "enabled",
+            "type": "bool",
+            "default": true,
+            "description": "false: the master is off; it issues nothing and its needs are not checked (a use case without it)"
+          },
+          {
             "name": "label",
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "",

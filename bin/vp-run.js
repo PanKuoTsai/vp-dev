@@ -459,8 +459,16 @@ async function perfSweepCmd(o, log) {
   });
   const metrics = perf.metricNames(results);
   if (!o.quiet) {
-    const params = results.sweep.map((x) => x.param);
+    const params = (results.scenarios ? ['scenario'] : []).concat(results.sweep.map((x) => x.param));
     process.stdout.write([['run', ...params, ...metrics].join('\t'), ...results.runs.map((r) => [r.index, ...params.map((p) => r.values[p]), ...metrics.map((m) => (r.ok ? perf.fmt(r.metrics[m]) : 'failed'))].join('\t'))].join('\n') + '\n');
+  }
+  // Scenarios: each one in a line, and for its failing masters why.
+  if (results.scenarios) {
+    for (const r of results.runs.filter((x) => x.ok && x.digest)) {
+      const bad = r.digest.masters.filter((m) => m.check === 'fail');
+      log(`${bad.length ? 'FAIL' : 'PASS'} ${r.label}${r.off && r.off.length ? ` (off: ${r.off.join(', ')})` : ''}${r.digest.busiestBus ? `; busiest bus channel ${r.digest.busiestBus.text} ${Math.round(r.digest.busiestBus.use * 100)}%` : ''}${r.digest.busiestMemory ? `; busiest memory ${r.digest.busiestMemory.text} ${Math.round(r.digest.busiestMemory.use * 100)}%` : ''}`);
+      for (const m of bad) log(`     ${m.label}: ${m.reasons.join('; ')}${m.why ? `; ${m.label} ${m.why}` : ''}`);
+    }
   }
   for (const c of results.checkResults) log(`${c.ok ? 'pass' : 'FAIL'}: ${c.name}: ${c.message}`);
   const failedRuns = results.runs.filter((r) => !r.ok);
