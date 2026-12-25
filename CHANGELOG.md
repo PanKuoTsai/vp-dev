@@ -2,7 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
-## 0.2.30（2026-12-25）
+## 0.2.31（2026-12-26）
+
+### 新增
+
+- **記憶體的功耗**（需要 QBox 的 `dramsys_ctrl` 1.1.0）：以 DRAMSys 當記憶體模型時，同時以 DRAMPower 依記憶體規格檔的電流與電壓算出耗能。Performance 面板的摘要多一格「DRAM power」（平均功率 mW、每搬一個 bit 的能量 pJ/bit），Memory 表多 Power mW 與 pJ/bit 兩欄，Scenarios 表多一列 DRAM power；`vp-run --perf` 印出同樣的數字。`memories.<名稱>.powerMw`、`.energyUj`、`.energyPerBitPj` 可以當掃描的指標與 `checks` 的門檻，例如比較 open page 與 closed page 的功耗，或訂功率上限。`dramsys_ctrl` 的新參數 `power`（預設開）與 `data_toggling`（資料線翻轉率，預設 0.5）。規格檔的電流全為 0 時（DRAMSys 內附的通用 JEDEC LPDDR4 規格檔多半如此）不顯示功耗並說明原因，不會顯示一個只含資料線耗能的數字。數字的準度取決於規格檔裡的電流值。
+
 
 ### 變更
 

@@ -423,6 +423,10 @@ async function perfCmd(o, log) {
   log(`statistics: ${outFile} (${r.seconds.toFixed(1)} s)`);
   // Masters that say what they need (min_required_mbps, rate_mbps, max_latency_ns, buffer_bytes) decide the result.
   for (const line of perf.verdictLines(r.stats)) log(line);
+  // What the memories draw, when their model works it out (dramsys_ctrl with DRAMPower).
+  const watts = perf.totalPower(r.stats);
+  for (const mem of perf.summary(r.stats).memories) if (mem.powerNote) log(`${mem.label}: no power, ${mem.powerNote}`);
+  if (watts) log(`DRAM power ${watts.mW.toFixed(0)} mW${watts.pJPerBit !== null ? `, ${watts.pJPerBit.toFixed(1)} pJ a bit moved` : ''}${watts.memories > 1 ? ` (${watts.memories} memories)` : ''}`);
   return perf.verdict(r.stats).result === 'fail' ? EXIT.FAIL : EXIT.PASS;
 }
 
@@ -465,7 +469,7 @@ async function perfSweepCmd(o, log) {
   if (results.scenarios) {
     for (const r of results.runs.filter((x) => x.ok && x.digest)) {
       const bad = r.digest.masters.filter((m) => m.check === 'fail');
-      log(`${bad.length ? 'FAIL' : 'PASS'} ${r.label}${r.off && r.off.length ? ` (off: ${r.off.join(', ')})` : ''}${r.digest.busiestBus ? `; busiest bus channel ${r.digest.busiestBus.text} ${Math.round(r.digest.busiestBus.use * 100)}%` : ''}${r.digest.busiestMemory ? `; busiest memory ${r.digest.busiestMemory.text} ${Math.round(r.digest.busiestMemory.use * 100)}%` : ''}`);
+      log(`${bad.length ? 'FAIL' : 'PASS'} ${r.label}${r.off && r.off.length ? ` (off: ${r.off.join(', ')})` : ''}${r.digest.busiestBus ? `; busiest bus channel ${r.digest.busiestBus.text} ${Math.round(r.digest.busiestBus.use * 100)}%` : ''}${r.digest.busiestMemory ? `; busiest memory ${r.digest.busiestMemory.text} ${Math.round(r.digest.busiestMemory.use * 100)}%` : ''}${r.digest.power ? `; DRAM power ${r.digest.power.mW.toFixed(0)} mW` : ''}`);
       for (const m of bad) log(`     ${m.label}: ${m.reasons.join('; ')}${m.why ? `; ${m.label} ${m.why}` : ''}`);
     }
   }

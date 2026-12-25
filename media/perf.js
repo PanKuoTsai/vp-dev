@@ -130,6 +130,10 @@
       st.appendChild(stat('Data bus use', pct(busiest.dataBusUtilization), 'busiest: ' + busiest.label));
       st.appendChild(stat('Row hit rate', pct(accesses ? sum('rowHits') / accesses : 0), full(sum('rowConflicts')) + ' conflicts, ' + mems.length + ' memories'));
     }
+    // What the memories draw, when their model works it out (DRAMSys with DRAMPower).
+    if (s.power) {
+      st.appendChild(stat('DRAM power', full(s.power.mW) + ' mW', (s.power.pJPerBit !== null ? num(s.power.pJPerBit) + ' pJ a bit moved' : 'nothing moved') + (s.power.memories > 1 ? ', ' + s.power.memories + ' memories' : '')));
+    }
     // The busiest bus channel: where a bus limits the traffic.
     let busiest = null;
     for (const b of s.buses) {
@@ -233,8 +237,13 @@
       d.appendChild(el('div', { class: 'model' }, m.model));
       return d;
     };
-    left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }, { t: 'Service p99 ns', num: 1 }],
-      s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), full(m.rowConflicts), full(m.refreshes), full(m.serviceP99)] })), { label: 'Memories' }));
+    left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }, { t: 'Service p99 ns', num: 1 }, ...(s.power ? [{ t: 'Power mW', num: 1 }, { t: 'pJ/bit', num: 1 }] : [])],
+      s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), full(m.rowConflicts), full(m.refreshes), full(m.serviceP99), ...(s.power ? [m.power ? full(m.power.mW) : '–', m.power && m.power.pJPerBit !== null ? num(m.power.pJPerBit) : '–'] : [])] })), { label: 'Memories' }));
+    for (const x of s.memories) if (x.powerNote) left.appendChild(el('p', { class: 'note setup' }, x.label + ': no power, ' + x.powerNote + '.'));
+    if (s.power) {
+      left.appendChild(el('p', { class: 'note setup' }, 'Power: the average over the simulated time, from the currents and voltages of the memory specification (DRAMPower), with the idle time in it; pJ/bit is the energy divided by the bits moved, so a memory that is mostly idle reads high. The models carry no data: the data lines are taken to toggle '
+        + (s.memories.find((x) => x.power && x.power.toggling !== null) ? Math.round(100 * s.memories.find((x) => x.power && x.power.toggling !== null).power.toggling) + '% of the time' : 'half of the time') + ' (data_toggling).'));
+    }
     // What each model ran, under the table where it may wrap: in the name it would push the columns out.
     const size = (b) => (b >= 2 ** 30 ? +(b / 2 ** 30).toFixed(2) + ' GiB' : +(b / 2 ** 20).toFixed(1) + ' MiB');
     for (const m of s.memories) {
@@ -726,7 +735,8 @@
     const rows = [{ cells: ['Result', ...runs.map(result)] },
       ...names.map((n) => ({ cells: [n, ...runs.map((x) => cell(x, n))] })),
       { cls: 'sub', cells: ['Busiest bus channel', ...runs.map((x) => (x.digest ? use(x.digest.busiestBus) : '–'))] },
-      { cls: 'sub', cells: ['Busiest memory', ...runs.map((x) => (x.digest ? use(x.digest.busiestMemory) : '–'))] }];
+      { cls: 'sub', cells: ['Busiest memory', ...runs.map((x) => (x.digest ? use(x.digest.busiestMemory) : '–'))] },
+      ...(runs.some((x) => x.digest && x.digest.power) ? [{ cls: 'sub', cells: ['DRAM power', ...runs.map((x) => (x.digest && x.digest.power ? full(x.digest.power.mW) + ' mW' + (x.digest.power.pJPerBit !== null ? ' · ' + num(x.digest.power.pJPerBit) + ' pJ/bit' : '') : '–'))] }] : [])];
     box.appendChild(hscroll(table(head, rows, { label: 'Scenarios' })));
     for (const sc of scen) {
       const off = Array.isArray(sc.off) && sc.off.length ? 'off: ' + sc.off.join(', ') : '';

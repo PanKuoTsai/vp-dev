@@ -629,3 +629,34 @@ test('perf: scenarios (use cases) in a sweep file: masters off, values set, one 
   assert.deepStrictEqual(schema.anyOf, [{ required: ['sweep'] }, { required: ['scenarios'] }]);
   assert.deepStrictEqual(Object.keys(schema.properties.scenarios.items.properties), ['name', 'description', 'set', 'off']);
 });
+
+test('perf: the power a memory model works out is a number of the memory, a metric, and adds up', () => {
+  const perf = require('../lib/analysis/perf');
+  const mem = (name, bytes, w) => ({ name: 'platform.' + name, reads: 1, writes: 0, bytes, rowHits: 1, rowMisses: 0, rowConflicts: 0, refreshes: 0, dataBusUtilization: 0.4, rowHitRate: 1, bandwidthMBps: 100, serviceNs: { count: 1, mean: 1, p50: 1, p99: 1, max: 1 },
+    model: w ? 'DRAMSys 5.7.0 LPDDR4' : '', detail: w ? { memspec: 'X', power: { models: 1, totalEnergyJ: w.e, coreEnergyJ: w.e * 0.9, interfaceEnergyJ: w.e * 0.1, averagePowerW: w.p, dataToggling: 0.5 } } : undefined });
+  const text = JSON.stringify({ format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 200000, initiators: [], buses: [],
+    memories: [mem('ddr0', 1000000, { e: 50e-6, p: 0.25 }), mem('ddr1', 3000000, { e: 30e-6, p: 0.15 }), mem('plain', 500, null)] });
+  const s = perf.parseStats(text);
+  // 50 uJ over 8,000,000 bits is 6.25 pJ a bit.
+  assert.deepStrictEqual([s.memories[0].powerMw, s.memories[0].energyUj, s.memories[0].energyPerBitPj], [250, 50, 6.25]);
+  assert.strictEqual(s.memories[2].powerMw, undefined);
+  assert.strictEqual(perf.metric(s, 'memories.ddr1.powerMw'), 150);
+  assert.strictEqual(perf.metric(s, 'memories.ddr0.energyPerBitPj'), 6.25);
+  assert.ok(perf.defaultMetrics(s).includes('memories.ddr0.powerMw') && !perf.defaultMetrics(s).includes('memories.plain.powerMw'));
+  // Together: 400 mW, 80 uJ over 32,000,000 bits.
+  const t = perf.totalPower(s);
+  assert.deepStrictEqual([t.mW, t.energyUj, t.pJPerBit, t.memories], [400, 80, 2.5, 2]);
+  const sum = perf.summary(s);
+  assert.strictEqual(sum.power.mW, 400);
+  assert.deepStrictEqual([sum.memories[0].power.mW, sum.memories[0].power.toggling, sum.memories[2].power], [250, 0.5, null]);
+  assert.strictEqual(perf.runDigest(s).power.mW, 400);
+  // A memory that moved nothing has a power but no energy per bit; a model without power gives none.
+  const idle = perf.parseStats(JSON.stringify({ format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 1, initiators: [], buses: [], memories: [mem('m', 0, { e: 1e-6, p: 0.1 })] }));
+  assert.strictEqual(idle.memories[0].energyPerBitPj, undefined);
+  assert.strictEqual(perf.totalPower(idle).pJPerBit, null);
+  assert.strictEqual(perf.totalPower(perf.parseStats(JSON.stringify({ format: 'vp-perf-stats', version: 1, initiators: [], buses: [], memories: [mem('m', 5, null)] }))), null);
+  // A specification without currents: the model says why it gives no power, and that is passed on.
+  const noted = mem('n', 5, null); noted.detail = { memspec: 'JEDEC', powerNote: 'the memory specification gives no currents' };
+  const ns = perf.summary(perf.parseStats(JSON.stringify({ format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 1, initiators: [], buses: [], memories: [noted] })));
+  assert.deepStrictEqual([ns.power, ns.memories[0].power, ns.memories[0].powerNote], [null, null, 'the memory specification gives no currents']);
+});
