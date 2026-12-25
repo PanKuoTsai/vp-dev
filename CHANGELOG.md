@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.25（2026-12-25）
+
+### 變更
+
+- 釘選的 QBox 改為 `v7.4.5-vp7`（perf 1.8.1：`traffic_gen` 的 `enabled`、使用情境的範例 `platforms/perf/soc-usecases.perfsweep.json`），元件目錄由它重新產生。0.2.24 的使用情境從這一版起用發布分支的建置就能執行。
+
+### 修正
+
+- Performance 面板 Buses 表中 crossbar 的回應通道名稱（需要 perf 1.8.1）：接在另一條匯流排後面的埠以前標成第一個經過的 master（例如「to osd」），現在標成接上來的匯流排（「to axi0」）。
+
 ## 0.2.24（2026-12-23）
 
 ### 新增
