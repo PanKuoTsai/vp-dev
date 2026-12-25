@@ -2,6 +2,13 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.30（2026-12-25）
+
+### 變更
+
+- 釘選的 QBox 改為 `v7.4.5-vp8`，元件目錄由它重新產生。這一版 QBox 的目標 SoC 平台（`platforms/perf/soc-*.platform.json`）把八條 AXI 列在每個 MAU 的 `bind` 清單裡，不再有 `arb` 模組，需要 VP Studio 0.2.27 以後才讀得懂；另有兩塊板子並排比較的情境檔 `soc-boards.perfsweep.json`，以及 perf 模型的回歸測試（`ctest -R perf_check`）。
+- 獨立版（AppImage）跟上 0.2.24 到 0.2.29 的全部功能。
+
 ## 0.2.29（2026-12-25）
 
 ### 新增
