@@ -120,8 +120,8 @@ function activate(context) {
   reg('vpStudio.saveCheckpoint', () => checkpointUi.cmdSaveCheckpoint().catch((e) => vscode.window.showErrorMessage(`Save Checkpoint failed: ${e.message}`)));
   reg('vpStudio.startFromCheckpoint', remoteUi.localOnly('Start from Checkpoint', (arg) => checkpointUi.cmdStartFromCheckpoint(arg).catch((e) => vscode.window.showErrorMessage(`Start from Checkpoint failed: ${e.message}`))));
   reg('vpStudio.openKit', kitUi.cmdOpenKit);
-  reg('vpStudio.perf.run', remoteUi.localOnly('Performance experiments', (arg) => perfUi.cmdPerfRun(arg).catch((e) => vscode.window.showErrorMessage(`Performance run failed: ${e.message}`))));
-  reg('vpStudio.perf.sweep', remoteUi.localOnly('Performance sweeps', (arg) => perfUi.cmdPerfSweep(arg).catch((e) => vscode.window.showErrorMessage(`Performance sweep failed: ${e.message}`))));
+  reg('vpStudio.perf.run', (arg) => perfUi.cmdPerfRun(arg).catch((e) => vscode.window.showErrorMessage(`Performance run failed: ${e.message}`)));
+  reg('vpStudio.perf.sweep', (arg) => perfUi.cmdPerfSweep(arg).catch((e) => vscode.window.showErrorMessage(`Performance sweep failed: ${e.message}`)));
   reg('vpStudio.perf.newSweep', (arg) => perfUi.cmdPerfNewSweep(arg).catch((e) => vscode.window.showErrorMessage(`Could not create the sweep: ${e.message}`)));
   reg('vpStudio.perf.open', (arg) => perfUi.cmdPerfOpen(arg).catch((e) => vscode.window.showErrorMessage(`Could not open the results: ${e.message}`)));
   reg('vpStudio.buildQbox', remoteUi.localOnly('Build QBox', () => qboxUi.cmdBuildQbox().catch((e) => vscode.window.showErrorMessage(`Could not build QBox: ${e.message}`))));

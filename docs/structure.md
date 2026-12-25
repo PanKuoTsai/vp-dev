@@ -48,6 +48,7 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   trace.js                   交易追蹤：可追蹤的埠、插入追蹤模組的產生器選項、記錄解碼與 CSV
   perf.js                    效能分析：執行一次或參數掃描、讀取統計、挑指標、CI 門檻（擴充套件與 vp-run 共用）
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境）；函式的文字會嵌進頁面
+  perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回
   gic.js                     中斷控制器：平台中 GICv3 的位置與中斷來源、要讀的暫存器、每個 INTID 的狀態與送不到 CPU 的原因
 lib/debug/                   除錯：Linux 感知、CPU 暫存器、OpenOCD 埠、第三方除錯器

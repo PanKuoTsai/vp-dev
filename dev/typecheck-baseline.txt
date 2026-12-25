@@ -45,9 +45,7 @@ lib/sim/launch.js TS2339 Property 'buses' does not exist on type '{ port: any; }
 lib/sim/launch.js TS2349 This expression is not callable.
 lib/sim/launch.js TS2810 Expected 1 argument, but got 0. 'new Promise()' needs a JSDoc hint to produce a 'resolve' that can be called without arguments.
 lib/sim/remote.js TS2339 Property 'code' does not exist on type 'Error'.
-lib/sim/remote.js TS2339 Property 'input' does not exist on type '{ binary?: boolean; spawnFn?: { (command: string, options?: SpawnOptionsWithoutStdio): ChildProcessWithoutNullStreams; (command: string, options: SpawnOptionsWithStdioTuple<...>): ChildProcessByStdio<...>; (command: string, options: SpawnOptionsWithStdioTuple<...>): ChildProcessByStdio<...>; (command: string, option...'.
 lib/sim/remote.js TS2339 Property 'onProgress' does not exist on type '{}'.
-lib/sim/remote.js TS2339 Property 'onStdout' does not exist on type '{ binary?: boolean; spawnFn?: { (command: string, options?: SpawnOptionsWithoutStdio): ChildProcessWithoutNullStreams; (command: string, options: SpawnOptionsWithStdioTuple<...>): ChildProcessByStdio<...>; (command: string, options: SpawnOptionsWithStdioTuple<...>): ChildProcessByStdio<...>; (command: string, option...'.
 lib/sim/remote.js TS2339 Property 'spawnFn' does not exist on type '{}'.
 lib/sim/remote.js TS2339 Property 'sshStderr' does not exist on type 'Error'.
 lib/sim/remote.js TS2554 Expected 0 arguments, but got 1.

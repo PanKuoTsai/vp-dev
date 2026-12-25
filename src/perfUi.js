@@ -13,6 +13,9 @@ const common = require('./common');
 const catalogUi = require('./catalogUi');
 const platformFiles = require('./platformFiles');
 const simUi = require('./simUi');
+const remoteUi = require('./remoteUi');
+const perfremote = require('../lib/analysis/perfremote');
+const remote = require('../lib/sim/remote');
 
 function showPerfPanel(title) {
   if (shared.perfPanel) {
@@ -59,9 +62,31 @@ async function perfMessage(m) {
   }
 }
 
+/**
+ * With a simulation host set ("vpStudio.remote.host"), performance runs go there: the host is checked,
+ * the files the platform names are sent, and the result is { rc, batch } for perf.runSweep. undefined
+ * when runs are made on this machine; throws with what is missing on the host.
+ */
+async function perfHost(uri, doc, name) {
+  const rc = remoteUi.remoteSettings();
+  if (!rc) return undefined;
+  const dir = path.dirname(uri.fsPath);
+  const folder = vscode.workspace.getWorkspaceFolder(uri) || (vscode.workspace.workspaceFolders || [])[0];
+  const localRoot = folder ? folder.uri.fsPath : dir;
+  const remoteDir = remote.mapPath(localRoot, rc.root, dir);
+  if (!remoteDir) throw new Error(`${uri.fsPath} is not inside the workspace folder ${localRoot}, which "vpStudio.remote.root" mirrors on ${rc.host}`);
+  const missing = await perfremote.missingOnHost(rc, doc);
+  if (missing.length) throw new Error(missing.join('; '));
+  const sent = await perfremote.uploadPlatformFiles(rc, doc, dir, localRoot);
+  const ch = common.outputChannel();
+  for (const f of sent) ch.appendLine(`sent to ${rc.host}: ${f}`);
+  const jobs = Number(common.cfg().get('perf.jobs')) || undefined;
+  return { rc, batch: perfremote.batch({ rc, remotePlatformDir: remoteDir, name, jobs, tarWrite: require('../lib/setup/tar').write }) };
+}
+
 /** The simulator for a performance run, or undefined after saying why not (local QBox with perf.so). */
 function perfSimulator(uri, doc) {
-  if (common.IS_WINDOWS) { vscode.window.showErrorMessage('Performance experiments run QBox on this machine; VS Code on Windows has no local QBox. Use the vp-run command line on the simulation host (vp-run --perf).'); return undefined; }
+  if (common.IS_WINDOWS) { vscode.window.showErrorMessage('VS Code on Windows has no local QBox: set a simulation host (VP Studio: Select Simulation Host…), and performance runs are made there.', 'Select Simulation Host…').then((x) => x && vscode.commands.executeCommand('vpStudio.remote.selectHost')); return undefined; }
   const { cwd, exePath } = simUi.simulatorPath(uri);
   if (!fs.existsSync(exePath)) {
     vscode.window.showErrorMessage(`Simulator executable not found: ${exePath}. Build QBox first, or set "vpStudio.executable".`, 'Build QBox')
@@ -106,9 +131,10 @@ async function cmdPerfRun(arg) {
   if (!uri) return;
   const loaded = await perfPlatform(uri);
   if (!loaded) return;
-  const sim = perfSimulator(uri, loaded.data);
-  if (!sim) return;
   const name = path.basename(uri.fsPath, common.SUFFIX);
+  const host = await perfHost(uri, loaded.data, name);
+  const sim = host ? { exePath: host.rc.executable, cwd: host.rc.buildDir } : perfSimulator(uri, loaded.data);
+  if (!sim) return;
   const outDir = path.join(path.dirname(uri.fsPath), 'perf-results');
   const outFile = path.join(outDir, `${name}.perf.json`);
   shared.perfLast = { kind: 'run', uri };
@@ -116,10 +142,11 @@ async function cmdPerfRun(arg) {
   showPerfPanel(`Performance: ${name}`);
   perfStatus('live', 'Running', true);
   const ch = common.outputChannel();
-  ch.appendLine(`\n=== Performance run of ${name} (${new Date().toLocaleString()})`);
+  ch.appendLine(`\n=== Performance run of ${name}${host ? ` on ${host.rc.host}` : ''} (${new Date().toLocaleString()})`);
   shared.perfAbort = { aborted: false };
   const end = await perf.outcome(() => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Performance run: ${name}`, cancellable: true }, (progress, token) => {
     token.onCancellationRequested(() => { shared.perfAbort.aborted = true; if (shared.perfAbort.onAbort) shared.perfAbort.onAbort(); });
+    if (host) return perfremote.runOne({ doc: loaded.data, batch: host.batch, exe: sim.exePath, outFile, timeoutMs: perfTimeoutMs(), signal: shared.perfAbort }).then((r) => { ch.append(r.output || ''); return r; });
     return perf.runExperiment({
       doc: loaded.data, platformFile: uri.fsPath, exe: sim.exePath, cwd: sim.cwd, outFile, timeoutMs: perfTimeoutMs(), signal: shared.perfAbort,
       generateOptions: { libraries: models.libraries(catalogUi.catalog()) }, onOutput: (t) => ch.append(t),
@@ -178,10 +205,11 @@ async function cmdPerfSweep(arg) {
   const problems = perf.checkSweep(spec, doc);
   if (problems.length) { vscode.window.showErrorMessage(`${path.basename(file.fsPath)}: ${problems[0]}${problems.length > 1 ? ` (and ${problems.length - 1} more)` : ''}`); return; }
   const puri = vscode.Uri.file(platformFile);
-  const sim = perfSimulator(puri, doc);
-  if (!sim) return;
   const loaded = await perfPlatform(puri);
   if (!loaded) return;
+  const host = await perfHost(puri, doc, path.basename(file.fsPath, perf.SWEEP_SUFFIX));
+  const sim = host ? { exePath: host.rc.executable, cwd: host.rc.buildDir } : perfSimulator(puri, doc);
+  if (!sim) return;
   const total = perf.runCount(spec);
   const outDir = perf.resultsDir(file.fsPath);
   shared.perfLast = { kind: 'sweep', file: file.fsPath };
@@ -190,7 +218,7 @@ async function cmdPerfSweep(arg) {
   showPerfPanel(`Performance: ${name}`);
   perfStatus('live', `Running 0 of ${total}`, true);
   const ch = common.outputChannel();
-  ch.appendLine(`\n=== Performance sweep ${name}: ${total} runs into ${outDir}`);
+  ch.appendLine(`\n=== Performance sweep ${name}: ${total} runs${host ? ` on ${host.rc.host}` : ''} into ${outDir}`);
   shared.perfAbort = { aborted: false };
   const end = await perf.outcome(() => vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Performance sweep: ${name}`, cancellable: true }, (progress, token) => {
     token.onCancellationRequested(() => { shared.perfAbort.aborted = true; if (shared.perfAbort.onAbort) shared.perfAbort.onAbort(); });
@@ -198,10 +226,13 @@ async function cmdPerfSweep(arg) {
       spec, doc: loaded.data, platformFile, exe: sim.exePath, cwd: sim.cwd, outDir, specFile: file.fsPath, signal: shared.perfAbort,
       jobs: Number(common.cfg().get('perf.jobs')) || undefined,
       timeoutMs: perfTimeoutMs(),
-      generateOptions: { libraries: models.libraries(catalogUi.catalog()) },
+      generateOptions: host ? {} : { libraries: models.libraries(catalogUi.catalog()) },
+      batch: host ? host.batch : undefined,
       onProgress: ({ done, run }) => {
+        // On a host the runs end there first (run is null: only the count), and their results come together at the end.
+        if (!run) { progress.report({ message: `${done} of ${total} ended on ${host.rc.host}` }); perfStatus('live', `Running on ${host.rc.host}: ${done} of ${total} ended`, true); return; }
         progress.report({ increment: 100 / total, message: `${done} of ${total}` });
-        perfStatus('live', `Running ${done} of ${total}`, true);
+        perfStatus('live', host ? `Collecting ${done} of ${total}` : `Running ${done} of ${total}`, true);
         ch.appendLine(`run ${run.index} (${run.label}): ${run.ok ? `ok, ${run.seconds.toFixed(1)} s` : run.error}`);
       },
     });

@@ -34,7 +34,7 @@ test('Windows: extension.js and src/ parse, local-only commands are hidden by vp
   for (const c of ['vpStudio.buildQbox', 'vpStudio.checkQBox', 'vpStudio.startOpenOcd', 'vpStudio.startFromCheckpoint']) {
     assert.ok(linux.includes(c) && !win.includes(c), c);
   }
-  for (const c of ['vpStudio.start', 'vpStudio.remote.selectHost', 'vpStudio.remote.buildModel', 'vpStudio.buildModel', 'vpStudio.generateDeviceTree']) {
+  for (const c of ['vpStudio.start', 'vpStudio.perf.run', 'vpStudio.perf.sweep', 'vpStudio.remote.selectHost', 'vpStudio.remote.buildModel', 'vpStudio.buildModel', 'vpStudio.generateDeviceTree']) {
     assert.ok(win.includes(c), c);
   }
   // The sim agent is built with QBox (the VP Studio branch): no commands of its own any more.
@@ -98,10 +98,8 @@ test('menu: every command is in a group, package.json matches, when clauses foll
   const ana = menu.visible({}, titles).find((g) => g.id === 'analysis');
   assert.deepStrictEqual(ana.items.map((i) => [i.command, i.separatorBefore]), [
     ['vpStudio.showTrace', false], ['vpStudio.trace.exportReplay', false], ['vpStudio.showProfile', true], ['vpStudio.ftrace.convert', true],
-    ['vpStudio.perf.newSweep', true], ['vpStudio.perf.open', false], ['vpStudio.perf.createExample', false]]);
-  // Running performance experiments needs QBox on this machine.
-  const anaLocal = menu.visible({ 'vpStudio.localSim': true }, titles).find((g) => g.id === 'analysis');
-  assert.ok(anaLocal.items.some((i) => i.command === 'vpStudio.perf.run') && anaLocal.items.some((i) => i.command === 'vpStudio.perf.sweep'));
+    ['vpStudio.perf.run', true], ['vpStudio.perf.sweep', false], ['vpStudio.perf.newSweep', false], ['vpStudio.perf.open', false], ['vpStudio.perf.createExample', false]]);
+  // Performance experiments also run on a simulation host, so they show without QBox on this machine too.
   assert.strictEqual(ana.items[2].icon, 'flame');
 });
 

@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.28（2026-12-25）
+
+### 新增
+
+- **效能實驗與掃描可以在模擬主機上跑**：設了 `vpStudio.remote.host` 時，「Run Performance Experiment」與「Run Performance Sweep…」改在那台主機執行，掃描的各次執行在主機上平行跑（預設用滿主機的處理器，`vpStudio.perf.jobs` 可限制）。每次執行的設定在本機產生後一次上傳，主機只需要 QBox 的建置與一般的 shell，不需要 Node 或 VP Studio；跑完一次取回統計，結果與面板和在本機跑相同，主機上不留檔案。平台引用的檔案（DRAM 規格、重播檔）主機上沒有或大小不同時自動上傳。Windows 上的 VS Code 因此也能跑效能實驗。
+
+### 變更
+
+- 「Run Performance Experiment」與「Run Performance Sweep…」在 Windows 的選單裡不再隱藏；沒有設模擬主機時會提示先選一台。
+
 ## 0.2.27（2026-12-25）
 
 ### 新增
