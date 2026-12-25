@@ -86,7 +86,7 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   Object.assign(options.extraModules[0].params, plug.params);
   if (plug.overrides.length) options.overrides = (options.overrides || []).concat(plug.overrides);
   // The probes and the debug port: QBox components for agent 0.14.0, the agent's library before.
-  const libs = trace.probeLibraries(agentVersion, agentLib, pin.versionAtLeast);
+  const libs = trace.probeLibraries();
   const qboxHas = (file) => !libs.inQbox || (hasQboxFile ? hasQboxFile(file) : !qboxBuild || fs.existsSync(path.join(qboxBuild, file)));
   if (opts.openocd) {
     // G-13: the JTAG debug port OpenOCD connects to (agent 0.13.0, QBox's debug_dap from 0.14.0).
@@ -167,6 +167,49 @@ function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, r
 let starting = false; // a start is being prepared (its dialogs are open)
 
 /** Start Simulation, once at a time: a second click while the first one asks or checks is ignored. */
+/**
+ * Start Simulation with Options…: one list of what to turn on (a debug port, tracing, profiling, a
+ * function trace, a checkpoint to go on from), any of them together. The selection is remembered.
+ */
+async function cmdStartWith(context, arg) {
+  const startoptions = require('../lib/sim/startoptions');
+  const checkpointUi = require('./checkpointUi');
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const offered = startoptions.choices({
+    local: !common.IS_WINDOWS && !remoteUi.remoteSettings(),
+    experimental: !!common.cfg().get('experimental'),
+    checkpoints: checkpoint.list(checkpoint.rootFor(uri.fsPath), uri.fsPath).length,
+  });
+  const KEY = 'vpStudio.startOptions';
+  const last = startoptions.remembered(context.workspaceState.get(KEY), offered);
+  const picked = await common.pickMany(offered.map((c) => Object.assign({ picked: last.includes(c.id) }, c)), {
+    title: `Start ${path.basename(uri.fsPath, common.SUFFIX)} with…`, placeHolder: 'Choose any, or none and press Enter to just start',
+  });
+  if (!picked) return;
+  const ids = picked.map((p) => p.id);
+  const wrong = startoptions.problem(ids);
+  if (wrong) { vscode.window.showErrorMessage(wrong); return; }
+  await context.workspaceState.update(KEY, ids);
+  const on = (id) => ids.includes(id);
+  const opts = { profile: on('profile'), ftrace: on('ftrace') };
+  // The choices that ask something more, in turn; cancelling one cancels the start.
+  let traceIds = [];
+  if (on('trace')) {
+    traceIds = await traceUi.pickTracePoints(context, uri);
+    if (!traceIds) return;
+  }
+  if (on('checkpoint')) {
+    opts.restore = await checkpointUi.pickCheckpoint(uri);
+    if (!opts.restore) return;
+  }
+  if (on('openocd')) {
+    opts.openocd = await debugUi.openOcdOption(uri);
+    if (!opts.openocd) return;
+  }
+  await start(uri, on('debug'), traceIds, opts);
+}
+
 async function start(arg, debug, traceIds = [], opts = {}) {
   if (starting) {
     vscode.window.setStatusBarMessage('VP Studio: a simulation is being started already', 5000);
@@ -475,6 +518,7 @@ exports.onShellExecutionEnd = onShellExecutionEnd;
 exports.addAgentOptions = addAgentOptions;
 exports.afterStart = afterStart;
 exports.start = start;
+exports.cmdStartWith = cmdStartWith;
 exports.simulatorPath = simulatorPath;
 exports.cmdStop = cmdStop;
 exports.setRunning = setRunning;

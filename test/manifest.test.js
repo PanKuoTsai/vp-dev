@@ -31,7 +31,7 @@ test('Windows: extension.js and src/ parse, local-only commands are hidden by vp
   const shown = (ctx) => menu.visible(ctx, titles).flatMap((g) => g.items.map((i) => i.command));
   const linux = shown({ 'vpStudio.localSim': true });
   const win = shown({ 'vpStudio.localSim': false });
-  for (const c of ['vpStudio.buildQbox', 'vpStudio.checkQBox', 'vpStudio.startOpenOcd', 'vpStudio.startFromCheckpoint']) {
+  for (const c of ['vpStudio.buildQbox', 'vpStudio.checkQBox', 'vpStudio.createTutorial']) {
     assert.ok(linux.includes(c) && !win.includes(c), c);
   }
   for (const c of ['vpStudio.start', 'vpStudio.perf.run', 'vpStudio.perf.sweep', 'vpStudio.remote.selectHost', 'vpStudio.remote.buildModel', 'vpStudio.buildModel', 'vpStudio.generateDeviceTree']) {
@@ -50,7 +50,9 @@ test('menu: every command is in a group, package.json matches, when clauses foll
   const declared = pkg.contributes.commands.map((c) => c.command);
   const hidden = new Set(pkg.contributes.menus.commandPalette.filter((m) => m.when === 'false').map((m) => m.command));
   // Buttons of their own views, and the menu itself, are not in the menu.
-  const own = new Set(['vpStudio.menu', 'vpStudio.refreshRegisters', 'vpStudio.refreshParams', 'vpStudio.refreshGuest']);
+  const own = new Set(['vpStudio.menu', 'vpStudio.refreshRegisters', 'vpStudio.refreshParams', 'vpStudio.refreshGuest',
+    // The single ways to start: "Start Simulation with Options…" offers them all; they stay for key bindings and the tutorial.
+    'vpStudio.startDebug', 'vpStudio.startTrace', 'vpStudio.startProfile', 'vpStudio.startFtrace', 'vpStudio.startOpenOcd', 'vpStudio.startFromCheckpoint']);
   const inMenu = menu.commands();
   assert.strictEqual(new Set(inMenu).size, inMenu.length, 'a command is in the menu twice');
   for (const c of inMenu) assert.ok(declared.includes(c), `${c} is not a declared command`);
@@ -97,9 +99,9 @@ test('menu: every command is in a group, package.json matches, when clauses foll
   assert.deepStrictEqual(sim.items.filter((i) => i.separatorBefore).map((i) => i.command), ['vpStudio.connectAgent']);
   const ana = menu.visible({}, titles).find((g) => g.id === 'analysis');
   assert.deepStrictEqual(ana.items.map((i) => [i.command, i.separatorBefore]), [
-    ['vpStudio.showTrace', false], ['vpStudio.trace.exportReplay', false], ['vpStudio.showProfile', true], ['vpStudio.ftrace.convert', true],
-    ['vpStudio.perf.run', true], ['vpStudio.perf.sweep', false], ['vpStudio.perf.newSweep', false], ['vpStudio.perf.open', false], ['vpStudio.perf.createExample', false]]);
-  // Performance experiments also run on a simulation host, so they show without QBox on this machine too.
+    ['vpStudio.showTrace', false], ['vpStudio.trace.exportReplay', false], ['vpStudio.showProfile', true], ['vpStudio.ftrace.convert', true]]);
+  // Performance experiments have a group of their own, the first one; they also run on a simulation host.
+  assert.strictEqual(menu.visible({}, titles)[0].id, 'performance');
   assert.strictEqual(ana.items[2].icon, 'flame');
 });
 
@@ -118,10 +120,10 @@ test('menu: the standalone application puts the same menu in its menu bar', () =
     registerMenuAction: (p, a) => actions.push(Object.assign({ path: p.join('/') }, a)),
   });
   assert.deepStrictEqual(submenus.slice(0, 3), [
-    ['menubar/8_vpstudio', 'VP Studio'], ['menubar/8_vpstudio/1_groups/1_simulation', 'Simulation'], ['menubar/8_vpstudio/1_groups/2_analysis', 'Analysis']]);
+    ['menubar/8_vpstudio', 'VP Studio'], ['menubar/8_vpstudio/1_groups/1_performance', 'Performance'], ['menubar/8_vpstudio/1_groups/2_simulation', 'Simulation']]);
   assert.deepStrictEqual(actions.map((a) => a.commandId), menu.commands());
   const pause = actions.find((a) => a.commandId === 'vpStudio.pause');
-  assert.deepStrictEqual(pause, { path: 'menubar/8_vpstudio/1_groups/1_simulation/2_section', commandId: 'vpStudio.pause', label: 'Pause Simulation', order: '01', when: 'vpStudio.agentConnected && !vpStudio.paused' });
+  assert.deepStrictEqual(pause, { path: 'menubar/8_vpstudio/1_groups/2_simulation/2_section', commandId: 'vpStudio.pause', label: 'Pause Simulation', order: '01', when: 'vpStudio.agentConnected && !vpStudio.paused' });
 });
 
 test('container-sshd.sh: valid shell, shipped, documented (INSTALL.md section 11)', () => {

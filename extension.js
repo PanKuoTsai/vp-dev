@@ -42,6 +42,7 @@ function activate(context) {
   menuUi.setCtx('vpStudio.localSim', !common.IS_WINDOWS);
   if (common.cfg().get('remote.auth') === 'password') askpassUi.ensureAskpass().catch(() => {});
   menuUi.setCtx('vpStudio.passwordLogin', common.cfg().get('remote.auth') === 'password');
+  menuUi.setCtx('vpStudio.experimental', !!common.cfg().get('experimental'));
   context.subscriptions.push({ dispose: () => shared.askpassServer && shared.askpassServer.close() });
   shared.diagnostics = vscode.languages.createDiagnosticCollection('vpStudio');
   shared.statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
@@ -63,6 +64,7 @@ function activate(context) {
   reg('vpStudio.menu', menuUi.cmdMenu);
   reg('vpStudio.generate', simUi.cmdGenerate);
   reg('vpStudio.start', (arg) => simUi.start(arg, false));
+  reg('vpStudio.startWith', (arg) => simUi.cmdStartWith(context, arg).catch((e) => vscode.window.showErrorMessage(`Could not start the simulation: ${e.message}`)));
   reg('vpStudio.startDebug', (arg) => simUi.start(arg, true));
   reg('vpStudio.startTrace', (arg) => traceUi.cmdStartTrace(context, arg));
   reg('vpStudio.showTrace', () => { traceUi.showTracePanel(false); traceUi.traceConnected(); });
@@ -125,13 +127,11 @@ function activate(context) {
   reg('vpStudio.perf.newSweep', (arg) => perfUi.cmdPerfNewSweep(arg).catch((e) => vscode.window.showErrorMessage(`Could not create the sweep: ${e.message}`)));
   reg('vpStudio.perf.open', (arg) => perfUi.cmdPerfOpen(arg).catch((e) => vscode.window.showErrorMessage(`Could not open the results: ${e.message}`)));
   reg('vpStudio.buildQbox', remoteUi.localOnly('Build QBox', () => qboxUi.cmdBuildQbox().catch((e) => vscode.window.showErrorMessage(`Could not build QBox: ${e.message}`))));
-  for (const b of catalogUi.BUNDLED) reg(b.command, () => qboxUi.cmdBuildBundled(b).catch((e) => vscode.window.showErrorMessage(`Could not build the ${b.title}: ${e.message}`)));
   reg('vpStudio.newModel', () => modelUi.cmdNewModel().catch((e) => vscode.window.showErrorMessage(`Could not create the model: ${e.message}`)));
   reg('vpStudio.generateModel', async (arg) => { const u = await modelUi.pickModel(arg); if (u) await modelUi.generateModel(u, false); });
   reg('vpStudio.remote.selectHost', () => remoteUi.cmdSelectHost().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.remote.forgetPassword', () => askpassUi.cmdForgetPassword().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.remote.check', () => remoteUi.cmdCheckRemote().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
-  for (const b of catalogUi.BUNDLED) reg(`vpStudio.remote.build.${b.dir}`, () => remoteUi.cmdRemoteBuild(b.dir).catch((e) => vscode.window.showErrorMessage(`Could not build the ${b.title} on the remote host: ${e.message}`)));
   reg('vpStudio.thirdPartyDebuggers', (arg) => debugUi.cmdThirdPartyDebuggers(arg).catch((e) => vscode.window.showErrorMessage(`Could not write the debugger set-up: ${e.message}`)));
   reg('vpStudio.importIpxact', (arg) => modelUi.cmdImportIpxact(arg).catch((e) => vscode.window.showErrorMessage(`Could not import the IP-XACT file: ${e.message}`)));
   reg('vpStudio.buildModel', (arg) => (common.IS_WINDOWS ? remoteUi.cmdRemoteBuildModel(arg) : qboxUi.cmdBuildModel(arg)).catch((e) => vscode.window.showErrorMessage(`Could not build the model: ${e.message}`)));
@@ -180,6 +180,7 @@ function activate(context) {
     vscode.window.onDidCloseTerminal((t) => { if (t === shared.terminal) { shared.terminal = undefined; agentUi.disconnectAgent(); simUi.setRunning(false); } }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('vpStudio.catalog')) vscode.workspace.textDocuments.forEach(platformFiles.refreshDiagnostics);
+      if (e.affectsConfiguration('vpStudio.experimental')) menuUi.setCtx('vpStudio.experimental', !!common.cfg().get('experimental'));
       if (e.affectsConfiguration('vpStudio.remote.auth')) {
         menuUi.setCtx('vpStudio.passwordLogin', common.cfg().get('remote.auth') === 'password');
         if (common.cfg().get('remote.auth') === 'password') askpassUi.ensureAskpass().catch(() => {});

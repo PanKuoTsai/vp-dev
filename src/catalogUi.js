@@ -40,15 +40,6 @@ function catalog() {
 }
 
 /**
- * Module libraries that come with VP Studio, as { type, title, dir (under
- * tools/), command }. Each is built on the user's machine against their QBox;
- * platforms name only the type, and the extension supplies the library path
- * when it generates Lua. None in this version (the Cortex-A73 module was
- * removed on 2026-11-18).
- */
-const BUNDLED = [];
-
-/**
  * Where the libraries VP Studio builds on the user's machine go: the
  * extension's user data folder, which stays writable when the extension itself
  * is not (the Theia application) and survives updates of the extension.
@@ -60,24 +51,14 @@ function buildDir(...parts) {
   return path.join(base, 'build', ...parts);
 }
 const firstExisting = (...files) => files.find((f) => fs.existsSync(f));
-const bundledCatalogFile = (b) => firstExisting(
-  buildDir(b.dir, `${b.type}.catalog.json`),
-  path.join(common.ROOT, 'tools', b.dir, 'build', `${b.type}.catalog.json`)) || buildDir(b.dir, `${b.type}.catalog.json`);
-
 /** The component catalog tool, built on first use by the scripts that need it. */
 const catalogToolPath = () => firstExisting(path.join(common.ROOT, 'tools', 'qbox-catalog', 'qbox-catalog')) || buildDir('qbox-catalog', 'qbox-catalog');
 
 function withModels(base) {
-  const bundled = BUNDLED.filter((b) => fs.existsSync(bundledCatalogFile(b)));
-  const files = bundled.map(bundledCatalogFile).concat(shared.modelCatalogFiles);
+  const files = shared.modelCatalogFiles;
   const key = files.map((f) => { try { return `${f}@${fs.statSync(f).mtimeMs}`; } catch (e) { return f; } }).join('|');
   if (shared.mergedCache && shared.mergedCache.base === base && shared.mergedCache.key === key) return shared.mergedCache.catalog;
-  const unbuilt = BUNDLED.filter((b) => !bundled.includes(b)).map((b) => ({
-    type: b.type,
-    hint: `${b.type} comes with VP Studio but has not been built for your QBox yet. Run "VP Studio: Build ${b.title}".`,
-  }));
-  const r = models.merge(base, bundled.map((b) => models.loadModelCatalog(bundledCatalogFile(b), { bundled: true }))
-    .concat(shared.modelCatalogFiles.map((f) => models.loadModelCatalog(f))), unbuilt);
+  const r = models.merge(base, shared.modelCatalogFiles.map((f) => models.loadModelCatalog(f)));
   for (const t of r.clashes) {
     if (shared.clashWarned.has(t)) continue;
     shared.clashWarned.add(t);
@@ -113,10 +94,8 @@ async function refreshModelCatalogs() {
 const analyzeWithCatalog = (data) => core.analyze(data, { catalog: catalog() });
 
 exports.catalog = catalog;
-exports.BUNDLED = BUNDLED;
 exports.buildDir = buildDir;
 exports.firstExisting = firstExisting;
-exports.bundledCatalogFile = bundledCatalogFile;
 exports.catalogToolPath = catalogToolPath;
 exports.refreshModelCatalogs = refreshModelCatalogs;
 exports.analyzeWithCatalog = analyzeWithCatalog;

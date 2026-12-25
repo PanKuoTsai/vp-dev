@@ -9,6 +9,7 @@
 | `vpStudio.simAgent.library` | 模擬器旁的 `sim_agent.so` | sim agent 函式庫；空白時用模擬器旁的 `sim_agent.so`（QBox 的 VP Studio 分支建置時一起產生），沒有時才用以前版本 VP Studio 自己建置的（擴充套件使用者資料夾的 `build/sim-agent/`）。可填路徑換成別處建置的版本，填 `none` 不加入 |
 | `vpStudio.workingDirectory` | 工作區資料夾 | 啟動目錄 |
 | `vpStudio.dtc` | `dtc` | device tree 編譯器 |
+| `vpStudio.experimental` | `false` | 顯示保留但不再開發與測試的功能：OpenOCD 除錯埠、Third-Party Debugger Setup…、Import IP-XACT… |
 | `vpStudio.perf.timeoutSeconds` | `600` | 效能實驗每次執行的時間上限（秒，實際時間）；掃描檔的 `timeoutSeconds` 優先 |
 | `vpStudio.perf.jobs` | `0` | 效能掃描同時執行的模擬數；0 用掃描檔的 `jobs`，否則 CPU 數的一半。設了模擬主機（`vpStudio.remote.host`）時掃描在主機上跑：0 用滿主機的處理器 |
 | `vpStudio.luaFlag` | `-l` | 傳入 Lua 設定檔的旗標 |

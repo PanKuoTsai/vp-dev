@@ -114,13 +114,12 @@ test('launch: build folders, local catalogs and the agent library', () => {
     assert.strictEqual(launch.findBuilt(dirs, 'sim-agent', 'sim_agent.so'), path.join(dirs[2], 'sim-agent', 'sim_agent.so'));
 
     // The sim agent: next to the simulator (the VP Studio branch of QBox builds it into build/),
-    // then the separate builds of older versions, then their old library name.
+    // then the separate builds of older versions.
     const qb = path.join(home, 'qbox', 'build');
     const exe = path.join(qb, 'platforms-vp');
     assert.deepStrictEqual(launch.agentCandidates({ exePath: exe, dirs: dirs.slice(2) }), [
       path.join(qb, 'sim_agent.so'),
       path.join(dirs[2], 'sim-agent', 'sim_agent.so'), path.join(ext, 'tools', 'sim-agent', 'sim_agent.so'),
-      path.join(dirs[2], 'sim-agent', 'vp_sim_agent.so'), path.join(ext, 'tools', 'sim-agent', 'vp_sim_agent.so'),
     ]);
     assert.strictEqual(launch.findAgent({ exePath: exe, dirs }), path.join(dirs[2], 'sim-agent', 'sim_agent.so'));
     fs.mkdirSync(qb, { recursive: true });
@@ -168,8 +167,6 @@ test('launch: Lua path and the agent module', () => {
   assert.strictEqual(launch.luaPathFor('/p/x.platform.json', { name: 'ubuntu' }), '/p/ubuntu.generated.lua');
   assert.strictEqual(launch.luaPathFor('/p/x.platform.json', {}), '/p/x.generated.lua');
   assert.deepStrictEqual(launch.agentModule('/a/sim_agent', 5000), { name: 'sim_agent', type: 'sim_agent', dylib: '/a/sim_agent', params: { port: 5000 } });
-  // A library built before the rename (vp_sim_agent.so) registered the old type name.
-  assert.deepStrictEqual(launch.agentModule('/a/vp_sim_agent', 5000), { name: 'sim_agent', type: 'vp_sim_agent', dylib: '/a/vp_sim_agent', params: { port: 5000 } });
 });
 
 test('launch: the agent\'s plugin options (profile, function trace, exceptions) for Start Simulation and vp-run', () => {

@@ -399,14 +399,13 @@ async function cmdChooseProbes() {
 }
 
 /** Ask which bus-mapped ports to trace, then start the simulation with tracers in front of them. */
-async function cmdStartTrace(context, arg) {
-  const uri = await platformFiles.pickPlatform(arg);
-  if (!uri) return;
+/** The ports and signals to trace from the start, chosen by the user: ids, [] for none, undefined when cancelled or there is nothing to trace. */
+async function pickTracePoints(context, uri) {
   const loaded = await platformFiles.load(uri);
-  if (!loaded) return;
+  if (!loaded) return undefined;
   const points = trace.tracePoints(loaded.data);
   const signals = trace.signalPoints(loaded.data, catalogUi.catalog());
-  if (!points.length && !signals.length) { vscode.window.showWarningMessage('This platform has no bus-mapped port or signal that can be traced.'); return; }
+  if (!points.length && !signals.length) { vscode.window.showWarningMessage('This platform has no bus-mapped port or signal that can be traced.'); return undefined; }
   const key = `vpStudio.trace.${uri.toString()}`;
   const last = context.workspaceState.get(key);
   const items = points.map((p) => ({
@@ -426,9 +425,17 @@ async function cmdStartTrace(context, arg) {
     title: 'Start Simulation with Tracing',
     placeHolder: 'Bus-mapped ports to record accesses to, and signals (interrupt lines) to record changes of',
   });
-  if (!picked || !picked.length) return;
+  if (!picked) return undefined;
   const ids = picked.map((p) => p.id);
-  await context.workspaceState.update(key, ids);
+  if (ids.length) await context.workspaceState.update(key, ids);
+  return ids;
+}
+
+async function cmdStartTrace(context, arg) {
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const ids = await pickTracePoints(context, uri);
+  if (!ids || !ids.length) return;
   await simUi.start(uri, false, ids);
 }
 
@@ -442,4 +449,5 @@ exports.traceDisconnected = traceDisconnected;
 exports.traceNewRun = traceNewRun;
 exports.cmdChooseProbes = cmdChooseProbes;
 exports.cmdStartTrace = cmdStartTrace;
+exports.pickTracePoints = pickTracePoints;
 exports.cmdExportReplay = cmdExportReplay;

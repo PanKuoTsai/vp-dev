@@ -96,13 +96,12 @@ async function cmdSaveCheckpoint() {
   else if (pick === 'Details') out.show(true);
 }
 
-async function cmdStartFromCheckpoint(arg) {
-  const uri = await platformFiles.pickPlatform(arg);
-  if (!uri) return;
+/** A checkpoint of the platform, chosen by the user: { dir, manifest }, or undefined (cancelled, or none saved yet). */
+async function pickCheckpoint(uri) {
   const found = checkpoint.list(checkpoint.rootFor(uri.fsPath), uri.fsPath);
   if (!found.length) {
     vscode.window.showInformationMessage(`No checkpoints of ${path.basename(uri.fsPath)} yet. Start the simulation, bring the guest to the point you want, and run "VP Studio: Save Checkpoint…".`);
-    return;
+    return undefined;
   }
   const pick = await vscode.window.showQuickPick(found.map((c) => ({
     label: c.manifest.name,
@@ -110,17 +109,25 @@ async function cmdStartFromCheckpoint(arg) {
     detail: `saved ${new Date(c.manifest.created).toLocaleString()} · ${checkpoint.fmtSize(checkpoint.diskUsage(c.dir))}`,
     c,
   })), { title: `Start ${path.basename(uri.fsPath, common.SUFFIX)} from a checkpoint`, placeHolder: 'The guest goes on from where the checkpoint was saved; its disk images are copied first' });
-  if (!pick) return;
+  return pick ? { dir: pick.c.dir, manifest: pick.c.manifest } : undefined;
+}
+
+async function cmdStartFromCheckpoint(arg) {
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const restore = await pickCheckpoint(uri);
+  if (!restore) return;
   // Probes and exception recording come with every start (vpStudio.probes.insertAll, vpStudio.exceptions.record).
   const extras = await common.pickMany([
     { label: 'Target debug port', id: 'debug', description: 'to attach a debugger' },
     { label: 'Profiling', id: 'profile', description: 'samples where the CPUs spend their instructions' },
     { label: 'Function trace', id: 'ftrace', description: 'records calls and returns while you record (slower)' },
-  ], { title: `Start from ${pick.c.manifest.name}: also turn on…`, placeHolder: 'Choose any, or none and press Enter to just start' });
+  ], { title: `Start from ${restore.manifest.name}: also turn on…`, placeHolder: 'Choose any, or none and press Enter to just start' });
   if (!extras) return;
   const on = (id) => extras.some((x) => x.id === id);
-  await simUi.start(uri, on('debug'), [], { restore: { dir: pick.c.dir, manifest: pick.c.manifest }, profile: on('profile'), ftrace: on('ftrace') });
+  await simUi.start(uri, on('debug'), [], { restore, profile: on('profile'), ftrace: on('ftrace') });
 }
 
 exports.cmdSaveCheckpoint = cmdSaveCheckpoint;
 exports.cmdStartFromCheckpoint = cmdStartFromCheckpoint;
+exports.pickCheckpoint = pickCheckpoint;

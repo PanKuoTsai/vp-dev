@@ -39,7 +39,7 @@ async function cmdExportKit(arg) {
   if (!loaded) return;
   let p;
   try {
-    p = kit.plan(loaded.data, uri.fsPath, { catalog: catalogUi.catalog(), pinFile: path.join(common.ROOT, 'qbox.pin.json'), bundledTypes: catalogUi.BUNDLED.map((b) => b.type) });
+    p = kit.plan(loaded.data, uri.fsPath, { catalog: catalogUi.catalog(), pinFile: path.join(common.ROOT, 'qbox.pin.json') });
   } catch (e) {
     vscode.window.showErrorMessage(`Cannot make a kit of ${path.basename(uri.fsPath)}: ${e.message}`);
     return;
@@ -157,13 +157,6 @@ async function cmdOpenKit(arg) {
   }
   // What the receiver has to build or add.
   const cat = catalogUi.catalog();
-  for (const t of r.manifest.bundled || []) {
-    const b = catalogUi.BUNDLED.find((x) => x.type === t);
-    if (b && !fs.existsSync(catalogUi.bundledCatalogFile(b))) {
-      vscode.window.showInformationMessage(`The platform uses ${t}, which has not been built on this machine yet.`, `Build ${b.title}`)
-        .then((x) => x && vscode.commands.executeCommand(b.command));
-    }
-  }
   for (const m of r.manifest.models || []) {
     const spec = path.join(r.dir, ...m.spec.split('/'));
     if (cat && cat.modules && cat.modules[m.name]) continue;

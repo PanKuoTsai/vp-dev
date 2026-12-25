@@ -54,10 +54,9 @@ test('debug port (G-13): module wiring for the Ubuntu example and the OpenOCD co
   assert.strictEqual(t.bus, 'router');
   assert.strictEqual(t.qemu, 'qemu_inst');
   assert.deepStrictEqual(t.problems, []);
-  // QBox's vp_debug_dap component (agent 0.14.0): no dylib, QBox finds it by the type name.
+  // QBox's debug_dap component: no dylib, QBox finds it by the type name.
   const m = dd.dapModule(d, 3335);
   assert.strictEqual(m.dylib, undefined);
-  assert.strictEqual(dd.dapModule(d, 3335, '/x/vp_sim_agent').dylib, '/x/vp_sim_agent'); // agent 0.13.0 carried it
   // qemu: the cores' QEMU instance by its SystemC name, for core debug.
   assert.deepStrictEqual(m.params, { port: 3335, cpus: 8, midr: 0x414FD0B1, qemu: 'platform.qemu_inst' });
   assert.deepStrictEqual(m.ports.mem, { bind: 'router.target_socket' });
@@ -82,17 +81,11 @@ test('debug port (G-13): module wiring for the Ubuntu example and the OpenOCD co
   assert.strictEqual(dd.dapModule(d3, 1).params.qemu, undefined);
   // No Arm CPU: nothing to halt.
   assert.throws(() => dd.dapModule({ schemaVersion: '0.1', name: 'x', modules: { ram: { type: 'gs_memory' } } }, 1), /no Arm CPU/);
-  // Where the probes come from, by agent version: QBox's components from 0.14.0, the agent's library before.
-  const at = (v) => trace.probeLibraries(v, '/x/vp_sim_agent', require('../lib/setup/pin').versionAtLeast);
-  assert.deepStrictEqual(at('0.14.0'), { probes: 'probes', dap: null, types: { tracer: 'tracer', signal: 'signal_tracer', dap: 'debug_dap' }, inQbox: true, files: ['probes.so', 'debug_dap.so'] });
-  assert.deepStrictEqual(at('0.13.0'), { probes: '/x/vp_sim_agent', dap: '/x/vp_sim_agent', types: { tracer: 'vp_tracer', signal: 'vp_signal_tracer', dap: 'vp_debug_dap' }, inQbox: false, files: [] });
-  const t2 = trace.traceOptions(d, ['pl011_uart_0.target_socket'], at('0.14.0').probes);
+  // Where the probes come from: QBox's components.
+  const libs = trace.probeLibraries();
+  assert.deepStrictEqual(libs, { probes: 'probes', dap: null, types: { tracer: 'tracer', signal: 'signal_tracer', dap: 'debug_dap' }, inQbox: true, files: ['probes.so', 'debug_dap.so'] });
+  const t2 = trace.traceOptions(d, ['pl011_uart_0.target_socket'], libs.probes);
   assert.ok(core.generate(d, { extraModules: t2.extraModules, portOverrides: t2.portOverrides }).includes('moduletype = "tracer"; dylib_path = "probes";'));
-  // An agent up to 0.13.0 carries the old type names in its own library.
-  const t3 = trace.traceOptions(d, ['pl011_uart_0.target_socket'], at('0.13.0').probes, undefined, { types: at('0.13.0').types });
-  assert.deepStrictEqual([t3.extraModules[0].type, t3.extraModules[0].dylib], ['vp_tracer', '/x/vp_sim_agent']);
-  assert.deepStrictEqual(at('0.13.0').types, { tracer: 'vp_tracer', signal: 'vp_signal_tracer', dap: 'vp_debug_dap' });
-  assert.strictEqual(dd.dapModule(d, 1, at('0.13.0').dap, at('0.13.0').types.dap).type, 'vp_debug_dap');
   // The OpenOCD configuration matches the model's map.
   const cfg = dd.openocdConfig({ port: 3335, cpus: 2, platform: 'ubuntu-aarch64' });
   assert.ok(cfg.includes('remote_bitbang port 3335'));

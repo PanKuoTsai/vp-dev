@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.28",
+  "version": "0.2.29",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -30,6 +30,7 @@
     "commands": [
       { "command": "vpStudio.generate", "title": "Generate Lua Configuration", "category": "VP Studio", "icon": "$(file-code)" },
       { "command": "vpStudio.start", "title": "Start Simulation", "category": "VP Studio", "icon": "$(play)" },
+      { "command": "vpStudio.startWith", "title": "Start Simulation with Options…", "category": "VP Studio", "icon": "$(run-all)" },
       { "command": "vpStudio.startDebug", "title": "Start Simulation with Target Debug Port", "category": "VP Studio", "icon": "$(debug-alt)" },
       { "command": "vpStudio.startTrace", "title": "Start Simulation with Tracing…", "category": "VP Studio", "icon": "$(pulse)" },
       { "command": "vpStudio.showTrace", "title": "Show Transaction Trace", "category": "VP Studio", "icon": "$(list-flat)" },
@@ -103,6 +104,7 @@
     ],
     "submenus": [
       { "id": "vpStudio.menu", "label": "VP Studio", "icon": "$(circuit-board)" },
+      { "id": "vpStudio.menu.performance", "label": "Performance" },
       { "id": "vpStudio.menu.simulation", "label": "Simulation" },
       { "id": "vpStudio.menu.analysis", "label": "Analysis" },
       { "id": "vpStudio.menu.debug", "label": "Debug" },
@@ -116,21 +118,24 @@
     },
     "menus": {
       "vpStudio.menu": [
-        { "submenu": "vpStudio.menu.simulation", "group": "1_groups@1" },
-        { "submenu": "vpStudio.menu.analysis", "group": "1_groups@2" },
-        { "submenu": "vpStudio.menu.debug", "group": "1_groups@3" },
-        { "submenu": "vpStudio.menu.platform", "group": "1_groups@4" },
-        { "submenu": "vpStudio.menu.models", "group": "1_groups@5" },
-        { "submenu": "vpStudio.menu.setup", "group": "1_groups@6" }
+        { "submenu": "vpStudio.menu.performance", "group": "1_groups@1" },
+        { "submenu": "vpStudio.menu.simulation", "group": "1_groups@2" },
+        { "submenu": "vpStudio.menu.analysis", "group": "1_groups@3" },
+        { "submenu": "vpStudio.menu.debug", "group": "1_groups@4" },
+        { "submenu": "vpStudio.menu.platform", "group": "1_groups@5" },
+        { "submenu": "vpStudio.menu.models", "group": "1_groups@6" },
+        { "submenu": "vpStudio.menu.setup", "group": "1_groups@7" }
+      ],
+      "vpStudio.menu.performance": [
+        { "command": "vpStudio.perf.run", "group": "1_section@1" },
+        { "command": "vpStudio.perf.sweep", "group": "1_section@2" },
+        { "command": "vpStudio.perf.newSweep", "group": "2_section@1" },
+        { "command": "vpStudio.perf.open", "group": "2_section@2" },
+        { "command": "vpStudio.perf.createExample", "group": "2_section@3" }
       ],
       "vpStudio.menu.simulation": [
         { "command": "vpStudio.start", "when": "!vpStudio.running", "group": "1_section@1" },
-        { "command": "vpStudio.startDebug", "when": "!vpStudio.running", "group": "1_section@2" },
-        { "command": "vpStudio.startTrace", "when": "!vpStudio.running", "group": "1_section@3" },
-        { "command": "vpStudio.startProfile", "when": "!vpStudio.running", "group": "1_section@4" },
-        { "command": "vpStudio.startFtrace", "when": "!vpStudio.running", "group": "1_section@5" },
-        { "command": "vpStudio.startOpenOcd", "when": "!vpStudio.running && vpStudio.localSim", "group": "1_section@6" },
-        { "command": "vpStudio.startFromCheckpoint", "when": "!vpStudio.running && vpStudio.localSim", "group": "1_section@7" },
+        { "command": "vpStudio.startWith", "when": "!vpStudio.running", "group": "1_section@2" },
         { "command": "vpStudio.pause", "when": "vpStudio.agentConnected && !vpStudio.paused", "group": "2_section@1" },
         { "command": "vpStudio.continue", "when": "vpStudio.paused", "group": "2_section@2" },
         { "command": "vpStudio.runFor", "when": "vpStudio.agentConnected", "group": "2_section@3" },
@@ -147,16 +152,11 @@
         { "command": "vpStudio.ftrace.record", "when": "vpStudio.agentConnected", "group": "3_section@1" },
         { "command": "vpStudio.ftrace.save", "when": "vpStudio.agentConnected", "group": "3_section@2" },
         { "command": "vpStudio.ftrace.convert", "group": "3_section@3" },
-        { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug", "group": "4_section@1" },
-        { "command": "vpStudio.perf.run", "group": "5_section@1" },
-        { "command": "vpStudio.perf.sweep", "group": "5_section@2" },
-        { "command": "vpStudio.perf.newSweep", "group": "5_section@3" },
-        { "command": "vpStudio.perf.open", "group": "5_section@4" },
-        { "command": "vpStudio.perf.createExample", "group": "5_section@5" }
+        { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug", "group": "4_section@1" }
       ],
       "vpStudio.menu.debug": [
         { "command": "vpStudio.addDebugConfigurations", "group": "1_section@1" },
-        { "command": "vpStudio.thirdPartyDebuggers", "group": "1_section@2" },
+        { "command": "vpStudio.thirdPartyDebuggers", "when": "vpStudio.experimental", "group": "1_section@2" },
         { "command": "vpStudio.debugLayout", "group": "2_section@1" },
         { "command": "vpStudio.showCpuRegisters", "group": "2_section@2" },
         { "command": "vpStudio.showDisassembly", "group": "2_section@3" },
@@ -187,7 +187,7 @@
       ],
       "vpStudio.menu.models": [
         { "command": "vpStudio.newModel", "group": "1_section@1" },
-        { "command": "vpStudio.importIpxact", "group": "1_section@2" },
+        { "command": "vpStudio.importIpxact", "when": "vpStudio.experimental", "group": "1_section@2" },
         { "command": "vpStudio.generateModel", "group": "2_section@1" },
         { "command": "vpStudio.buildModel", "group": "2_section@2" },
         { "command": "vpStudio.remote.buildModel", "group": "2_section@3" }
@@ -245,11 +245,11 @@
         { "command": "vpStudio.showPlatform", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "vpStudio@2" },
         { "command": "vpStudio.generateDeviceTree", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "vpStudio@3" },
         { "command": "vpStudio.exportKit", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "vpStudio@4" },
-        { "command": "vpStudio.startFromCheckpoint", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "vpStudio@5" },
-        { "command": "vpStudio.thirdPartyDebuggers", "when": "resourceFilename =~ /\\.platform\\.json$/", "group": "vpStudio@6" },
+        { "command": "vpStudio.startWith", "when": "resourceFilename =~ /\\.platform\\.json$/ && !vpStudio.running", "group": "vpStudio@5" },
+        { "command": "vpStudio.thirdPartyDebuggers", "when": "resourceFilename =~ /\\.platform\\.json$/ && vpStudio.experimental", "group": "vpStudio@6" },
         { "command": "vpStudio.openKit", "when": "resourceFilename =~ /\\.(tar\\.gz|tgz)$/", "group": "vpStudio@1" },
         { "command": "vpStudio.buildModel", "when": "resourceFilename =~ /\\.model\\.json$/", "group": "vpStudio@1" },
-        { "command": "vpStudio.importIpxact", "when": "resourceExtname == .xml", "group": "vpStudio@1" },
+        { "command": "vpStudio.importIpxact", "when": "resourceExtname == .xml && vpStudio.experimental", "group": "vpStudio@1" },
         { "command": "vpStudio.ftrace.convert", "when": "resourceExtname == .vpft", "group": "vpStudio@1" }
       ],
       "editor/context": [
@@ -267,6 +267,10 @@
         { "command": "vpStudio.ftrace.record", "when": "vpStudio.agentConnected" },
         { "command": "vpStudio.ftrace.save", "when": "vpStudio.agentConnected" },
         { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug" },
+        { "command": "vpStudio.startWith", "when": "!vpStudio.running" },
+        { "command": "vpStudio.startOpenOcd", "when": "vpStudio.experimental" },
+        { "command": "vpStudio.thirdPartyDebuggers", "when": "vpStudio.experimental" },
+        { "command": "vpStudio.importIpxact", "when": "vpStudio.experimental" },
         { "command": "vpStudio.copyParam", "when": "false" },
         { "command": "vpStudio.setParam", "when": "false" },
         { "command": "vpStudio.setRegister", "when": "false" },
@@ -354,6 +358,11 @@
           "type": "boolean",
           "default": false,
           "description": "Open the platform view beside the platform JSON (split editor) instead of as a full-width tab. Full width shows the module list, block diagram and inspector together; beside keeps the JSON in view while editing. In full width, \"Show in JSON\" and double-click open the JSON beside the view."
+        },
+        "vpStudio.experimental": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show the features that are kept but no longer worked on or tested: the OpenOCD debug port (a choice of \"Start Simulation with Options…\"), \"Third-Party Debugger Setup…\" and \"Import IP-XACT…\"."
         },
         "vpStudio.probes.insertAll": {
           "type": "boolean",

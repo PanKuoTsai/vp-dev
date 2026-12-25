@@ -1,5 +1,5 @@
 'use strict';
-// Building: the Build QBox view (QBox builds the sim agent too), the bundled modules and wizard models.
+// Building: the Build QBox view (QBox builds the sim agent too) and wizard models.
 const vscode = require('vscode');
 const path = require('path');
 const fs = require('fs');
@@ -11,11 +11,9 @@ const pin = require('../lib/setup/pin');
 const shared = require('./shared');
 const common = require('./common');
 const catalogUi = require('./catalogUi');
-const platformFiles = require('./platformFiles');
 const modelUi = require('./modelUi');
 const simUi = require('./simUi');
 const remoteUi = require('./remoteUi');
-const platformView = require('./platformView');
 const menuUi = require('./menuUi');
 
 /** QBox build folder of the configured simulator (where compile_commands.json is). */
@@ -23,27 +21,6 @@ function qboxBuildDir() {
   const { exePath } = simUi.simulatorPath(undefined);
   const where = pin.qboxSourceOf(exePath);
   return where ? where.build : path.dirname(exePath);
-}
-
-/**
- * Run a build script of VP Studio (tools/<dir>/build.sh) against the user's
- * QBox build in a terminal task. Returns the exit code, or undefined when there
- * is no QBox build to build against.
- */
-async function runToolBuild(title, dir, extraArgs = [], env = {}) {
-  const build = qboxBuildDir();
-  if (!fs.existsSync(path.join(build, 'compile_commands.json'))) {
-    vscode.window.showErrorMessage(`Building the ${title} needs a QBox build: no compile_commands.json in ${build}. Build QBox, or set "vpStudio.executable" to its platforms-vp.`);
-    return undefined;
-  }
-  const script = path.join(common.ROOT, 'tools', dir, 'build.sh');
-  const task = new vscode.Task({ type: 'shell', tool: dir }, vscode.TaskScope.Workspace, `Build ${title}`, 'VP Studio',
-    new vscode.ShellExecution('bash', [script, build, ...extraArgs], { cwd: common.taskCwd(build), env: Object.assign({ VP_QBOX_CATALOG: catalogUi.catalogToolPath() }, env) }), []);
-  task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, clear: true };
-  const exec = await vscode.tasks.executeTask(task);
-  return new Promise((resolve) => {
-    const sub = vscode.tasks.onDidEndTaskProcess((e) => { if (e.execution === exec) { sub.dispose(); resolve(e.exitCode); } });
-  });
 }
 
 const qboxRun = { running: false, last: null };
@@ -289,18 +266,6 @@ async function qboxBuild(opts = {}) {
   qboxPost();
 }
 
-/** Build a module library that comes with VP Studio (tools/<dir>/build.sh) against the user's QBox. */
-async function cmdBuildBundled(b) {
-  const build = qboxBuildDir();
-  const code = await runToolBuild(b.title, b.dir, ['--out', catalogUi.buildDir(b.dir)]);
-  if (code === undefined) return;
-  shared.mergedCache = null;
-  vscode.workspace.textDocuments.forEach(platformFiles.refreshDiagnostics);
-  for (const [key, panel] of common.panels) platformView.renderPanel(vscode.Uri.parse(key), panel);
-  if (code === 0) vscode.window.showInformationMessage(`Built the ${b.title} (${b.type}) for ${build}. Platforms can use type "${b.type}"; no "dylib" is needed.`);
-  else vscode.window.showErrorMessage(`Building the ${b.title} failed (exit code ${code}); see the terminal.`);
-}
-
 async function cmdBuildModel(arg) {
   const uri = await modelUi.pickModel(arg);
   if (!uri) return;
@@ -331,5 +296,4 @@ async function cmdBuildModel(arg) {
 }
 
 exports.cmdBuildQbox = cmdBuildQbox;
-exports.cmdBuildBundled = cmdBuildBundled;
 exports.cmdBuildModel = cmdBuildModel;

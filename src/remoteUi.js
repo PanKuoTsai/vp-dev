@@ -57,9 +57,6 @@ function localRootFor(uri) {
   return folder ? folder.uri.fsPath : path.dirname(uri.fsPath);
 }
 
-/** Where a library VP Studio builds lives on the remote host (without .so). */
-const remoteLib = (homeDir, dir, name) => `${remote.remoteBuildDir(homeDir, dir)}/${name}`;
-
 /**
  * Start Simulation on the remote host: generate here, check and upload the
  * files there, run the simulator in ssh -tt, forward the agent, gdb and host
@@ -106,7 +103,6 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
       // The probes are QBox components from sim agent 0.14.0: the build must have them.
       checks.push({ local: '', remote: `${rc.buildDir}/probes.so`, role: 'qbox:probes.so' });
     }
-    for (const b of catalogUi.BUNDLED) checks.push({ local: '', remote: remoteLib(homeDir, b.dir, b.type) + '.so', role: 'bundled', type: b.type });
     const state = await remote.checkFiles(rc, checks);
     const get = (role) => state.find((x) => x.role === role);
     // A QBox or build folder given for the simulator (no build next to it): find the program, offer to fix the setting.
@@ -218,17 +214,11 @@ async function startRemote(uri, rc, debug, traceIds, opts) {
     const added = simUi.addAgentOptions(options, platform, { agentLib, agentVersion, agentPort: remotePorts['@agent'], traceIds, opts, hasQboxFile: qboxFile });
     if (!added) return;
     const { probeIds, recording, buses } = added;
-    // Libraries VP Studio builds: the remote builds (a platform's own dylib wins in the generator).
-    const libraries = {};
-    for (const b of catalogUi.BUNDLED) {
-      const st = state.find((x) => x.role === 'bundled' && x.type === b.type);
-      if (st && st.state !== 'missing') libraries[b.type] = remoteLib(homeDir, b.dir, b.type);
-    }
     // Models built in the workspace: their library on the remote host is the
     // same place under remote.root (Build Model on Remote Host builds it there).
     const modelLibs = {};
     for (const [type, lib] of Object.entries(models.libraries(catalogUi.catalog()))) modelLibs[type] = remote.mapPath(localRoot, rc.root, lib) || lib;
-    const r = await platformFiles.generateText(uri, Object.assign(options, { libraries: Object.assign(modelLibs, libraries) }));
+    const r = await platformFiles.generateText(uri, Object.assign(options, { libraries: modelLibs }));
     if (!r) return;
     // Local absolute paths (models next to the platform, this machine's builds) become the remote ones.
     const lua = remote.mapText(remote.mapText(r.lua, localRoot, rc.root), catalogUi.buildDir(), `${homeDir}/.vp-studio/build`);
@@ -280,25 +270,6 @@ async function uploadBuildSources(rc, homeDir, dirs) {
   }
   const tmp = path.join(os.tmpdir(), `vp-studio-src-${process.pid}-${Date.now()}.tar.gz`);
   await remote.uploadTree(rc, entries, `${homeDir}/.vp-studio/src`, require('../lib/setup/tar').write, tmp);
-}
-
-/** Build a module library that comes with VP Studio (catalogUi.BUNDLED) on the remote host against its QBox, in a terminal task. */
-async function cmdRemoteBuild(what) {
-  let rc = remoteSettings();
-  if (!rc) { vscode.window.showWarningMessage('Set "vpStudio.remote.host" first (or run "VP Studio: Select Simulation Host…").'); return; }
-  const homeDir = await remoteHomeOf(rc);
-  rc = await remoteBuildReady(rc, `Building ${what}`);
-  if (!rc) return;
-  const dirs = [what, 'qbox-catalog'];
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Sending the build sources to ${rc.host}` }, () => uploadBuildSources(rc, homeDir, dirs));
-  const src = `${homeDir}/.vp-studio/src/tools/${what}/build.sh`;
-  const out = remote.remoteBuildDir(homeDir, what);
-  const env = `VP_QBOX_CATALOG=${remote.shq(remote.remoteBuildDir(homeDir, 'qbox-catalog') + '/qbox-catalog')}`;
-  const cmd = `${env} bash ${remote.shq(src)} ${remote.shq(rc.buildDir)} --out ${remote.shq(out)}`;
-  const title = (catalogUi.BUNDLED.find((b) => b.dir === what) || { title: what }).title;
-  const code = await runRemoteTask(rc, `remote-${what}`, `Build ${title} on ${rc.host}`, cmd);
-  if (code === 0) vscode.window.showInformationMessage(`Built the ${title} on ${rc.host} (${out}). Remote simulations use it.`);
-  else vscode.window.showErrorMessage(`Building the ${title} on ${rc.host} failed (exit code ${code}); see the terminal.`);
 }
 
 /**
@@ -414,7 +385,6 @@ async function cmdCheckRemote() {
     { remote: `${path.posix.dirname(rc.buildDir)}/systemc-components/sim_agent/CMakeLists.txt`, what: 'VP Studio branch of QBox (systemc-components/sim_agent)' },
     { remote: agentNew + '.so', what: 'sim agent (built with the VP Studio branch of QBox)' },
     { remote: agentOld + '.so', what: 'sim agent of an older VP Studio', optional: true },
-    ...catalogUi.BUNDLED.map((b) => ({ remote: remoteLib(homeDir, b.dir, b.type) + '.so', what: `${b.title} (optional)` })),
   ];
   const st = await remote.checkFiles(rc, checks.map((x) => ({ local: '', remote: x.remote })));
   const newAgent = st[3].state !== 'missing';
@@ -512,7 +482,6 @@ exports.needHost = needHost;
 exports.localOnly = localOnly;
 exports.remoteSettings = remoteSettings;
 exports.startRemote = startRemote;
-exports.cmdRemoteBuild = cmdRemoteBuild;
 exports.cmdRemoteBuildModel = cmdRemoteBuildModel;
 exports.cmdCheckRemote = cmdCheckRemote;
 exports.cmdSelectHost = cmdSelectHost;

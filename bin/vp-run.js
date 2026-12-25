@@ -20,7 +20,6 @@ const ROOT = path.join(__dirname, '..');
 /** "module: message", unless the message already starts with the module. */
 const where = (p) => (p.module && !String(p.message).startsWith(p.module + ':') ? `${p.module}: ${p.message}` : p.message);
 const EXIT = { PASS: 0, FAIL: 1, SIM: 2, SETUP: 3 };
-const BUNDLED = []; // module libraries that come with VP Studio: none in this version
 
 const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --export-kit OUT.tar.gz [kit options] <platform.json>
@@ -297,9 +296,9 @@ async function exportKitCmd(o, log) {
   let catalog;
   try {
     const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8'));
-    catalog = launch.catalogWithLocal(base, { bundled: BUNDLED, dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(path.resolve(o.qbox), platformFile) }).catalog;
+    catalog = launch.catalogWithLocal(base, { dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(path.resolve(o.qbox), platformFile) }).catalog;
   } catch (e) { /* models are then found through dylib only */ }
-  const p = kit.plan(doc, platformFile, { catalog, pinFile: path.join(ROOT, 'qbox.pin.json'), bundledTypes: BUNDLED.map((b) => b.type) });
+  const p = kit.plan(doc, platformFile, { catalog, pinFile: path.join(ROOT, 'qbox.pin.json') });
   for (const m of p.missing) log(`${o.allowMissing ? 'warning: ' : ''}not found: ${m.ref} (${m.file})`);
   if (p.missing.length && !o.allowMissing) {
     log('add the files, or export without them with --allow-missing');
@@ -390,7 +389,7 @@ function perfSetup(o, platformFile, log) {
   let catalog;
   try {
     const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8'));
-    catalog = launch.catalogWithLocal(base, { bundled: BUNDLED, dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(qbox, platformFile) }).catalog;
+    catalog = launch.catalogWithLocal(base, { dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(qbox, platformFile) }).catalog;
   } catch (e) {
     log(`warning: no component catalog (${e.message}); module types are not checked`);
   }
@@ -518,7 +517,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   let catalog;
   try {
     const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8'));
-    catalog = launch.catalogWithLocal(base, { bundled: BUNDLED, dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(qbox, platformFile) }).catalog;
+    catalog = launch.catalogWithLocal(base, { dirs: launch.buildDirs(ROOT), modelSpecs: modelSpecsFor(qbox, platformFile) }).catalog;
   } catch (e) {
     log(`warning: no component catalog (${e.message}); module types are not checked`);
   }
@@ -624,7 +623,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   if (agent.lib && o.probes) {
     const version = pin.agentVersion(agent.lib + '.so');
     const trace = require('../lib/analysis/trace');
-    const libs = trace.probeLibraries(version, agent.lib, pin.versionAtLeast);
+    const libs = trace.probeLibraries();
     const build = path.dirname(exe);
     if (libs.inQbox && !fs.existsSync(path.join(build, 'probes.so'))) {
       log(`--probes: QBox's build (${build}) has no probes.so; build it there: cmake --build ${build} --target probes`);

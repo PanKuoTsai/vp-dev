@@ -64,16 +64,21 @@ async function cmdThirdPartyDebuggers(arg) {
 }
 
 /** Start Simulation with OpenOCD Port (G-13): the JTAG debug port on a free TCP port. */
+/** The OpenOCD debug port for a start: { port }, or undefined after saying why the platform cannot have one. */
+async function openOcdOption(uri) {
+  let data;
+  try { data = JSON.parse((await vscode.workspace.openTextDocument(uri)).getText()); } catch (e) { vscode.window.showErrorMessage(`Cannot read the platform: ${e.message}`); return undefined; }
+  const t = debugdap.targets(data);
+  const blocking = t.problems.filter((p) => !/different routers/.test(p));
+  if (blocking.length) { vscode.window.showErrorMessage(`Cannot add the OpenOCD debug port: ${blocking.join(' ')}`); return undefined; }
+  return { port: await simagent.freePort() };
+}
+
 async function cmdStartOpenOcd(arg) {
   const uri = await platformFiles.pickPlatform(arg);
   if (!uri) return;
-  let data;
-  try { data = JSON.parse((await vscode.workspace.openTextDocument(uri)).getText()); } catch (e) { vscode.window.showErrorMessage(`Cannot read the platform: ${e.message}`); return; }
-  const t = debugdap.targets(data);
-  const blocking = t.problems.filter((p) => !/different routers/.test(p));
-  if (blocking.length) { vscode.window.showErrorMessage(`Cannot add the OpenOCD debug port: ${blocking.join(' ')}`); return; }
-  const port = await simagent.freePort();
-  await simUi.start(uri, false, [], { openocd: { port } });
+  const openocd = await openOcdOption(uri);
+  if (openocd) await simUi.start(uri, false, [], { openocd });
 }
 
 /** debug/<platform>.openocd.cfg next to the platform, for the running simulation's port. */
@@ -421,6 +426,7 @@ exports.cmdAddConditionalBreakpoint = cmdAddConditionalBreakpoint;
 exports.cmdDebugLayout = cmdDebugLayout;
 exports.openDisassembly = openDisassembly;
 exports.cmdStartOpenOcd = cmdStartOpenOcd;
+exports.openOcdOption = openOcdOption;
 exports.writeOpenOcdConfig = writeOpenOcdConfig;
 exports.CpuRegsView = CpuRegsView;
 exports.symbolFilesFor = symbolFilesFor;
