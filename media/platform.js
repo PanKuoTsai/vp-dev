@@ -209,7 +209,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,a,.node,.
   if(t.matches('.show-json'))return post({type:'reveal',module:t.dataset.module});
   if(t.matches('.delete-module'))return post({type:'deleteModule',module:t.dataset.module});
   if(t.matches('.connect'))return post({type:'connect',module:t.dataset.module,port:t.dataset.port});
-  if(t.matches('.unbind'))return post({type:'disconnect',module:t.dataset.module,key:t.dataset.key,scope:t.dataset.scope===''?null:t.dataset.scope});
+  if(t.matches('.unbind'))return post({type:'disconnect',module:t.dataset.module,key:t.dataset.key,scope:t.dataset.scope===''?null:t.dataset.scope,item:t.dataset.item===''||t.dataset.item===undefined?null:Number(t.dataset.item)});
   if(t.matches('.run-cmd'))return post({type:'command',command:t.dataset.command});
   const tg=e.target.closest&&e.target.closest('.sub-toggle');if(tg){e.stopPropagation();return post({type:'toggleSubsystem',module:tg.dataset.module});}
   if(t.matches('.dt-write')){const s=document.querySelector('.dt-stats');if(s)s.textContent='writing…';return post({type:'deviceTreeWrite',against:S.dt||'auto'});}

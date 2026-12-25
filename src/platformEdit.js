@@ -285,20 +285,30 @@ async function connectFlow(uri, a, portA, b) {
   }
   entry.bind = `${oInst}.${oPort}`;
 
-  const existing = connect.declared(data, D.base).find((x) => x.key === dKey && x.scope === null);
-  if (existing && existing.bind !== entry.bind) {
-    const ok = await vscode.window.showWarningMessage(`${D.base}.${dKey} is already connected to ${existing.bind}.`,
-      { modal: true, detail: `Replace that connection with ${entry.bind}?` }, 'Replace');
+  const already = connect.declared(data, D.base).filter((x) => x.key === dKey && x.scope === null);
+  const existing = already[0];
+  if (already.some((x) => x.bind === entry.bind)) return void vscode.window.setStatusBarMessage(`VP Studio: ${D.base}.${dKey} is connected to ${entry.bind} already`, 6000);
+  if (existing) {
+    // A bus's target socket can be fed by several buses (a memory controller with a port for each AXI channel).
+    const several = connect.isBus(data, D.base) && connect.isBus(data, O.base);
+    const ok = await vscode.window.showWarningMessage(`${D.base}.${dKey} is already connected to ${already.map((x) => x.bind).join(', ')}.`,
+      { modal: true, detail: several ? `Add ${entry.bind} as another connection (both reach ${D.base} at the same address), or replace what is there?` : `Replace that connection with ${entry.bind}?` },
+      ...(several ? ['Add'] : []), 'Replace');
+    if (ok === 'Add') {
+      await editPlatform(uri, (text) => connect.addBindEdit(text, D.base, dKey, entry.bind));
+      return void vscode.window.setStatusBarMessage(`VP Studio: connected ${D.base}.${dKey} → ${entry.bind} as well`, 8000);
+    }
     if (ok !== 'Replace') return;
   }
   await editPlatform(uri, (text) => connect.bindEdit(text, D.base, dKey, entry));
   vscode.window.setStatusBarMessage(`VP Studio: connected ${D.base}.${dKey} → ${entry.bind}` + (D.base !== a ? ` (written on ${D.base}, the device end)` : ''), 8000);
 }
 
-async function disconnectFlow(uri, module, key, scope) {
+async function disconnectFlow(uri, module, key, scope, which = null) {
   const loaded = await platformFiles.load(uri);
   if (!loaded) return;
-  const item = connect.declared(loaded.data, module).find((x) => x.key === key && String(x.scope) === String(scope));
+  // A port bound to several others: which is the place in its list of the one to take away.
+  const item = connect.declared(loaded.data, module).find((x) => x.key === key && String(x.scope) === String(scope) && (which === null || x.item === which));
   if (!item) return;
   await editPlatform(uri, (text) => connect.unbindEdit(text, item));
   vscode.window.setStatusBarMessage(`VP Studio: disconnected ${module}.${key} from ${item.bind}. Ctrl+Z in the JSON file undoes it.`, 8000);
@@ -449,7 +459,7 @@ async function handleFormMessage(uri, msg, reply) {
     case 'connect':
       return connectFlow(uri, String(msg.module), msg.port ? String(msg.port) : undefined, msg.peer ? String(msg.peer) : undefined);
     case 'disconnect':
-      return disconnectFlow(uri, String(msg.module), String(msg.key), msg.scope === null || msg.scope === undefined ? null : String(msg.scope));
+      return disconnectFlow(uri, String(msg.module), String(msg.key), msg.scope === null || msg.scope === undefined ? null : String(msg.scope), Number.isInteger(msg.item) ? msg.item : null);
     case 'setParam':
     case 'resetParam': {
       const name = String(msg.name);

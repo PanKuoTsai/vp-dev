@@ -298,7 +298,11 @@
       "additionalProperties": false,
       "properties": {
         "bind": {
-          "$ref": "#/definitions/bindTarget"
+          "description": "The other end, or a list of them: a port several others connect to, such as the target socket of a bus that several buses feed (a memory controller with a port for each AXI channel). Every one of them gets the port's address and size.",
+          "anyOf": [
+            { "$ref": "#/definitions/bindTarget" },
+            { "type": "array", "items": { "$ref": "#/definitions/bindTarget" }, "minItems": 1, "uniqueItems": true }
+          ]
         },
         "address": {
           "$ref": "#/definitions/integer"
