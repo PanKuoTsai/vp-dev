@@ -183,6 +183,9 @@
         + bytesText(b.minBytes) + ' to ' + bytesText(b.maxBytes) + '; ' + (b.events ? (sink ? 'ran empty ' : 'overflowed ') + full(b.events) + ' times, ' + num(b.badNs / 1000) + ' µs in all' : (sink ? 'never ran empty' : 'never overflowed')) + '.'));
     }
 
+    // perf 1.9.0: masters that work in jobs (frames), released by a period or by other masters' jobs.
+    if (s.initiators.some((g) => g.jobs)) body.appendChild(jobsTable(s.initiators.filter((g) => g.jobs), s.jobBlame));
+
     if (s.attribution && s.attribution.length) body.appendChild(whereTime(s, failing));
 
     const withHist = s.initiators.filter((g) => g.histogram);
@@ -567,6 +570,34 @@
    * Where an access of each master spends its time (perf 1.7.0): a bar split into the parts, the same parts
    * as numbers, and in words what holds up the masters that do not get what they need.
    */
+  /** The masters that work in jobs: how long a job took from its release, and from the start of its chain. */
+  function jobsTable(gens, blame) {
+    const box = el('div', {});
+    box.appendChild(el('h2', {}, 'Jobs'));
+    const us = (v) => (typeof v === 'number' ? num(Math.max(0, v) / 1000) : '–');
+    // In the order of the work: a master after those its jobs wait for.
+    const byLabel = new Map(gens.map((g) => [g.label, g]));
+    const depth = (g, seen) => ((g.jobs.after || []).reduce((d, n) => (byLabel.has(n) && !seen.includes(n) ? Math.max(d, 1 + depth(byLabel.get(n), seen.concat(n))) : d), 0));
+    gens = gens.map((g, k) => ({ g, k, d: depth(g, [g.label]) })).sort((a, b) => a.d - b.d || a.k - b.k).map((x) => x.g);
+    const released = (j) => (j.after && j.after.length ? 'after ' + j.after.join(' and ') : j.periodNs > 0 ? 'every ' + num(j.periodNs / 1000) + ' µs' : 'one after the other');
+    const anyChain = gens.some((g) => g.jobs.after && g.jobs.after.length);
+    const lateCell = (n, limit) => (limit > 0 ? (n > 0 ? el('span', { class: 'verdict failc' }, full(n) + ' late') : el('span', { class: 'verdict pass' }, 'in time')) : '–');
+    box.appendChild(hscroll(table(
+      [{ t: 'Master' }, { t: 'A job' }, { t: 'Released' }, { t: 'Done', num: 1 }, { t: 'Waits µs', num: 1 }, { t: 'Takes µs', num: 1 }, { t: 'Longest µs', num: 1 }, { t: 'Limit µs', num: 1 }, { t: '' },
+        ...(anyChain ? [{ t: 'Since its chain started, longest µs', num: 1 }, { t: 'Limit µs', num: 1 }, { t: '' }] : []), { t: 'Most waiting', num: 1 }],
+      gens.map((g) => {
+        const j = g.jobs;
+        return { cls: j.late > 0 || j.chainLate > 0 ? 'fail' : '', cells: [g.label, bytesText(j.bytes), released(j), full(j.done), us(j.waitNs.mean), us(j.timeNs.mean), us(j.timeNs.max),
+          j.deadlineNs > 0 ? us(j.deadlineNs) : '–', lateCell(j.late, j.deadlineNs),
+          ...(anyChain ? [us(j.chainNs.max), j.chainDeadlineNs > 0 ? us(j.chainDeadlineNs) : '–', lateCell(j.chainLate, j.chainDeadlineNs)] : []), full(j.maxBacklog)] };
+      }), { label: 'Jobs' })));
+    for (const b of blame || []) box.appendChild(el('p', { class: 'note failc' }, b.label + ': ' + b.text));
+    box.appendChild(el('p', { class: 'note' }, 'A job is one block of work (a frame, say). "Takes" is from its release to its last response, so the time it waited behind the job before counts; '
+      + '"Waits" is that wait alone. "Most waiting" is how many released jobs stood behind the one being worked on: more than 0 means the master does not keep up'
+      + (anyChain ? '. A job released by another master\'s job belongs to a chain: the last columns count from the release of the chain\'s first job.' : '.')));
+    return box;
+  }
+
   function whereTime(s, failing) {
     const box = el('div', {});
     box.appendChild(el('h2', {}, 'Where an access spends its time'));
@@ -594,7 +625,9 @@
     }), a.stages.find((x) => x.key === a.top).name] }));
     box.appendChild(hscroll(table(head, rows, { label: 'Where an access spends its time' })));
     box.appendChild(el('p', { class: 'note' }, 'Mean time of one access from when it was due to its response. Waiting to issue is the master waiting for a free place of its own max_outstanding; the other parts are the access in flight.'));
-    const fails = new Set(failing.map((g) => g.label));
+    // A master whose jobs are late is explained by its chain (the Jobs table), not by where one access spends its time.
+    const chained = new Set((s.jobBlame || []).map((b) => b.label));
+    const fails = new Set(failing.filter((g) => !chained.has(g.label)).map((g) => g.label));
     for (const a of s.attribution.filter((x) => fails.has(x.label))) box.appendChild(el('p', { class: 'note failc' }, a.label + ' ' + a.text + '.'));
     return box;
   }

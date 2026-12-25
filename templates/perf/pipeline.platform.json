@@ -1,0 +1,59 @@
+{
+  "$schema": "../../schemas/qbox-platform.schema.json",
+  "schemaVersion": "0.2",
+  "name": "pipeline",
+  "description": "Architecture exploration example: a video pipeline of three masters that work in jobs (frames): the decoder writes a frame every 100 us, the picture-quality engine reads it and writes its own when the decoder is done, the display path reads that one. A CPU cluster competes for the same DDR channel. A stage that falls behind holds up the ones after it; pipeline-cpu.perfsweep.json shows when the frames start to come late.",
+
+  "platform": {
+    "moduletype": "Container",
+    "params": { "quantum_ns": 1000 }
+  },
+
+  "modules": {
+    "vdec": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "Video decoder: writes a frame of 128 KiB every 100 us, for 2 ms (20 frames).",
+      "params": { "address": "0x0", "size": "0x2000000", "pattern": "sequential", "read_ratio": 0, "burst_bytes": 256, "max_outstanding": 4, "job_bytes": 131072, "job_period_ns": 100000, "job_deadline_ns": 100000, "duration_ns": 2000000 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "pq": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "Picture quality: when the decoder has finished a frame it reads it and writes the processed one (256 KiB moved), after 2 us of its own work.",
+      "params": { "address": "0x2000000", "size": "0x2000000", "pattern": "sequential", "read_ratio": 0.5, "burst_bytes": 64, "max_outstanding": 8, "seed": 2, "job_bytes": 262144, "after": "vdec", "job_delay_ns": 2000 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "display": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "Display path: reads each processed frame. A frame must be read 200 us after the decoder started on it (two frame times), or it is shown late.",
+      "params": { "address": "0x4000000", "size": "0x2000000", "pattern": "sequential", "burst_bytes": 64, "max_outstanding": 16, "job_bytes": 131072, "after": "pq", "chain_deadline_ns": 200000 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "cpu": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "CPU cluster: cache-line misses to random addresses, 70% reads, as many as max_outstanding allows.",
+      "params": { "address": "0x10000000", "size": "0x10000000", "pattern": "random", "read_ratio": 0.7, "burst_bytes": 64, "max_outstanding": 4, "count": 0, "duration_ns": 2000000, "seed": 3 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "bus": {
+      "type": "at_bus",
+      "dylib": "perf",
+      "params": { "clock_mhz": 1000, "data_bytes": 16, "latency_cycles": 2, "arbitration": "round_robin", "target_queue": 8 }
+    },
+    "ddr": {
+      "type": "dram_ctrl",
+      "dylib": "perf",
+      "description": "One DDR4-3200 channel, 64-bit, 16 banks, 8 KiB pages.",
+      "params": { "clock_mhz": 1600, "data_bytes": 8, "banks": 16, "row_bytes": 8192, "tRCD": 22, "tCL": 22, "tRP": 22, "scheduler": "fr_fcfs" },
+      "ports": { "target_socket": { "address": "0x0", "size": "0x40000000", "bind": "bus.initiator_socket" } }
+    },
+    "stats": {
+      "type": "perf_stats",
+      "dylib": "perf",
+      "params": { "output": "pipeline.perf.json" }
+    }
+  }
+}

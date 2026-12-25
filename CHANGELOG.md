@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.35（2026-12-26）
+
+### 新增
+
+- **任務相依的流量（需要 QBox 的 perf 1.9.0）**：`traffic_gen` 可以用「工作」為單位（`job_bytes`，一張畫面或一個 slice 的 bytes）。工作由週期放出（`job_period_ns`），或等別的 master 的工作做完才放出（`after`，寫模組名稱或 label，多個以 `;` 分隔），所以可以寫出管線：解碼器寫完一張，畫質引擎才讀；畫質引擎寫完，顯示才讀。上游被別的流量拖慢時，下游跟著晚，這是原本各自照速率送的流量看不到的。`job_deadline_ns`（一個工作從放出到做完的期限）與 `chain_deadline_ns`（從鏈的第一個工作放出算起的期限）超過就不合格；另有 `job_delay_ns`、`job_count`。
+- Performance 面板多一張 **Jobs** 表，依管線順序列出每個 master：一個工作多大、由什麼放出、做了幾個、等待與完成的時間、期限與遲到數、從鏈起點算的最長時間、最多積了幾個工作。有工作遲到時，表下方指出是鏈上的哪一級拖住的（`vp-run --perf` 也印出同一句）。
+- 新指標：`initiators.<名稱>.jobs.timeNs.max`、`.jobs.chainNs.max`、`.jobs.maxBacklog`、`.jobs.late` 等，可以用在掃描的 `metrics` 與 `checks`。
+- 平台檢查：`after` 寫了不存在的名稱、對象沒有 `job_bytes`、同時寫了 `job_period_ns`、或繞回自己，都在執行前報錯。
+- 範例 `pipeline.platform.json` 與 `pipeline-cpu.perfsweep.json`（Create Performance Example 會一起建立）：vdec、pq、display 三級與一個搶同一個 DDR 通道的 CPU。CPU 在途 4 到 32 筆時每張畫面都準時；64 筆時 pq 跟不上、積了 6 張，display 的 20 張全部遲到，而三級的平均頻寬幾乎沒變。
+
 ## 0.2.34（2026-12-26）
 
 ### 新增

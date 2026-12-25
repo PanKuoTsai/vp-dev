@@ -25743,6 +25743,12 @@
             "description": "First address of the range the accesses fall in"
           },
           {
+            "name": "after",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "Masters whose jobs release this one's, by module name or label, separated by ';': a job is released each time every one of them has finished one more job"
+          },
+          {
             "name": "buffer_bytes",
             "type": "unsigned long",
             "default": 0,
@@ -25753,6 +25759,12 @@
             "type": "unsigned int",
             "default": 64,
             "description": "Bytes per access"
+          },
+          {
+            "name": "chain_deadline_ns",
+            "type": "double",
+            "default": 0,
+            "description": "A job must be done this long after the first job of its chain was released (the job that, through after, led to it); a later one fails the check (0: no limit)"
           },
           {
             "name": "count",
@@ -25777,6 +25789,36 @@
             "type": "bool",
             "default": true,
             "description": "false: the master is off; it issues nothing and its needs are not checked (a use case without it)"
+          },
+          {
+            "name": "job_bytes",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Work in jobs of this many bytes (a frame, a slice): the accesses of a job are issued at rate_mbps, or as fast as max_outstanding allows, and the job is done with its last response (0: no jobs)"
+          },
+          {
+            "name": "job_count",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Number of jobs of a master without after (0: until duration_ns)"
+          },
+          {
+            "name": "job_deadline_ns",
+            "type": "double",
+            "default": 0,
+            "description": "A job must be done this long after its release; a later one fails the check (0: no limit)"
+          },
+          {
+            "name": "job_delay_ns",
+            "type": "double",
+            "default": 0,
+            "description": "Time between starting on a job and its first access (the master's own work before it)"
+          },
+          {
+            "name": "job_period_ns",
+            "type": "double",
+            "default": 0,
+            "description": "A job is released every this long, whether the one before is done or not (0: when the one before is done). Not with after"
           },
           {
             "name": "label",
