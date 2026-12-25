@@ -62,6 +62,10 @@ Options:
   --profile            turn on the sim agent's sampling profiler (profile.* for --exec)
   --ftrace             turn on the sim agent's function trace (ftrace.* for --exec; recording
                        starts with ftrace.setEnabled)
+  --repeatable         one thread, and the guest's time counted in the instructions it executes
+                       instead of read from the host: what the guest does no longer depends on
+                       the host's speed. Runs are much closer, not identical (closest with one
+                       CPU, until the first disk request); not with --restore
   --agent PATH|none    sim agent library (default: $VP_SIM_AGENT, then sim_agent.so next to
                        the simulator, then older VP Studio build folders)
   --agent-port N       port for the sim agent (default: a free one)
@@ -149,6 +153,7 @@ function parseArgs(argv) {
       case '--profile': o.profile = true; break;
       case '--ftrace': o.ftrace = true; break;
       case '--probes': o.probes = true; break;
+      case '--repeatable': o.repeatable = true; break;
       case '--save-checkpoint': o.saveCheckpoint = need(i++, a); break;
       case '--restore': o.restore = need(i++, a); break;
       case '--param': {
@@ -598,6 +603,13 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     }
     options.overrides.unshift(...restorePlan.overrides);
   } else if (o.snapshot) options.overrides.unshift(...launch.snapshotOverrides(doc));
+  if (o.repeatable) {
+    if (o.restore) { log('--repeatable from a checkpoint has not been tried: leave out one of the two'); return EXIT.SETUP; }
+    const d = require('../lib/sim/deterministic').plan(doc);
+    if (d.error) { log(`--repeatable: ${d.error}`); return EXIT.SETUP; }
+    for (const n of d.notes) log(`--repeatable: ${n}`);
+    options.overrides.push(...d.overrides);
+  }
   let hostPorts = {};
   try {
     const chosen = await hostports.choosePorts(hostports.hostPortVariables(doc));

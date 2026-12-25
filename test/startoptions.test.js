@@ -6,11 +6,11 @@ const menu = require('../lib/menu');
 
 test('start options: what is on offer depends on where QBox runs, on the checkpoints and on the experimental setting', () => {
   const ids = (o) => so.choices(o).map((c) => c.id);
-  assert.deepStrictEqual(ids({}), ['debug', 'trace', 'profile', 'ftrace']);
-  assert.deepStrictEqual(ids({ checkpoints: 2 }), ['debug', 'trace', 'profile', 'ftrace', 'checkpoint']);
-  assert.deepStrictEqual(ids({ checkpoints: 2, experimental: true }), ['debug', 'trace', 'profile', 'ftrace', 'checkpoint', 'openocd']);
+  assert.deepStrictEqual(ids({}), ['debug', 'trace', 'profile', 'ftrace', 'deterministic']);
+  assert.deepStrictEqual(ids({ checkpoints: 2 }), ['debug', 'trace', 'profile', 'ftrace', 'deterministic', 'checkpoint']);
+  assert.deepStrictEqual(ids({ checkpoints: 2, experimental: true }), ['debug', 'trace', 'profile', 'ftrace', 'deterministic', 'checkpoint', 'openocd']);
   // On a simulation host there are no checkpoints and no OpenOCD port.
-  assert.deepStrictEqual(ids({ local: false, checkpoints: 2, experimental: true }), ['debug', 'trace', 'profile', 'ftrace']);
+  assert.deepStrictEqual(ids({ local: false, checkpoints: 2, experimental: true }), ['debug', 'trace', 'profile', 'ftrace', 'deterministic']);
   assert.ok(so.choices({ checkpoints: 3 }).find((c) => c.id === 'checkpoint').description.includes('3 saved'));
   for (const c of so.choices({ checkpoints: 1, experimental: true })) assert.ok(c.label && c.description, c.id);
 });

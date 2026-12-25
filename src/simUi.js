@@ -58,6 +58,16 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   // G-12: with agent 0.9.0, a probe goes at every place one fits; only the
   // chosen ones (traceIds) record from the start, the others wait for
   // "Choose Probes…". Older agents record at every tracer, so only the chosen.
+  // One thread and time counted in instructions (lib/sim/deterministic.js): parameters of the QEMU instances.
+  if (opts.deterministic) {
+    const d = require('../lib/sim/deterministic').plan(platform.data);
+    if (d.error) {
+      vscode.window.showErrorMessage(`${d.error}.`);
+      return undefined;
+    }
+    options.overrides = (options.overrides || []).concat(d.overrides);
+    for (const n of d.notes) vscode.window.showInformationMessage(`Repeatable timing: ${n}`);
+  }
   let probeIds = traceIds;
   let recording;
   if (agentLib && c.get('probes.insertAll') !== false && pin.versionAtLeast(agentVersion, '0.9.0')) {
@@ -128,7 +138,7 @@ function afterStart({ uri, platform, options, debug, port, traceIds, probeIds, r
   crossUi.reset(); // the stops of the previous run are not this one's
   traceUi.traceNewRun();
   setRunning(true, [where || '', debug ? `gdb port ${port}` : '', traceIds.length ? `tracing ${traceIds.length}` : '',
-    recording && probeIds.length ? `${probeIds.length} probes` : '', opts.profile ? 'profiling' : '', opts.ftrace ? 'function trace' : '',
+    recording && probeIds.length ? `${probeIds.length} probes` : '', opts.profile ? 'profiling' : '', opts.ftrace ? 'function trace' : '', opts.deterministic ? 'repeatable timing' : '',
     opts.openocd ? `OpenOCD port ${opts.openocd.port}` : '',
     restore ? `from checkpoint ${opts.restore.manifest.name}` : ''].filter(Boolean).join(', '));
   shared.traceProbes = [];
@@ -192,7 +202,7 @@ async function cmdStartWith(context, arg) {
   if (wrong) { vscode.window.showErrorMessage(wrong); return; }
   await context.workspaceState.update(KEY, ids);
   const on = (id) => ids.includes(id);
-  const opts = { profile: on('profile'), ftrace: on('ftrace') };
+  const opts = { profile: on('profile'), ftrace: on('ftrace'), deterministic: on('deterministic') };
   // The choices that ask something more, in turn; cancelling one cancels the start.
   let traceIds = [];
   if (on('trace')) {
