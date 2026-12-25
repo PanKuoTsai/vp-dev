@@ -2,12 +2,20 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.32（2026-12-26）
+
+### 修正
+
+- 設定 `vpStudio.remote.executable` 的說明不再提到已移除的「在遠端建置 sim agent」，改為說明它是 QBox 建置的 `platforms-vp`，Build Model on Remote Host 會用到旁邊的 `compile_commands.json`。
+- 變更記錄補回遺漏的 0.2.28 與 0.2.30 兩個版本標題（內容原本就在，被併到相鄰的版本下）。
+
 ## 0.2.31（2026-12-26）
 
 ### 新增
 
 - **記憶體的功耗**（需要 QBox 的 `dramsys_ctrl` 1.1.0）：以 DRAMSys 當記憶體模型時，同時以 DRAMPower 依記憶體規格檔的電流與電壓算出耗能。Performance 面板的摘要多一格「DRAM power」（平均功率 mW、每搬一個 bit 的能量 pJ/bit），Memory 表多 Power mW 與 pJ/bit 兩欄，Scenarios 表多一列 DRAM power；`vp-run --perf` 印出同樣的數字。`memories.<名稱>.powerMw`、`.energyUj`、`.energyPerBitPj` 可以當掃描的指標與 `checks` 的門檻，例如比較 open page 與 closed page 的功耗，或訂功率上限。`dramsys_ctrl` 的新參數 `power`（預設開）與 `data_toggling`（資料線翻轉率，預設 0.5）。規格檔的電流全為 0 時（DRAMSys 內附的通用 JEDEC LPDDR4 規格檔多半如此）不顯示功耗並說明原因，不會顯示一個只含資料線耗能的數字。數字的準度取決於規格檔裡的電流值。
 
+## 0.2.30（2026-12-25）
 
 ### 變更
 
@@ -26,6 +34,7 @@ VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangel
 - **選單**：效能實驗（架構評估）獨立成第一組「Performance」。Simulation 組只剩「Start Simulation」與「Start Simulation with Options…」兩種啟動；原本各自一個的啟動指令（with Target Debug Port、with Tracing…、with Profiling、with Function Trace、Start from Checkpoint…）不再列在選單裡，命令面板與快速鍵仍可使用。
 - 不再支援 0.14.0 以前的 sim agent（自帶 `vp_tracer` 等模組、函式庫名為 `vp_sim_agent.so` 的版本）；sim agent 現在隨 QBox 的 VP Studio 分支建置。
 
+## 0.2.28（2026-12-25）
 
 ### 新增
 

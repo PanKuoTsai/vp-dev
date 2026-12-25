@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.31",
+  "version": "0.2.32",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -443,7 +443,7 @@
           "scope": "machine-overridable",
           "type": "string",
           "default": "build/platforms-vp",
-          "description": "The simulator on the remote host: absolute, or relative to vpStudio.remote.root. Its folder must hold QBox's compile_commands.json to build the sim agent there."
+          "description": "The simulator on the remote host: absolute, or relative to vpStudio.remote.root. It is the platforms-vp file of a QBox build; Build Model on Remote Host uses the compile_commands.json next to it."
         },
         "vpStudio.remote.sshArgs": {
           "scope": "machine-overridable",
