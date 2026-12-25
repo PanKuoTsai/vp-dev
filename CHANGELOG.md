@@ -2,6 +2,17 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.33（2026-12-26）
+
+### 變更
+
+- 釘選的 QBox 改為 `v7.4.5-vp9`，元件目錄由它重新產生。這一版 QBox 的 `dramsys_ctrl` 是 1.1.0，0.2.31 加入的記憶體功耗統計（DRAM power、pJ/bit）從這一版起用發布的 QBox 就看得到；目標 SoC 的 LPDDR4 規格檔補上電流（暫用另一顆 LPDDR4 的值，兩塊板子的功耗還不能互相比較）。
+- 獨立版（AppImage）跟上 0.2.31 與 0.2.32。
+
+### 修正
+
+- Performance 面板的 Memory 表在記憶體模型是 DRAMSys 時不再列 Conflicts 與 Refreshes 兩欄（DRAMSys 不回報這兩個數字，一律是 0）；面板開在編輯器旁邊時，新增的 Power mW 與 pJ/bit 兩欄因此不必往右捲才看得到。
+
 ## 0.2.32（2026-12-26）
 
 ### 修正

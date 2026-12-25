@@ -230,6 +230,8 @@
     // The model (dramsys_ctrl) goes under the name in small type and refused accesses in a column of
     // their own, only when there are some: in the name they pushed the last columns out of sight.
     const anyRejected = s.memories.some((m) => m.rejected > 0);
+    // A model that does not count row conflicts and refreshes (DRAMSys) has no use for the two columns, and the table is wide enough.
+    const countsRows = s.memories.some((m) => !m.model || m.rowConflicts > 0 || m.refreshes > 0);
     const memName = (m) => {
       if (!m.model) return m.label;
       const d = el('div');
@@ -237,8 +239,8 @@
       d.appendChild(el('div', { class: 'model' }, m.model));
       return d;
     };
-    left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }, { t: 'Service p99 ns', num: 1 }, ...(s.power ? [{ t: 'Power mW', num: 1 }, { t: 'pJ/bit', num: 1 }] : [])],
-      s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), full(m.rowConflicts), full(m.refreshes), full(m.serviceP99), ...(s.power ? [m.power ? full(m.power.mW) : '–', m.power && m.power.pJPerBit !== null ? num(m.power.pJPerBit) : '–'] : [])] })), { label: 'Memories' }));
+    left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, ...(countsRows ? [{ t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }] : []), { t: 'Service p99 ns', num: 1 }, ...(s.power ? [{ t: 'Power mW', num: 1 }, { t: 'pJ/bit', num: 1 }] : [])],
+      s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), ...(countsRows ? [full(m.rowConflicts), full(m.refreshes)] : []), full(m.serviceP99), ...(s.power ? [m.power ? full(m.power.mW) : '–', m.power && m.power.pJPerBit !== null ? num(m.power.pJPerBit) : '–'] : [])] })), { label: 'Memories' }));
     for (const x of s.memories) if (x.powerNote) left.appendChild(el('p', { class: 'note setup' }, x.label + ': no power, ' + x.powerNote + '.'));
     if (s.power) {
       left.appendChild(el('p', { class: 'note setup' }, 'Power: the average over the simulated time, from the currents and voltages of the memory specification (DRAMPower), with the idle time in it; pJ/bit is the energy divided by the bits moved, so a memory that is mostly idle reads high. The models carry no data: the data lines are taken to toggle '

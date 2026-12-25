@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-25T15:26:08Z",
+  "generated": "2026-12-25T17:12:26Z",
   "qbox": {
-    "commit": "fc82ac1d5c2c494883b99ba25797f2875518ae85",
+    "commit": "450358f3127eff3ca20879281dc8d6dc8e0607ab",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -5113,7 +5113,8 @@
           "dramsys.arbiter (DRAMSys::ArbiterSimple)",
           "dramsys.Dram (DRAMSys::Dram)",
           "dramsys.Phy (DRAMSys::Phy)",
-          "dramsys.controller0 (DRAMSys::Controller)"
+          "dramsys.controller0 (DRAMSys::Controller)",
+          "dramsys.drampoweradapter0 (DRAMSys::DRAMPowerAdapter)"
         ]
       }
     },
