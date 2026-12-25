@@ -1,8 +1,10 @@
+/* global periods, worstRun */
 (function pageScript() {
   const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
   const post = (m) => { if (vscode) vscode.postMessage(m); };
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
+  /* periodNs, periods and worstRun of lib/analysis/perfchart.js are put here when the page is made */
   const saved = (vscode && vscode.getState()) || {};
   const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', time: saved.time || '', lines: saved.lines || '', fix: saved.fix || {} };
   const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, time: S.time, lines: S.lines, fix: S.fix });
@@ -456,41 +458,10 @@
    */
   function needsChart(t, s) {
     const box = el('div', { class: 'chart' });
-    // Only the time the rates are measured over: not the warm-up, and not the tail after the masters
-    // stopped issuing, where getting less is no shortfall.
-    const lo = s.window ? Math.max(0, Math.ceil(s.window.fromNs / s.binNs - 1e-9)) : 0;
-    // ... and not past the master's own last access: one that ran for a shorter time is not short after it.
-    const until = Math.min(s.window ? s.window.untilNs : Infinity, t.until || Infinity);
-    const hi = isFinite(until) ? Math.max(lo + 1, Math.min(t.values.length, Math.floor(until / s.binNs + 1e-9))) : t.values.length;
-    const vals = t.values.slice(lo, hi);
-    const t0 = lo * s.binNs;
-    const fine = vals.length;
-    const end = t0 + fine * s.binNs;
-    // Periods of one fixed length, 10 us, the same for every master so that P7 of one is P7 of another;
-    // longer (20, 50, 100 ...) only when they would be too narrow to draw or the recorded bins are coarser.
+    // The periods and what the master got in each are worked out by periods() of lib/analysis/perfchart.js:
+    // only the measuring window, not past the master's own last access, 10 us each unless that is too many.
     const W = chartWidth(), H = 250, L = 64, R = 16, T = 30, B = 34;
-    const bin = periodNs(end - t0, s.binNs, Math.max(64, Math.floor((W - L - R) / 8)));
-    // A master that needs less than one access in a period (a few MB/s) has periods with none: those are
-    // left empty, not counted as short. One that should have had accesses and got none is short.
-    const sparse = t.accesses > 0 && t.bytes > 0 && t.ref * bin / 1000 < t.bytes / t.accesses;
-    const wins = [];
-    for (let from = t0; from < end - 1e-6; from += bin) {
-      const to = Math.min(end, from + bin);
-      // A last piece shorter than half a period is too short to judge.
-      if (wins.length && to - from < bin / 2) break;
-      // The recorded bins do not line up with the periods: each counts for the part of it inside.
-      let sum = 0;
-      for (let i = Math.floor((from - t0) / s.binNs); i < fine && t0 + i * s.binNs < to; i++) {
-        const b0 = t0 + i * s.binNs;
-        // ... except for a master with single accesses far apart: a bin goes whole to the period its middle
-        // is in, or one access would be split over two periods.
-        if (sparse) { const mid = b0 + s.binNs / 2; if (mid >= from && mid < to) sum += vals[i] * s.binNs; continue; }
-        sum += vals[i] * (Math.min(to, b0 + s.binNs) - Math.max(from, b0));
-      }
-      const got = sum / (to - from);
-      const diff = got - t.ref;
-      wins.push({ n: wins.length + 1, from, to, got, diff, state: sparse && got <= 0 ? 'empty' : Math.abs(diff) <= t.ref * 0.05 ? 'ok' : diff > 0 ? 'over' : 'short' });
-    }
+    const { bin, t0, sparse, wins } = periods(t, s, Math.max(64, Math.floor((W - L - R) / 8)));
     const last = wins[wins.length - 1].to;
     const n = wins.length;
     const short = wins.filter((w) => w.state === 'short');
@@ -579,13 +550,6 @@
     // It opens on the period that is short by the most, or the first one.
     at(short.length ? wins.indexOf(short.reduce((a, b) => (b.diff < a.diff ? b : a))) : Math.max(0, wins.findIndex((w) => w.state !== 'empty')));
     return box;
-  }
-
-  /** The length of a period: 10 us, or the next of 20, 50, 100 ... that keeps it to `most` periods and no finer than the bins. */
-  function periodNs(spanNs, binNs, most) {
-    let p = 10000;
-    for (let i = 0; spanNs / p > most || p < binNs; i++) p = 10000 * [1, 2, 5][(i + 1) % 3] * Math.pow(10, Math.floor((i + 1) / 3));
-    return p;
   }
 
   /**
@@ -734,9 +698,8 @@
     box.appendChild(el('h2', {}, 'Scenarios'));
     const runs = r.runs;
     const fails = (x) => (x.ok && x.digest ? x.digest.masters.filter((m) => m.check === 'fail').length : 0);
-    const load = (x) => (x.ok && x.digest ? Math.max(x.digest.busiestBus ? x.digest.busiestBus.use : 0, x.digest.busiestMemory ? x.digest.busiestMemory.use : 0) : 0);
-    // The worst: the most masters short, then the highest use of a channel or memory.
-    const worst = runs.filter((x) => x.ok && x.digest).sort((a, b) => fails(b) - fails(a) || load(b) - load(a))[0];
+    // The worst: the most masters short, then the highest use of a channel or memory (lib/analysis/perfchart.js).
+    const worst = worstRun(runs);
     const names = [];
     for (const x of runs) for (const m of (x.digest ? x.digest.masters : [])) if (!names.includes(m.label)) names.push(m.label);
     const cell = (x, label) => {
