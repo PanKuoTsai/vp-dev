@@ -36,7 +36,7 @@
   /** Whole numbers in full (tables): 10,420. */
   const full = (v) => (typeof v === 'number' && isFinite(v) ? (Math.abs(v) >= 100 || Number.isInteger(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(Math.abs(v) >= 10 ? 1 : 2)) : '–');
   const pct = (v) => (typeof v === 'number' ? (v * 100).toFixed(v >= 0.995 || v < 0.1 ? 1 : 0) + '%' : '–');
-  const unitOf = (m) => (/MBps$/.test(m) ? 'MB/s' : /Ns(\.|$)|Ns\b|latency|service|wait/i.test(m) ? 'ns' : /Rate$|Utilization$/.test(m) ? '%' : '');
+  const unitOf = (m) => (/MBps$/.test(m) ? 'MB/s' : /Rate$|Utilization$/.test(m) ? '%' : /Ns(\.|$)/.test(m) || /latency|service|wait/i.test(m) ? 'ns' : '');
   const showMetric = (m, v) => (unitOf(m) === '%' ? pct(v) : full(v) + (unitOf(m) ? ' ' + unitOf(m) : ''));
   const prettyMetric = (m) => m.replace(/^initiators\./, '').replace(/^memories\./, '').replace(/^buses\./, '')
     .replace('.bandwidthMBps', ' bandwidth').replace('.latencyNs.', ' latency ').replace('.serviceNs.', ' service ')
