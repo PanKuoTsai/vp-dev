@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-26T07:05:20Z",
+  "generated": "2026-12-26T08:26:06Z",
   "qbox": {
-    "commit": "4e72b81870cc3d83ea0ec26b2790a4228751495b",
+    "commit": "128a397731843be54cc889c8e9dcc052bd4fd05b",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -13683,6 +13683,30 @@
             "type": "unsigned int",
             "default": 0,
             "description": "Number of bus_N initiator sockets, each bound to a router, for mem.read and mem.write"
+          },
+          {
+            "name": "coverage",
+            "type": "bool",
+            "default": false,
+            "description": "Be ready to record which guest code runs (cov.*; needs the libidlinker plugin, see profile_id). It costs nothing until it records"
+          },
+          {
+            "name": "coverage_blocks",
+            "type": "unsigned long",
+            "default": 4000000,
+            "description": "Blocks of guest code a recording keeps at most"
+          },
+          {
+            "name": "coverage_file",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "A file to save the coverage to when the simulation ends, for software that ends it itself (an absolute path)"
+          },
+          {
+            "name": "coverage_record",
+            "type": "bool",
+            "default": false,
+            "description": "Record from the first instruction (otherwise: from cov.setEnabled)"
           },
           {
             "name": "exceptions",

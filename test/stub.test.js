@@ -230,3 +230,19 @@ test('stub: a platform with movers needs stub_copy.so in the QBox build', () => 
   assert.strictEqual(launch.missingQboxLibrary(dmaDoc(), '/q/build', (f) => f === '/q/build/stub_copy.so'), '');
   assert.strictEqual(launch.missingQboxLibrary(doc(), '/q/build', () => false), '');
 });
+
+test('stub: the platforms of these tests, and the model starters, are valid against the schemas', () => {
+  // Needs ajv, a development dependency (as the schema tests do).
+  let Ajv;
+  try { Ajv = require('ajv'); } catch (e) { return; }
+  const schema = (f) => new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schemas', f), 'utf8')));
+  const platform = schema('qbox-platform.schema.json');
+  for (const d of [doc(), dmaDoc()]) assert.ok(platform(d), JSON.stringify(platform.errors));
+  // operands as numbers too
+  const fixed = dmaDoc();
+  fixed.modules.dma.stub.movers[0] = { name: 'xfer', from: '0x40000000', to: 1024, bytes: 4096 };
+  assert.ok(platform(fixed), JSON.stringify(platform.errors));
+  const model = schema('qbox-model.schema.json');
+  const modelgen = require('../lib/generate/modelgen');
+  for (const k of [undefined, 'dma', 'timer']) assert.ok(model(modelgen.template('m', k)), `${k}: ${JSON.stringify(model.errors)}`);
+});

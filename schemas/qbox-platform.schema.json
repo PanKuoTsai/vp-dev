@@ -624,15 +624,39 @@
                   },
                   "from": {
                     "description": "Where the bytes come from: an address, or the name of a register of the stub that holds it when the copy starts.",
-                    "$ref": "#/definitions/integer"
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      }
+                    ]
                   },
                   "to": {
                     "description": "Where the bytes go: an address, or the name of a register of the stub.",
-                    "$ref": "#/definitions/integer"
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      }
+                    ]
                   },
                   "bytes": {
                     "description": "How many bytes: a number, or the name of a register of the stub.",
-                    "$ref": "#/definitions/integer"
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/integer"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      }
+                    ]
                   },
                   "fromHigh": {
                     "description": "The register with the upper 32 bits of the source address, when \"from\" is a register.",
