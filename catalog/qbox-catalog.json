@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-26T04:11:58Z",
+  "generated": "2026-12-26T07:05:20Z",
   "qbox": {
-    "commit": "3477e2ebe7fe30b357766a80778b74c551835f3a",
+    "commit": "4e72b81870cc3d83ea0ec26b2790a4228751495b",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -13689,6 +13689,48 @@
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "127.0.0.1",
             "description": "Address to listen on"
+          },
+          {
+            "name": "memtrace",
+            "type": "bool",
+            "default": false,
+            "description": "Run the guest's loads and stores through a cache model and record what reaches the memory (memtrace.*; needs the libidlinker plugin, see profile_id)"
+          },
+          {
+            "name": "memtrace_buffer",
+            "type": "unsigned long",
+            "default": 4000000,
+            "description": "Memory traffic records kept (24 bytes each; the newest are kept)"
+          },
+          {
+            "name": "memtrace_l1_bytes",
+            "type": "unsigned long",
+            "default": 32768,
+            "description": "First-level data cache of each vCPU; 0: none"
+          },
+          {
+            "name": "memtrace_l1_ways",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Ways of the first-level cache"
+          },
+          {
+            "name": "memtrace_line_bytes",
+            "type": "unsigned int",
+            "default": 64,
+            "description": "Cache line size of the memory traffic model"
+          },
+          {
+            "name": "memtrace_llc_bytes",
+            "type": "unsigned long",
+            "default": 1048576,
+            "description": "Last-level cache the vCPUs share; 0: none"
+          },
+          {
+            "name": "memtrace_llc_ways",
+            "type": "unsigned int",
+            "default": 16,
+            "description": "Ways of the last-level cache"
           },
           {
             "name": "plugin_qemu",
