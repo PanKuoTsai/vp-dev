@@ -17,15 +17,46 @@ const narrow=()=>window.matchMedia('(max-width:660px)').matches;
 const panelOf=m=>document.querySelector('.mod-panel[data-panel="'+CSS.escape(m)+'"]');
 const bodyOf=(p,scope)=>p.querySelector('.p-scope-body[data-scope="'+CSS.escape(scope)+'"]');
 const indexOf=el=>{const b=el.closest('.p-scope-body');return b&&b.dataset.scope!=='all'?b.dataset.scope:null;};
+// A row of tabs shows as many as fit; the others are in a menu behind "⋯" at its end. The chosen
+// tab is always shown: one picked from the menu takes the place of the last ones that fit.
+function fitTabs(strip){if(!strip||!strip.clientWidth)return;
+  const tabs=[...strip.children].filter(c=>c.matches('.dtab,.itab'));
+  let more=strip.querySelector(':scope > .tab-more'),menu=strip.querySelector(':scope > .tab-menu');
+  if(!more){more=document.createElement('button');more.type='button';more.className='tab-more';more.setAttribute('aria-haspopup','menu');
+    more.append('⋯');const c=document.createElement('span');c.className='count';more.appendChild(c);
+    menu=document.createElement('div');menu.className='tab-menu';menu.setAttribute('role','menu');menu.hidden=true;
+    more.addEventListener('click',ev=>{ev.stopPropagation();const open=menu.hidden;closeTabMenus();if(!open)return;
+      menu.textContent='';
+      (strip._more||[]).forEach(t=>{const b=document.createElement('button');b.type='button';b.className='tab-pick';b.setAttribute('role','menuitem');
+        t.childNodes.forEach(n=>b.appendChild(n.cloneNode(true)));
+        b.addEventListener('click',e2=>{e2.stopPropagation();closeTabMenus();t.click();});menu.appendChild(b);});
+      menu.hidden=false;more.setAttribute('aria-expanded','true');});
+    strip.append(more,menu);}
+  tabs.forEach(t=>{t.hidden=false;});more.hidden=true;menu.hidden=true;more.setAttribute('aria-expanded','false');strip._more=[];
+  const cs=getComputedStyle(strip),room=strip.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  const w=tabs.map(t=>t.offsetWidth);
+  if(w.reduce((a,b)=>a+b,0)<=room)return;
+  more.hidden=false;more.lastChild.textContent=String(tabs.length);
+  const avail=room-more.offsetWidth-2,on=Math.max(0,tabs.findIndex(t=>t.classList.contains('on')));
+  const show=new Set([on]);let used=w[on];
+  for(let i=0;i<tabs.length;i++){if(i===on)continue;if(used+w[i]>avail)break;used+=w[i];show.add(i);}
+  tabs.forEach((t,i)=>{t.hidden=!show.has(i);});
+  strip._more=tabs.filter(t=>t.hidden);more.lastChild.textContent=String(strip._more.length);
+  more.title=strip._more.length+' more: '+strip._more.map(t=>t.firstChild.textContent.trim()).join(', ');more.setAttribute('aria-label',more.title);}
+function closeTabMenus(){document.querySelectorAll('.tab-menu').forEach(m=>{m.hidden=true;});document.querySelectorAll('.tab-more').forEach(b=>b.setAttribute('aria-expanded','false'));}
+document.addEventListener('click',closeTabMenus);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTabMenus();});
+if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(es=>es.forEach(e=>fitTabs(e.target)));document.querySelectorAll('.dtabs,.itabs').forEach(x=>ro.observe(x));}
+else window.addEventListener('resize',()=>document.querySelectorAll('.dtabs,.itabs').forEach(fitTabs));
 function setItab(p,tab){const has=p.querySelector('.itab-body[data-tab="'+tab+'"]');if(!has)tab='params';
   p.querySelectorAll('.itab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
-  p.querySelectorAll('.itab-body').forEach(b=>{b.hidden=b.dataset.tab!==tab;});}
+  p.querySelectorAll('.itab-body').forEach(b=>{b.hidden=b.dataset.tab!==tab;});fitTabs(p.querySelector('.itabs'));}
 let dtAsked=false;
 function askDeviceTree(against){const p=document.querySelector('.dt-pane');if(p&&dtAsked){const s=p.querySelector('.dt-stats');if(s)s.textContent='working…';}
   dtAsked=true;post({type:'deviceTree',against:against||S.dt||'auto'});}
 function setDock(id){if(!document.querySelector('.dock-body[data-dock="'+id+'"]'))id='map';
   if(id==='dt'&&!dtAsked)askDeviceTree();
-  document.querySelectorAll('.dtab').forEach(b=>b.classList.toggle('on',b.dataset.dock===id));
+  document.querySelectorAll('.dtab').forEach(b=>b.classList.toggle('on',b.dataset.dock===id));fitTabs(document.querySelector('.dtabs'));
   document.querySelectorAll('.dock-body').forEach(b=>{b.hidden=b.dataset.dock!==id;});S.dock=id;save();
   if(typeof txWatch==='function'){txWatch(id==='tx');if(id==='tx')txDraw(true);}}
 S.multi=Array.isArray(S.multi)?S.multi:[];

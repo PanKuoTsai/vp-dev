@@ -67,6 +67,21 @@ body.sig-all .sig{opacity:.3}body.sig-all .sig text{opacity:0}.sig.on{opacity:1!
 .dtab,.itab{height:36px;border:0;border-bottom:2px solid transparent;border-radius:0;padding:0 10px;color:var(--vp-muted);display:inline-flex;align-items:center;gap:6px}
 .dtab:hover,.itab:hover{background:transparent;color:var(--vscode-foreground)}
 .dtab.on,.itab.on{color:var(--vscode-foreground);border-bottom-color:var(--vp-accent)}
+/* Tabs (the inspector's and those under the diagram): one row of tabs with an outline, the chosen one open
+   towards its page. Those that do not fit are in the menu behind the last button (fitTabs in platform.js). */
+.dtabs,.itabs{flex-wrap:nowrap;gap:0;padding:8px 10px 0;position:relative}
+.dtab,.itab,.tab-more{flex:0 0 auto;height:30px;padding:0 9px;gap:5px;font-size:12px;white-space:nowrap;border:1px solid transparent;border-bottom:0;border-radius:5px 5px 0 0;margin-bottom:-1px}
+.dtab[hidden],.itab[hidden],.tab-more[hidden],.tab-menu[hidden]{display:none}
+.dtab:hover,.itab:hover,.tab-more:hover{background:color-mix(in srgb,var(--vscode-foreground) 7%,transparent)}
+.itab.on,.itab.on:hover{background:var(--vp-panel);border-color:var(--vp-border);border-top:2px solid var(--vp-accent)}
+.dtab.on,.dtab.on:hover{background:var(--vscode-editor-background);border-color:var(--vp-border);border-top:2px solid var(--vp-accent)}
+.dtab .count,.itab .count,.tab-more .count{padding:0 4px;font-size:10.5px}
+.itab{padding:0 7px}.itabs{padding:8px 8px 0}
+.tab-more{padding:0 6px;margin-left:auto;display:inline-flex;align-items:center;color:var(--vp-muted);background:transparent;letter-spacing:1px}
+.tab-more:hover,.tab-more[aria-expanded="true"]{color:var(--vscode-foreground)}
+.tab-menu{position:absolute;right:8px;top:100%;z-index:30;display:flex;flex-direction:column;min-width:190px;padding:4px;border:1px solid var(--vp-border);border-radius:6px;background:var(--vscode-menu-background,var(--vscode-editorWidget-background,var(--vp-panel)));box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.tab-pick{display:flex;align-items:center;justify-content:space-between;gap:14px;height:28px;padding:0 9px;border:0;border-radius:4px;background:transparent;color:var(--vscode-menu-foreground,var(--vscode-foreground));font-size:12px;text-align:left;white-space:nowrap}
+.tab-pick:hover,.tab-pick:focus-visible{background:var(--vscode-menu-selectionBackground,color-mix(in srgb,var(--vscode-foreground) 12%,transparent));color:var(--vscode-menu-selectionForeground,var(--vscode-foreground))}
 .dock-body{padding:14px 20px 20px}
 .addrbar{display:flex;height:26px;border-radius:5px;overflow:hidden;border:1px solid var(--vp-border);margin-bottom:12px}
 .seg{min-width:4px;display:block;text-align:center;line-height:24px;text-overflow:ellipsis;font-family:var(--vp-mono);font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;color:var(--vp-bg);background:var(--rc);border-right:1px solid var(--vp-bg);cursor:pointer;padding:0 3px}

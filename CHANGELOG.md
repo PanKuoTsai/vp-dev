@@ -2,6 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.40（2026-12-26）
+
+### 變更
+
+- 平台檢視的兩排分頁改成真正的分頁外觀：每個分頁有外框，選到的那一頁上緣是強調色並與內容相連，一律排在同一列、不再折成兩行。排不下的分頁收進列尾的「⋯」（旁邊的數字是收起來的個數），點它列出選單；從選單選的分頁會換到列上。這包括檢視器的 Parameters、Connections、Data flow、Behavior，以及方塊圖下方的 Memory map、Software images、Problems、Signals and other connections、Variables、Device tree、Transactions。
+
 ## 0.2.39（2026-12-26）
 
 ### 新增
