@@ -2,6 +2,26 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.39（2026-12-26）
+
+### 新增
+
+- **替身裝置：不寫 C++、不用建置的裝置模型**。軟體會去讀寫、但還沒有模型的裝置，可以直接寫在平台檔裡：模組型別 `generic_lua_model` 加上 `"stub"`。
+  - `registers`：每個暫存器的名稱、位移（`address`）、重設值（`reset`）、可寫的位元（`writeMask`，`"0x0"` 是唯讀），以及 `reactions`：在讀寫之前或之後（`on`：`pre_read`、`pre_write`、`post_read`、`post_write`），可只在某個值時（`if`），改暫存器的值（`set`、`mask`），並做一串動作（`then`）。
+  - 動作有兩種：往某個位址寫一個 32 位元的值（`write`、`data`），或驅動一條訊號（`signal`、`level`）；都可以延後（`afterNs`）。往自己的暫存器位址寫，就是「過一段時間後狀態位元才變」。
+  - `signals`：替身接收的訊號，變高（`onTrue`）或變低（`onFalse`）時做的動作；`atStart`：模擬開始後做的動作。
+  - QBox 的 `generic_lua_model` 需要的暫存器路由與存值的記憶體，產生 Lua 時自動補上（`vp_stub_regs`、`vp_stub_memory`）；模組自己寫了 `args` 就照它的。
+  - `Add Module…` 選 `generic_lua_model` 不再問建構參數，並先放三個暫存器（id、ctrl、status）當起點。
+  - 平台檢視：檢視器多一個 **Behavior** 分頁，以文字列出每個暫存器、訊號與啟動動作做什麼；替身驅動與接收的訊號列在 Connections，可以連線。
+  - Peripheral Registers 檢視直接列出替身的暫存器，不必另寫描述檔。
+  - 寫錯的地方在「問題」面板：位址不是 4 的倍數、兩個暫存器同名或同位址、超出 `target_socket` 的大小、動作缺欄位、要寫記憶體卻沒接 `initiator_socket`、驅動的訊號沒有接、埠名不是替身的訊號等。
+  - 範例在 QBox 分支的 `platforms/example-soc/stub.platform.json`（程式 `sw/stub.c`）：電源控制器 `pwr`，寫 CTRL 後 20 ms STATUS 的 READY 才變 1。
+  - 限制：暫存器一律 32 位元；一個暫存器同一種時機、同一個 `if` 值只能有一個反應；經 sim agent（Peripheral Registers）讀寫不會觸發反應。行為超出這些的裝置請用建模精靈。
+
+### 變更
+
+- 元件目錄無法自省 `generic_lua_model`，以前它的埠不檢查、Connections 是空的；現在它固定的三個埠（`target_socket`、`initiator_socket`、`reset`）照常檢查與連線。
+
 ## 0.2.38（2026-12-26）
 
 ### 變更

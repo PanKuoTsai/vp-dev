@@ -356,6 +356,57 @@
         }
       }
     },
+    "stubAction": {
+      "description": "What a stub does: write a 32-bit word to an address (through its initiator_socket), or drive one of its signals.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "write",
+            "data"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "write": {
+              "description": "The address to write to.",
+              "$ref": "#/definitions/integer"
+            },
+            "data": {
+              "description": "The 32-bit value to write.",
+              "$ref": "#/definitions/integer"
+            },
+            "afterNs": {
+              "description": "Nanoseconds to wait first. Default 0.",
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "signal",
+            "level"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "signal": {
+              "description": "The signal to drive. It becomes a port of the module with this name; bind it under \"ports\".",
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "level": {
+              "type": "boolean"
+            },
+            "afterNs": {
+              "description": "Nanoseconds to wait first. Default 0.",
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
     "module": {
       "type": "object",
       "required": [
@@ -427,6 +478,121 @@
           "type": "array",
           "items": {
             "$ref": "#/definitions/params"
+          }
+        },
+        "stub": {
+          "description": "For a module of type generic_lua_model: a device described here, with no C++ and no build. Registers behind target_socket, and what happens when software reads or writes them, when a signal changes, or at the start. Without \"args\" the generator adds the register router and the memory the model needs.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "registers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "address"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "address": {
+                    "description": "Offset inside the stub, a multiple of 4. Registers are 32 bits wide.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "reset": {
+                    "description": "The value at the start. Default 0.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "writeMask": {
+                    "description": "The bits software can change. \"0x0\" makes the register read only. Default: all.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "reactions": {
+                    "description": "What happens on an access. Without any, the register keeps what is written.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "on"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "on": {
+                          "description": "pre_read and pre_write run before the access (a pre_read can decide what is read), post_read and post_write after it.",
+                          "enum": [
+                            "pre_read",
+                            "pre_write",
+                            "post_read",
+                            "post_write"
+                          ]
+                        },
+                        "if": {
+                          "description": "Only when the value matches: for pre_read the value the register holds, otherwise the value of the access.",
+                          "$ref": "#/definitions/integer"
+                        },
+                        "set": {
+                          "description": "Change the register to this value (the bits of \"mask\").",
+                          "$ref": "#/definitions/integer"
+                        },
+                        "mask": {
+                          "description": "The bits \"set\" changes. Default: all.",
+                          "$ref": "#/definitions/integer"
+                        },
+                        "then": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/definitions/stubAction"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "signals": {
+              "description": "Signals the stub listens to. Each is a port other modules bind to.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "onTrue": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/stubAction"
+                    }
+                  },
+                  "onFalse": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/stubAction"
+                    }
+                  }
+                }
+              }
+            },
+            "atStart": {
+              "description": "Actions counted from the start of the simulation (afterNs).",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/stubAction"
+              }
+            }
           }
         },
         "devicetree": {

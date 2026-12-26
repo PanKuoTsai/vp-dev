@@ -31,6 +31,7 @@ lib/platform/                平台描述：展開與分析、Lua 產生、依�
   luaexpr.js                 求值平台中簡單的 Lua 運算式（mp_affinity、psci_conduit 等）
   dataflow.js                資料流：各 initiator 經 router 能到達的位址範圍，與能到達某個 target 的 initiator
   restructure.js             平台重整：更換模組的模型（保留匯流排上的位置）、把模組收進子系統
+  stub.js                    替身裝置：平台檔的 "stub"（generic_lua_model）的檢查、Lua、暫存器描述與文字說明
 lib/sim/                     啟動與執行：啟動前檢查、sim agent 客戶端、存檔與還原、遠端模擬
   simagent.js                sim agent 的 JSON-RPC 客戶端、參數樹
   hostports.js               主機轉發埠的檢查與挑選
