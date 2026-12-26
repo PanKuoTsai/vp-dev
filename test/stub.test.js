@@ -224,6 +224,23 @@ test('stub: mistakes in movers are reported', () => {
   has(problems((m) => { m.stub.signals = [{ name: 'vp_copied_x', onTrue: [{ write: '0x0', data: 0 }] }]; }), /names that begin with vp_copy_ and vp_copied_ are the mover's/);
 });
 
+test('stub: a mover that gathers from, or scatters into, a list of blocks', () => {
+  const d = dmaDoc();
+  d.modules.dma.stub.movers[0] = { name: 'xfer', from: 'src', fromList: true, to: 'dst', onDone: [{ write: '0x09040010', data: '0x1' }] };
+  assert.deepStrictEqual(core.analyze(d).problems, []); // no "bytes": the list says how many
+  const lua = core.generate(d);
+  assert.ok(lua.includes('moduletype = "stub_copy"; src_reg = 0x9040000; dst_reg = 0x9040004; src_list = true; initiator_socket'), lua.split('\n').filter((l) => /stub_copy/.test(l)).join('\n'));
+  assert.ok(stub.summary(d.modules.dma).some((r) => r.kind === 'mover' && /copies the bytes from the blocks listed at src to dst/.test(r.text)));
+  d.modules.dma.stub.movers[0] = { name: 'xfer', from: '0x40000000', to: 'dst', toList: true, bytes: 4096 };
+  assert.ok(core.generate(d).includes('src = 0x40000000; dst_reg = 0x9040004; bytes = 0x1000; dst_list = true;'));
+  assert.ok(stub.summary(d.modules.dma).some((r) => /copies at most 0x1000 bytes from 0x40000000 to the blocks listed at dst/.test(r.text)));
+  // without a list, "bytes" is still needed
+  d.modules.dma.stub.movers[0] = { name: 'xfer', from: 'src', to: 'dst' };
+  assert.ok(core.analyze(d).problems.some((p) => /"bytes" is missing/.test(p.message)));
+  d.modules.dma.stub.movers[0] = { name: 'xfer', from: 'src', to: 'dst', fromList: 'yes' };
+  assert.ok(core.analyze(d).problems.some((p) => /fromList must be true or false/.test(p.message)));
+});
+
 test('stub: a platform with movers needs stub_copy.so in the QBox build', () => {
   const launch = require('../lib/sim/launch');
   assert.ok(/stub_copy\.so/.test(launch.missingQboxLibrary(dmaDoc(), '/q/build', () => false)));

@@ -80,23 +80,8 @@ function loadProgramSymbols() {
  * 0 when it cannot tell (no such symbol, image or bus access).
  */
 async function findKernelOffset(symbols) {
-  const kv = profile.kimageVaddrOffset(symbols);
-  if (!kv || !shared.agent || !shared.agentMethods.includes('mem.read') || !shared.runningDoc) return 0n;
-  let loaders;
-  try { loaders = images.collect(shared.runningDoc, core.analyze(shared.runningDoc), path.dirname(shared.profileState.uri.fsPath)).loaders; } catch (e) { return 0n; }
-  for (const l of loaders) {
-    for (const e of l.entries) {
-      const at = e.ranges && e.ranges[0] && e.ranges[0].start;
-      if (at === undefined || e.kind !== 'bin') continue;
-      try {
-        const m = await shared.agent.request('mem.read', { address: '0x' + (BigInt(at) + 0x38n).toString(16), size: 4 });
-        if (!profile.isArm64Image(m.data)) continue;
-        const v = await shared.agent.request('mem.read', { address: '0x' + (BigInt(at) + kv.offset).toString(16), size: 8 });
-        return profile.kaslrOffset(v.data, kv.text);
-      } catch (err) { /* not mapped or no bus: try the next */ }
-    }
-  }
-  return 0n;
+  if (!shared.agent || !shared.agentMethods.includes('mem.read') || !shared.runningDoc || !shared.profileState.uri) return 0n;
+  return profile.findKernelOffset(shared.agent, shared.runningDoc, symbols, path.dirname(shared.profileState.uri.fsPath));
 }
 
 async function refreshProfile() {

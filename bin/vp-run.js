@@ -83,7 +83,11 @@ Options:
                        of each), and, when readelf finds a line table, FILE.info (LCOV: which source
                        lines). Without a --cov-record step it records from the start
   --coverage-elf FILE  the ELF file to report against (default: the platform's first debug.symbols).
-                       FILE+0xOFFSET moves its addresses (a kernel with KASLR)
+                       FILE+0xOFFSET moves its addresses; without it, the offset of an arm64 Linux
+                       kernel that moved itself (KASLR) is read from the running kernel
+  --coverage-program FILE  record the coverage of one program of the guest only: FILE is its ELF file,
+                       linked at fixed addresses (-no-pie or -static). Other processes, the kernel
+                       and the libraries are left out; the report is against FILE (sim agent 0.22.0)
   --faults FILE        inject the faults of FILE (*.faults.json: accesses that fail, data with bits
                        flipped, lost writes, signals held at a level) as soon as the sim agent
                        answers; puts the probes in (as --probes) and reports at the end how often
@@ -133,7 +137,7 @@ function parseArgs(argv) {
     exportKit: undefined, omit: [], omitLarger: undefined, urls: {}, allowMissing: false,
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
-    exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, probes: false, failOn: [],
+    exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, coverageProgram: undefined, probes: false, failOn: [],
   };
   const need = (i, name) => {
     if (i + 1 >= argv.length) throw new UsageError(`${name} needs a value`);
@@ -159,6 +163,7 @@ function parseArgs(argv) {
       case '--cov-record': o.steps.push({ covRecord: true }); o.coverage = true; break;
       case '--save-coverage': o.saveCoverage = need(i++, a); o.coverage = true; break;
       case '--coverage-elf': o.coverageElf = need(i++, a); break;
+      case '--coverage-program': o.coverageProgram = need(i++, a); o.coverage = true; break;
       case '--fail-on': {
         const v = need(i++, a);
         try { o.failOn.push({ re: new RegExp(v, 'm'), source: v }); } catch (e) { throw new UsageError(`--fail-on ${v}: ${e.message}`); }
@@ -600,6 +605,11 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     }
   }
   // From a checkpoint, the simulation runs on copies of the disk images.
+  // One program of the guest only: how the agent recognises its code.
+  let coverageProgram = null;
+  if (o.coverageProgram) {
+    try { coverageProgram = coverage.programSignature(path.resolve(o.coverageProgram)); } catch (e) { log(`--coverage-program: ${e.message}`); return EXIT.SETUP; }
+  }
   const lacking = launch.missingQboxLibrary(doc, path.dirname(exe));
   if (lacking) { log(lacking); return EXIT.SETUP; }
   const pre = o.restore ? Object.assign(launch.preflight(doc, topDir), { locked: [], low: [] }) : launch.preflight(doc, topDir);
@@ -652,7 +662,8 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     options.overrides.unshift(...restorePlan.overrides);
   } else if (o.snapshot) options.overrides.unshift(...launch.snapshotOverrides(doc));
   if (o.repeatable) {
-    if (o.restore) { log('--repeatable from a checkpoint has not been tried: leave out one of the two'); return EXIT.SETUP; }
+    // Tried (2026-12-26): the guest goes on correctly, but its idle time then passes about 27 times slower than real time.
+    if (o.restore) { log('--repeatable from a checkpoint is not offered: it works, but after the restore the guest\'s idle time passes about 27 times slower than real time (QEMU\'s instruction-count clock no longer skips ahead). Leave out one of the two'); return EXIT.SETUP; }
     const d = require('../lib/sim/deterministic').plan(doc);
     if (d.error) { log(`--repeatable: ${d.error}`); return EXIT.SETUP; }
     for (const n of d.notes) log(`--repeatable: ${n}`);
@@ -680,13 +691,17 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       log(`--mem-traffic needs sim agent ${memtraffic.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
+    if (o.coverageProgram && !pin.versionAtLeast(version, coverage.PROGRAM_AGENT)) {
+      log(`--coverage-program needs sim agent ${coverage.PROGRAM_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build)`);
+      return EXIT.SETUP;
+    }
     if (o.coverage && !pin.versionAtLeast(version, coverage.MIN_AGENT)) {
       log(`--coverage needs sim agent ${coverage.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
     const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions, memtrace: o.memTraffic ? memtraffic.agentParams(o.memTraffic) : null,
       // A program that ends the simulation itself leaves no time to ask for the file: the agent writes it at the end too.
-      coverage: o.coverage ? { record: !!o.saveCoverage && !o.steps.some((s) => s.covRecord), file: o.saveCoverage ? path.resolve(o.saveCoverage) : '' } : false }, pin.versionAtLeast);
+      coverage: o.coverage ? { record: !!o.saveCoverage && !o.coverageProgram && !o.steps.some((s) => s.covRecord), file: o.saveCoverage ? path.resolve(o.saveCoverage) : '' } : false }, pin.versionAtLeast);
     if (plug.error) {
       log(plug.error);
       return EXIT.SETUP;
@@ -856,6 +871,17 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
           return EXIT.SETUP;
         }
       }
+      if (o.saveCoverage && coverageProgram && !o.steps.some((s) => s.covRecord)) {
+        // From the start, but for one program: the agent is told which once it answers.
+        try {
+          await client.request('cov.setEnabled', { enabled: true, program: coverageProgram });
+        } catch (e) {
+          log(`--coverage-program: ${e.message}`);
+          if (client) client.close();
+          await stopSim();
+          return EXIT.SETUP;
+        }
+      }
       if (o.saveMemTraffic && !o.steps.some((s) => s.memRecord)) {
         try {
           await client.request('memtrace.setEnabled', { enabled: true });
@@ -897,7 +923,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       try {
         if (!client) throw new Error('no connection to the sim agent');
         await client.request('cov.clear');
-        await client.request('cov.setEnabled', { enabled: true });
+        await client.request('cov.setEnabled', Object.assign({ enabled: true }, coverageProgram ? { program: coverageProgram } : {}));
         cases.push({ name: 'record the code coverage', seconds: 0 });
       } catch (e) {
         log(`--cov-record: ${e.message}`);
@@ -969,7 +995,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
         const head = coverage.parse(fs.readFileSync(file)).header;
         log(`coverage: ${head.ranges} stretches of code, ${head.bytes} bytes, to ${o.saveCoverage}${client ? '' : ' (written when the simulation ended)'}`);
         // The ELF file to report against: the one given, or the platform's first symbol file.
-        let elf = o.coverageElf;
+        let elf = o.coverageElf || o.coverageProgram;
         let offset = 0n;
         const plus = elf && /^(.*)\+(0x[0-9a-fA-F]+)$/.exec(elf);
         if (plus) { elf = plus[1]; offset = BigInt(plus[2]); }
@@ -981,7 +1007,13 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
         if (!elf) {
           log('coverage: no ELF file to report against (give --coverage-elf FILE, or debug.symbols in the platform); only the ranges were saved');
         } else {
-          const r = await coverage.writeReport(file, elf, { offset });
+          // A kernel that moved itself at boot (KASLR): the running kernel says where, while it still answers.
+          const symbols = require('../lib/analysis/elfsym').readSymbols(elf);
+          if (!plus && client) {
+            offset = await require('../lib/analysis/profile').findKernelOffset(client, doc, symbols, topDir);
+            if (offset) log(`coverage: the kernel runs 0x${offset.toString(16)} above the addresses of ${path.basename(elf)} (KASLR)`);
+          }
+          const r = await coverage.writeReport(file, elf, { offset, functions: symbols.functions });
           const t = r.result.total;
           log(`coverage: ${t.entered} of ${t.functions} functions of ${path.basename(elf)} ran, ${(t.ratio * 100).toFixed(1)}% of their code${r.lines ? `; ${r.lines.covered} of ${r.lines.total} source lines` : ''}`);
           log(`coverage: report ${o.saveCoverage}.md, ${o.saveCoverage}.csv${r.lines ? ` and ${o.saveCoverage}.info (LCOV)` : ' (no line table: readelf found none, or is not installed)'}`);
@@ -1027,8 +1059,9 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       result = EXIT.SETUP;
     } else {
       try {
-        const p = checkpoint.plan(doc, { catalog, descs: registers.loadDir(path.join(ROOT, 'registers')).descs, buses, topDir, overrides: options.overrides });
+        const p = checkpoint.plan(doc, { catalog, descs: registers.loadDir(path.join(ROOT, 'registers')).descs, buses, topDir, overrides: options.overrides, agentVersion: pin.agentVersion(agent.lib + '.so') });
         for (const u of p.unsaved) log(`warning: the state of ${u.instance} (${u.type}) is not saved`);
+        for (const u of p.partial) log(`note: ${u.instance}: ${u.why}`);
         const src = pin.qboxSourceOf(exe);
         const m = await checkpoint.save(client, path.resolve(o.saveCheckpoint), p, {
           name: path.basename(path.resolve(o.saveCheckpoint)), platformFile, platformText: fs.readFileSync(platformFile, 'utf8'),

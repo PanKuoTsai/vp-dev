@@ -99,4 +99,4 @@ details.passed summary{cursor:pointer;color:var(--vp-muted);font-size:12px;margi
 .stbar{display:block}
 .st-lag{fill:var(--s1);background:var(--s1)}.st-limit{fill:var(--s2);background:var(--s2)}.st-arbitration{fill:var(--s3);background:var(--s3)}
 .st-backpressure{fill:var(--s4);background:var(--s4)}.st-target{fill:var(--s5);background:var(--s5)}.st-response{fill:var(--s6);background:var(--s6)}
-.st-transfer{fill:var(--s7);background:var(--s7)}.st-other{fill:var(--vp-muted);background:var(--vp-muted)}
+.st-transfer{fill:var(--s7);background:var(--s7)}.st-translation{fill:var(--s8);background:var(--s8)}.st-other{fill:var(--vp-muted);background:var(--vp-muted)}

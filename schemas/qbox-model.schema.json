@@ -220,10 +220,42 @@
         }
       }
     },
+    "state": {
+      "type": "array",
+      "description": "Variables of the behaviour that a checkpoint keeps, besides the registers and the running timers: members s_<name> of the generated class. A member you add to <name>.h yourself is not kept.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/ident"
+          },
+          "type": {
+            "enum": [
+              "bool",
+              "uint32_t",
+              "uint64_t",
+              "double"
+            ],
+            "description": "Default uint32_t."
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "starter": {
       "enum": [
         "dma",
-        "timer"
+        "timer",
+        "gpio",
+        "pwm",
+        "i2c",
+        "spi"
       ],
       "description": "Set by New Model…: the behaviour written into <name>.h the first time the code is generated (a DMA engine or a countdown timer). No effect once that file exists."
     }

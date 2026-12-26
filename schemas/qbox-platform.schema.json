@@ -613,8 +613,7 @@
                 "required": [
                   "name",
                   "from",
-                  "to",
-                  "bytes"
+                  "to"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -647,7 +646,7 @@
                     ]
                   },
                   "bytes": {
-                    "description": "How many bytes: a number, or the name of a register of the stub.",
+                    "description": "How many bytes: a number, or the name of a register of the stub. With fromList or toList: a limit, and not needed.",
                     "anyOf": [
                       {
                         "$ref": "#/definitions/integer"
@@ -657,6 +656,14 @@
                         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                       }
                     ]
+                  },
+                  "fromList": {
+                    "description": "Scatter-gather: \"from\" is the address of a table of blocks to read, one after the other: entries of 16 bytes, {u64 address, u32 length, u32 flags}, the last one with bit 0 of flags set. \"bytes\" may then be left out.",
+                    "type": "boolean"
+                  },
+                  "toList": {
+                    "description": "Scatter-gather: \"to\" is the address of such a table of blocks to fill.",
+                    "type": "boolean"
                   },
                   "fromHigh": {
                     "description": "The register with the upper 32 bits of the source address, when \"from\" is a register.",

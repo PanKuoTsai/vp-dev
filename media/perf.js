@@ -185,6 +185,8 @@
 
     // perf 1.10.0: caches between masters and what is behind them.
     if (s.caches && s.caches.length) body.appendChild(cachesTable(s.caches));
+    // perf 1.12.0: address translations between masters and the bus.
+    if (s.translations && s.translations.length) body.appendChild(translationsTable(s.translations));
     // perf 1.9.0: masters that work in jobs (frames), released by a period or by other masters' jobs.
     if (s.initiators.some((g) => g.jobs)) body.appendChild(jobsTable(s.initiators.filter((g) => g.jobs), s.jobBlame));
 
@@ -598,6 +600,24 @@
         { t: 'Fills', num: 1 }, { t: 'Written back', num: 1 }, { t: 'Mean ns', num: 1 }, { t: 'p99 ns', num: 1 }], rows, { label: 'Caches' })));
     box.appendChild(el('p', { class: 'note' }, '"Asked" is what the masters in front of the cache read and wrote; "Passed on" is what the cache itself read (lines it did not hold) and wrote (written lines it replaced) behind it, '
       + 'so "Kept off" is the share of the traffic the memory no longer carries. The cache starts empty: a short run counts the misses that fill it.'));
+    return box;
+  }
+
+  /** The address translations: how often the page was in the TLB, and what the page table walks cost. */
+  function translationsTable(list) {
+    const box = el('div', {});
+    box.appendChild(el('h2', {}, 'Address translation'));
+    const rows = [];
+    for (const x of list) {
+      rows.push({ cells: [x.label, x.tlbEntries ? full(x.tlbEntries) + ' pages of ' + bytesText(x.pageBytes) : 'none (every access walks)', pct(x.hitRate), full(x.hits), full(x.misses),
+        full(x.walks), x.walks ? pct(x.shortWalks / x.walks) : '–', full(x.walkReads), num(x.walkMean), num(x.walkP99), num(x.waitMean), num(x.waitP99)] });
+      if (x.masters.length > 1) for (const m of x.masters) rows.push({ cls: 'sub', cells: ['  ' + m.label, '', pct(m.hitRate), full(m.hits), full(m.misses), '', '', '', '', '', '', ''] });
+    }
+    box.appendChild(hscroll(table(
+      [{ t: 'Translation' }, { t: 'TLB' }, { t: 'Pages found', num: 1 }, { t: 'Hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Walks', num: 1 }, { t: 'Short walks', num: 1 },
+        { t: 'Entries read', num: 1 }, { t: 'Walk mean ns', num: 1 }, { t: 'Walk p99 ns', num: 1 }, { t: 'Wait mean ns', num: 1 }, { t: 'Wait p99 ns', num: 1 }], rows, { label: 'Address translation' })));
+    box.appendChild(el('p', { class: 'note' }, 'A page that is not in the TLB needs a page table walk: its entries are read through the bus behind, one after the other, and the access waits for them. '
+      + 'A short walk found its last-level table in the walk cache and read one entry. "Wait" is what an access spends here before it goes on: the lookup, and the walk on a miss.'));
     return box;
   }
 

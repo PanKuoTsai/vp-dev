@@ -77,6 +77,7 @@ module.exports = {
   memTrafficStatusMessage: undefined, // the status bar message while recording
   // coverageUi
   coverageStatusMessage: undefined, // the status bar message while recording
+  coverageProgram: undefined, // the ELF file of the one program being recorded, or undefined for everything
 
   // profileUi
   profilePanel: undefined,

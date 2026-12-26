@@ -39,6 +39,6 @@ test('deterministic.plan: a shift, and what cannot be done', () => {
 
 test('startoptions: repeatable timing is offered everywhere, and not with a checkpoint', () => {
   for (const local of [true, false]) assert.ok(startoptions.choices({ local }).some((c) => c.id === 'deterministic'));
-  assert.ok(/has not been tried/.test(startoptions.problem(['deterministic', 'checkpoint'])));
+  assert.ok(/27 times slower than real time/.test(startoptions.problem(['deterministic', 'checkpoint'])));
   assert.strictEqual(startoptions.problem(['deterministic', 'debug', 'profile']), '');
 });

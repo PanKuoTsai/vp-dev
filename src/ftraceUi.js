@@ -57,10 +57,6 @@ async function cmdFtraceSave() {
   if (!st) return;
   await shared.agent.request('ftrace.setEnabled', { enabled: false });
   if (shared.ftraceStatusMessage) { shared.ftraceStatusMessage.dispose(); shared.ftraceStatusMessage = undefined; }
-  if (shared.runningRemote) {
-    vscode.window.showErrorMessage('The function trace of a simulation on a remote host cannot be saved yet: the agent writes the file on that host.');
-    return;
-  }
   if (!st.cpus.length) { vscode.window.showWarningMessage('The function trace is empty: start recording with "Function Trace: Start Recording…" first.'); return; }
   const uri = shared.runningPlatform;
   const dir = uri ? path.join(path.dirname(uri.fsPath), 'traces') : path.join(os.tmpdir(), 'vp-studio-traces');
@@ -69,7 +65,10 @@ async function cmdFtraceSave() {
   const two = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
   const file = path.join(dir, `${uri ? path.basename(uri.fsPath, common.SUFFIX) : 'simulation'}-${stamp}.vpft`);
-  const res = await shared.agent.request('ftrace.save', { path: file }, { timeoutMs: 120000 });
+  let res;
+  try {
+    res = await common.saveFromAgent(file, (p) => shared.agent.request('ftrace.save', { path: p }, { timeoutMs: 120000 }));
+  } catch (e) { vscode.window.showErrorMessage(`The function trace was not saved: ${e.message}`); return; }
   await convertFtrace(file, { live: true, events: res.events });
 }
 

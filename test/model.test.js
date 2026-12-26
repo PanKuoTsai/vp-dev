@@ -153,3 +153,57 @@ test('model: a bus socket and timers, and the two starters that work as generate
   assert.ok(/already used/.test(bad((s) => { s.timers.push({ name: 'irq' }); })));
   assert.ok(/starter must be one of/.test(bad((s) => { s.starter = 'uart'; })));
 });
+
+test('model: the state a checkpoint keeps: registers, state variables, running timers', () => {
+  const modelgen = require('../lib/generate/modelgen');
+  const spec = modelgen.template('dev', 'dma');
+  spec.state = [{ name: 'count', type: 'uint64_t', description: 'Transfers done' }, { name: 'armed', type: 'bool' }];
+  assert.deepStrictEqual(modelgen.check(spec).problems, []);
+  const regs = Object.fromEntries(modelgen.files(spec).map((f) => [f.path, f.text]))['include/dev_regs.h'];
+  assert.ok(regs.includes('cci::cci_param<std::string> p_vp_state;') && regs.includes('p_vp_state("vp_state", ""'));
+  assert.ok(regs.includes('uint64_t s_count = 0; // Transfers done') && regs.includes('bool s_armed = false;'));
+  // what is written out, and what is read back
+  assert.ok(regs.includes('o << "r.CTRL=" << (unsigned long long)r_CTRL << ";";') && regs.includes('o << "s.count=" << (unsigned long long)s_count << ";";'));
+  assert.ok(regs.includes('if (armed_transfer) o << "t.transfer=" << due_transfer.to_seconds() * 1e9 << ";";'));
+  assert.ok(regs.includes('if (key == "s.armed") s_armed = (bool)std::strtoull(val.c_str(), nullptr, 0);'));
+  assert.ok(regs.includes('if (key == "t.transfer") start_transfer_ns(std::max(0.0, std::strtod(val.c_str(), nullptr) - sc_core::sc_time_stamp().to_seconds() * 1e9));'));
+  assert.ok(regs.includes('virtual void after_restore() {}') && regs.includes('after_restore();'));
+  // the starters drive their interrupt again after a restore, and keep nothing in members a checkpoint would lose
+  for (const k of ['dma', 'timer']) {
+    const user = Object.fromEntries(modelgen.files(modelgen.template('m', k)).map((f) => [f.path, f.text]))['include/m.h'];
+    assert.ok(user.includes('void after_restore() override { update_irq(); }') && !/\bm_[a-z]+ = /.test(user), k);
+  }
+  const bad = (change) => { const s = modelgen.template('x'); change(s); return modelgen.check(s).problems.map((p) => p.message).join('\n'); };
+  assert.ok(/type must be one of bool, uint32_t, uint64_t, double/.test(bad((s) => { s.state = [{ name: 'a', type: 'int' }]; })));
+  assert.ok(/already used/.test(bad((s) => { s.state = [{ name: 'irq' }]; })));
+  assert.ok(/vp_state is the name of the parameter/.test(bad((s) => { s.params.push({ name: 'vp_state', type: 'string' }); })));
+});
+
+test('model: the I/O starters (GPIO, PWM, I2C master, SPI master) work as generated and fall back when changed', () => {
+  const modelgen = require('../lib/generate/modelgen');
+  const starters = require('../lib/generate/starters');
+  assert.deepStrictEqual(starters.KINDS, ['gpio', 'pwm', 'i2c', 'spi']);
+  let Ajv;
+  try { Ajv = require('ajv'); } catch (e) { Ajv = null; }
+  const valid = Ajv ? new Ajv({ allErrors: true, strict: false }).compile(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'schemas', 'qbox-model.schema.json'), 'utf8'))) : null;
+  for (const k of starters.KINDS) {
+    const spec = modelgen.template('io_' + k, k);
+    assert.deepStrictEqual(modelgen.check(spec).problems, [], k);
+    if (valid) assert.ok(valid(spec), `${k}: ${JSON.stringify(valid.errors)}`);
+    assert.ok(starters.LABELS[k].label && /works as generated/.test(starters.LABELS[k].description));
+    const files = Object.fromEntries(modelgen.files(spec).map((f) => [f.path, f.text]));
+    const user = files[`include/io_${k}.h`];
+    // real behaviour, not the commented example; every hook it overrides exists in the generated base
+    assert.ok(user.includes('void after_restore() override') && !user.includes('// Override the hooks'), k);
+    const base = files[`include/io_${k}_regs.h`];
+    for (const m of user.matchAll(/(?:void|uint32_t) ((?:after_write|read|on)_\w+)\([^)]*\) override/g)) assert.ok(new RegExp(`virtual \\w+ ${m[1]}\\(`).test(base), `${k}: ${m[1]}`);
+    for (const m of user.matchAll(/\b(set_\w+|start_\w+|cancel_\w+|running_\w+)\(/g)) assert.ok(base.includes(m[1] + '('), `${k}: ${m[1]}`);
+    // a register renamed before the first generation: the behaviour no longer fits, the example is written instead
+    const changed = modelgen.template('io_' + k, k);
+    changed.registers[0].name = 'RENAMED';
+    assert.ok(Object.fromEntries(modelgen.files(changed).map((f) => [f.path, f.text]))[`include/io_${k}.h`].includes('// Override the hooks'), k);
+  }
+  // what each has to connect
+  assert.deepStrictEqual(modelgen.template('g', 'gpio').inputs.map((i) => i.name), ['in_0', 'in_1', 'in_2', 'in_3']);
+  assert.deepStrictEqual(modelgen.template('p', 'pwm').timers.map((t) => t.name), ['period', 'fall']);
+});

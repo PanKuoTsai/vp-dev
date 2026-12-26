@@ -82,6 +82,7 @@ async function cmdNewModel() {
     { label: 'Registers only', description: 'a register map to add behaviour to', starter: '' },
     { label: 'DMA engine', description: 'copies memory through its own bus socket; works as generated', starter: 'dma' },
     { label: 'Timer', description: 'counts down and raises an interrupt; works as generated', starter: 'timer' },
+    ...require('../lib/generate/starters').KINDS.map((k) => Object.assign({ starter: k }, require('../lib/generate/starters').LABELS[k])),
   ], { title: `New Model ${n}: what to start from` });
   if (!kind) return;
   const cat = catalogUi.catalog();

@@ -80,10 +80,6 @@ async function cmdSave() {
   if (!st) return;
   const after = await shared.agent.request('memtrace.setEnabled', { enabled: false });
   simulationStopped();
-  if (shared.runningRemote) {
-    vscode.window.showErrorMessage('The memory traffic of a simulation on a remote host cannot be saved yet: the agent writes the file on that host.');
-    return;
-  }
   if (!after.records) { vscode.window.showWarningMessage('Nothing was recorded: start with "Memory Traffic: Start Recording…" and let the software run before saving.'); return; }
   const uri = shared.runningPlatform;
   const dir = uri ? path.join(path.dirname(uri.fsPath), 'traces') : path.join(os.tmpdir(), 'vp-studio-traces');
@@ -92,7 +88,9 @@ async function cmdSave() {
   const two = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
   const file = path.join(dir, `${uri ? path.basename(uri.fsPath, common.SUFFIX) : 'simulation'}-${stamp}.memtraffic`);
-  await shared.agent.request('memtrace.save', { path: file }, { timeoutMs: 120000 });
+  try {
+    await common.saveFromAgent(file, (p) => shared.agent.request('memtrace.save', { path: p }, { timeoutMs: 120000 }));
+  } catch (e) { vscode.window.showErrorMessage(`The memory traffic was not saved: ${e.message}`); return; }
   await convert(file, uri);
 }
 

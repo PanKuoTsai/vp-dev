@@ -60,7 +60,7 @@ async function cmdSaveCheckpoint() {
   try {
     p = checkpoint.plan(shared.runningDoc, {
       catalog: catalogUi.catalog(), descs: shared.registerTree.descriptions().descs, buses: shared.runningBuses,
-      topDir: path.dirname(shared.runningPlatform.fsPath), overrides: shared.runningOverrides,
+      topDir: path.dirname(shared.runningPlatform.fsPath), overrides: shared.runningOverrides, agentVersion: info.version,
     });
   } catch (e) {
     vscode.window.showErrorMessage(`Cannot save a checkpoint: ${e.message}`);
@@ -90,6 +90,8 @@ async function cmdSaveCheckpoint() {
   const out = common.outputChannel();
   out.appendLine(`Checkpoint ${dir}: simulated ${m.time.text}, ${checkpoint.fmtSize(checkpoint.diskUsage(dir))}, saved in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const s of p.skipped) out.appendLine(`  not saved: ${s.instance} (${s.why})`);
+  for (const s of p.states || []) out.appendLine(`  saved with its own state: ${s.instance}`);
+  for (const s of p.partial || []) out.appendLine(`  saved in part: ${s.instance}: ${s.why}`);
   const pick = await vscode.window.showInformationMessage(
     `Saved checkpoint ${name} at ${simagent.formatTime(m.time.seconds)} (${checkpoint.fmtSize(checkpoint.diskUsage(dir))}).`, 'Reveal', 'Details');
   if (pick === 'Reveal') vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(path.join(dir, checkpoint.MANIFEST)));

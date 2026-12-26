@@ -149,3 +149,34 @@ test('checkpoint: each replica of a replicated disk module keeps its own image',
     ['blk_1', 'file=/ck/disk-blk_1-1.img,format=raw,if=none,snapshot=on'],
   ]);
 });
+
+test('checkpoint: a model that hands out its own state is saved whole; a stub that waits is saved in part', () => {
+  const ck = require('../lib/sim/checkpoint');
+  const base = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  // A model of the modeling wizard, as its build adds it to the catalog: it has the state parameter.
+  const catalog = { modules: Object.assign({}, base.modules, {
+    my_timer: { library: 'my_timer.so', args: [], model: true, introspection: { status: 'ok', ports: [{ name: 'target_socket', kind: 'tlm_target' }], params: [{ name: 'clock_hz', type: 'uint64_t' }, { name: 'vp_state', type: 'std::string' }] } },
+  }) };
+  const doc = {
+    schemaVersion: '0.2', name: 't',
+    modules: {
+      router: { type: 'router' },
+      ddr: { type: 'gs_memory', ports: { target_socket: { address: '0x40000000', size: '0x1000000', bind: 'router.initiator_socket' } } },
+      timer: { type: 'my_timer', dylib: '${TOP}models/my_timer/build/my_timer', ports: { target_socket: { address: '0x09050000', size: '0x1000', bind: 'router.initiator_socket' } } },
+      pwr: { type: 'generic_lua_model', ports: { target_socket: { address: '0x09030000', size: '0x1000', bind: 'router.initiator_socket' }, initiator_socket: { bind: 'router.target_socket' } },
+        stub: { registers: [{ name: 'ctrl', address: '0x4', reactions: [{ on: 'post_write', if: '0x1', then: [{ write: '0x09030008', data: '0x1', afterNs: 20000000 }] }] }, { name: 'status', address: '0x8' }] } },
+      id: { type: 'generic_lua_model', ports: { target_socket: { address: '0x09031000', size: '0x1000', bind: 'router.initiator_socket' } },
+        stub: { registers: [{ name: 'id', address: '0x0', reset: '0x1234', writeMask: '0x0' }, { name: 'scratch', address: '0x4' }] } },
+    },
+  };
+  const now = ck.plan(doc, { catalog, buses: ['router'], agentVersion: ck.STATE_AGENT });
+  assert.deepStrictEqual(now.states, [{ instance: 'timer', param: 'platform.timer.vp_state' }]);
+  assert.deepStrictEqual(now.unsaved, []);
+  // the stub with a delayed action: its registers, and a note; the one without is saved whole
+  assert.deepStrictEqual(now.partial.map((p) => p.instance), ['pwr']);
+  assert.ok(/save while it is idle/.test(now.partial[0].why));
+  assert.deepStrictEqual(now.registers.map((r) => r.name).sort(), ['id.scratch', 'pwr.ctrl', 'pwr.status']);
+  // an older agent cannot read the state: the model is reported as not saved
+  const old = ck.plan(doc, { catalog, buses: ['router'], agentVersion: '0.20.0' });
+  assert.deepStrictEqual([old.states, old.unsaved], [[], [{ instance: 'timer', type: 'my_timer' }]]);
+});

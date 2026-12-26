@@ -1,0 +1,59 @@
+{
+  "$schema": "../../schemas/qbox-platform.schema.json",
+  "schemaVersion": "0.2",
+  "name": "smmu",
+  "description": "Architecture exploration example: what an address translation (an SMMU) in front of a master costs. A GPU reads and writes 3000 MB/s at random in 256 MiB through the SMMU; every page that is not in its TLB needs a page table walk, read from the same DDR channel a display and a DMA use. smmu-tlb.perfsweep.json sweeps the size of the TLB.",
+
+  "platform": {
+    "moduletype": "Container",
+    "params": { "quantum_ns": 1000 }
+  },
+
+  "modules": {
+    "display": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "Display controller: reads its frame buffer in order at 6000 MB/s, and must get that rate.",
+      "params": { "address": "0x0", "size": "0x2000000", "pattern": "sequential", "burst_bytes": 64, "rate_mbps": 6000, "max_outstanding": 16, "count": 0, "duration_ns": 400000 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "dma": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "DMA engine: 256-byte writes at 3000 MB/s.",
+      "params": { "address": "0x8000000", "size": "0x4000000", "pattern": "sequential", "read_ratio": 0, "burst_bytes": 256, "rate_mbps": 3000, "max_outstanding": 4, "count": 0, "duration_ns": 400000, "seed": 2 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "gpu": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "GPU: 3000 MB/s of 64-byte accesses at random in 256 MiB (65536 pages), half of them reads; 90% go to 4 MiB of textures in use (1024 pages).",
+      "params": { "address": "0x10000000", "size": "0x10000000", "pattern": "random", "hot_bytes": "0x400000", "hot_ratio": 0.9, "read_ratio": 0.5, "burst_bytes": 64, "rate_mbps": 3000, "min_required_mbps": 2900, "max_outstanding": 16, "count": 0, "duration_ns": 400000, "seed": 3 },
+      "ports": { "initiator_socket": { "bind": "mmu.target_socket" } }
+    },
+    "mmu": {
+      "type": "at_smmu",
+      "dylib": "perf",
+      "description": "The address translation in front of the GPU: a TLB of 128 pages, page tables of 4 levels in the DDR at 0x30000000, a walk cache of 16 last-level tables.",
+      "params": { "tlb_entries": 128, "tlb_ways": 4, "page_bytes": 4096, "hit_latency_ns": 1, "walk_levels": 4, "walk_cache_entries": 16, "table_address": "0x30000000", "table_bytes": "0x100000", "max_walks": 4 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "bus": {
+      "type": "at_bus",
+      "dylib": "perf",
+      "params": { "clock_mhz": 1000, "data_bytes": 16, "latency_cycles": 2, "arbitration": "round_robin", "target_queue": 8 }
+    },
+    "ddr": {
+      "type": "dram_ctrl",
+      "dylib": "perf",
+      "description": "One DDR4-3200 channel, 64-bit, 16 banks, 8 KiB pages.",
+      "params": { "clock_mhz": 1600, "data_bytes": 8, "banks": 16, "row_bytes": 8192, "tRCD": 22, "tCL": 22, "tRP": 22, "scheduler": "fr_fcfs" },
+      "ports": { "target_socket": { "address": "0x0", "size": "0x40000000", "bind": "bus.initiator_socket" } }
+    },
+    "stats": {
+      "type": "perf_stats",
+      "dylib": "perf",
+      "params": { "output": "smmu.perf.json" }
+    }
+  }
+}

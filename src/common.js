@@ -88,5 +88,23 @@ exports.pendingSelect = pendingSelect;
 exports.pendingRoute = pendingRoute;
 exports.outputChannel = outputChannel;
 exports.taskCwd = taskCwd;
+/**
+ * Have the sim agent save a recording into a file here. On this machine the
+ * agent writes the file itself. With the simulation on a remote host the
+ * agent writes on that host: there it goes to a temporary file, which is then
+ * fetched over ssh and removed. request(path) asks the agent to save.
+ */
+async function saveFromAgent(file, request) {
+  const shared = require('./shared');
+  if (!shared.runningRemote) return request(file);
+  const remote = require('../lib/sim/remote');
+  const rc = require('./remoteUi').remoteSettings();
+  const there = remote.tempFile(require('path').extname(file));
+  const result = await request(there);
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Fetching the recording from ${rc.host}` }, () => remote.fetchFile(rc, there, file));
+  return result;
+}
+
+exports.saveFromAgent = saveFromAgent;
 exports.showMarkdown = showMarkdown;
 exports.pickMany = pickMany;

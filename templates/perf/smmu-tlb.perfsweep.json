@@ -1,0 +1,17 @@
+{
+  "platform": "smmu.platform.json",
+  "description": "What the GPU's address translation costs by the size of its TLB, from none (every access walks the page tables) to 2048 pages. The GPU's textures in use are 1024 pages.",
+  "sweep": [
+    { "param": "mmu.tlb_entries", "values": [0, 32, 128, 512, 2048] }
+  ],
+  "metrics": [
+    "initiators.gpu.latencyNs.mean",
+    "translations.mmu.hitRate",
+    "translations.mmu.walkNs.mean",
+    "initiators.gpu.bandwidthMBps",
+    "initiators.display.latencyNs.p99"
+  ],
+  "checks": [
+    { "metric": "initiators.gpu.bandwidthMBps", "min": 2900 }
+  ]
+}

@@ -14,6 +14,7 @@ const agentUi = require('./agentUi');
 const profileUi = require('./profileUi');
 
 const KEY = 'vpStudio.coverageSymbols';
+const PROGRAM_KEY = 'vpStudio.coverageProgram';
 
 /** The agent's coverage status, or undefined after saying why it cannot be used. */
 async function status() {
@@ -31,16 +32,48 @@ async function status() {
   return st;
 }
 
+/** What to record: everything, or one program of the guest (its ELF file). Returns { program, signature } or undefined when cancelled. */
+async function pickWhat() {
+  const last = shared.extContext.workspaceState.get(PROGRAM_KEY);
+  const items = [{ label: 'Everything that runs', description: 'the kernel, or bare-metal software', all: true, file: '', choose: false }];
+  if (last && fs.existsSync(last)) items.push({ label: `Only ${path.basename(last)}`, description: last, all: false, file: last, choose: false });
+  items.push({ label: 'Only one program of the guest…', description: 'its ELF file, linked at fixed addresses (-no-pie or -static)', all: false, file: '', choose: true });
+  const pick = await vscode.window.showQuickPick(items, { title: 'Code coverage: what to record' });
+  if (!pick) return undefined;
+  if (pick.all) return { program: null, signature: null };
+  let file = pick.file;
+  if (pick.choose) {
+    const f = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'The program\'s ELF file (as it is in the guest)' });
+    if (!f || !f.length) return undefined;
+    file = f[0].fsPath;
+  }
+  try {
+    const signature = coverage.programSignature(file);
+    await shared.extContext.workspaceState.update(PROGRAM_KEY, file);
+    return { program: file, signature };
+  } catch (e) {
+    vscode.window.showErrorMessage(`Code coverage: ${e.message}.`);
+    return undefined;
+  }
+}
+
 async function cmdRecord() {
   const st = await status();
   if (!st) return;
+  const what = await pickWhat();
+  if (!what) return;
+  if (what.program && st.program === undefined) {
+    agentUi.rebuildAgent(`Recording one program needs sim agent ${coverage.PROGRAM_AGENT} or later.`);
+    return;
+  }
+  shared.coverageProgram = what.program || undefined;
   await shared.agent.request('cov.setEnabled', { enabled: false });
   await shared.agent.request('cov.clear');
-  await shared.agent.request('cov.setEnabled', { enabled: true });
+  await shared.agent.request('cov.setEnabled', Object.assign({ enabled: true }, what.signature ? { program: what.signature } : {}));
   if (shared.coverageStatusMessage) shared.coverageStatusMessage.dispose();
   shared.coverageStatusMessage = vscode.window.setStatusBarMessage('$(record) Recording code coverage');
   const next = await vscode.window.showInformationMessage(
-    `Recording which code runs${st.complete === false ? ' (only code that runs for the first time is seen: this QBox cannot retranslate what ran before)' : ''}. Run the part of interest, then save.`, 'Stop and Save');
+    `Recording which code ${what.program ? `of ${path.basename(what.program)} ` : ''}runs${st.complete === false ? ' (only code that runs for the first time is seen: this QBox cannot retranslate what ran before)' : ''}. Run the part of interest, then save.`, 'Stop and Save');
   if (next) await cmdSave();
 }
 
@@ -49,10 +82,6 @@ async function cmdSave() {
   if (!st) return;
   const after = await shared.agent.request('cov.setEnabled', { enabled: false });
   simulationStopped();
-  if (shared.runningRemote) {
-    vscode.window.showErrorMessage('The coverage of a simulation on a remote host cannot be saved yet: the agent writes the file on that host.');
-    return;
-  }
   if (!after.blocks) { vscode.window.showWarningMessage('Nothing was recorded: start with "Code Coverage: Start Recording" and let the software run before saving.'); return; }
   const uri = shared.runningPlatform;
   const dir = uri ? path.join(path.dirname(uri.fsPath), 'traces') : path.join(os.tmpdir(), 'vp-studio-traces');
@@ -61,7 +90,9 @@ async function cmdSave() {
   const two = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
   const file = path.join(dir, `${uri ? path.basename(uri.fsPath, common.SUFFIX) : 'simulation'}-${stamp}.vpcov`);
-  await shared.agent.request('cov.save', { path: file }, { timeoutMs: 120000 });
+  try {
+    await common.saveFromAgent(file, (p) => shared.agent.request('cov.save', { path: p }, { timeoutMs: 120000 }));
+  } catch (e) { vscode.window.showErrorMessage(`The coverage was not saved: ${e.message}`); return; }
   await report(file, true);
 }
 
@@ -94,7 +125,9 @@ async function symbolFile(live) {
 
 /** Report a saved recording against an ELF file the user names, and show the report. */
 async function report(file, live) {
-  const elf = await symbolFile(live);
+  // A recording of one program is reported against that program, at the addresses it was linked at.
+  const program = live ? shared.coverageProgram : undefined;
+  const elf = program || await symbolFile(live);
   if (!elf) return;
   // What the recording was reported against, and how far its addresses were moved, is kept next to it.
   const side = `${file}.json`;
@@ -104,10 +137,11 @@ async function report(file, live) {
   try {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Code coverage', cancellable: true }, async (progress, token) => {
       progress.report({ message: 'reading symbols' });
-      const sym = live && shared.profileSymbols && shared.profileSymbols.file === elf && shared.profileSymbols.symbols ? shared.profileSymbols.symbols : elfsym.readSymbols(elf);
+      const sym = !program && live && shared.profileSymbols && shared.profileSymbols.file === elf && shared.profileSymbols.symbols ? shared.profileSymbols.symbols : elfsym.readSymbols(elf);
       // A kernel with KASLR runs at other addresses than its file's: the running kernel tells where.
       let offset = 0n;
-      if (live) offset = await profileUi.findKernelOffset(sym);
+      if (program) offset = 0n;
+      else if (live) offset = await profileUi.findKernelOffset(sym);
       else if (known.symbolFile === elf && known.offset) offset = BigInt(known.offset);
       const abort = new AbortController();
       token.onCancellationRequested(() => abort.abort());

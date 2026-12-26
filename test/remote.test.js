@@ -295,3 +295,23 @@ test('remote: the sim agent next to the simulator first (the VP Studio branch of
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'remoteUi.js'), 'utf8');
   assert.ok(src.includes('remote.agentCandidates(rc, homeDir)') && !/buildSimAgent|'sim-agent'/.test(src));
 });
+
+testAsync('remote: a file the simulator wrote on the host is fetched and removed there', async () => {
+  const remote = require('../lib/sim/remote');
+  const os = require('os');
+  const { spawn } = require('child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vps-fetch-'));
+  const there = path.join(dir, 'on-host.bin');
+  const bytes = Buffer.from([0, 1, 2, 255, 254, 10, 13, 0]);
+  fs.writeFileSync(there, bytes);
+  // bash here in place of ssh there
+  const spawnFn = (cmd, args, o) => spawn('bash', ['-c', args[args.length - 1]], o);
+  const rc = { host: 'h', sshArgs: [] };
+  const here = path.join(dir, 'sub', 'fetched.bin');
+  assert.strictEqual(await remote.fetchFile(rc, there, here, { spawnFn }), bytes.length);
+  assert.ok(fs.readFileSync(here).equals(bytes));
+  assert.ok(!fs.existsSync(there), 'removed on the host');
+  await assert.rejects(remote.fetchFile(rc, there, here, { spawnFn }), /could not fetch .* from h/);
+  assert.ok(/^\/tmp\/vp-studio-[0-9a-f]{16}\.vpcov$/.test(remote.tempFile('.vpcov')) && remote.tempFile() !== remote.tempFile());
+  fs.rmSync(dir, { recursive: true, force: true });
+});

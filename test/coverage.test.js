@@ -1,6 +1,8 @@
 'use strict';
 const assert = require('assert');
-const { test } = require('./harness');
+const fs = require('fs');
+const path = require('path');
+const { test, testAsync } = require('./harness');
 const coverage = require('../lib/analysis/coverage');
 const launch = require('../lib/sim/launch');
 const pin = require('../lib/setup/pin');
@@ -98,4 +100,57 @@ test('coverage: a line table read in pieces gives the same as one read whole', (
   for (let i = 0; i < text.length; i += 7) c.push(text.slice(i, i + 7)); // cut in the middle of lines
   assert.deepStrictEqual(c.finish(), whole);
   assert.deepStrictEqual(whole.files.map((f) => [f.file, f.total, f.covered]), [['/src/app.c', 2, 1], ['/src/util.h', 2, 1]]);
+});
+
+test('coverage: one program of the guest is known by its code, a page at a time; a position independent one is refused', () => {
+  const file = path.join(__dirname, '..', 'templates', 'tutorial', 'vplogger', 'bin', 'vplogger-fix2');
+  const s = coverage.programSignature(file);
+  const info = require('../lib/analysis/elfsym').elfInfo(file);
+  assert.strictEqual(BigInt(s.from), info.text);
+  assert.strictEqual(BigInt(s.until), info.text + BigInt(info.textSize));
+  // a signature for every 4 KiB page the text touches: the first at the text's start, the rest at page starts
+  assert.strictEqual(s.pages.length, Number((BigInt(s.until) - 1n >> 12n) - (BigInt(s.from) >> 12n)) + 1);
+  assert.strictEqual(s.pages[0].address, s.from);
+  for (const p of s.pages.slice(1)) assert.strictEqual(BigInt(p.address) & 0xfffn, 0n);
+  const text = fs.readFileSync(file).subarray(info.textOffset, info.textOffset + info.textSize);
+  for (const p of s.pages) {
+    const at = Number(BigInt(p.address) - info.text);
+    assert.strictEqual(p.bytes, text.subarray(at, at + 16).toString('hex'));
+  }
+  // the two versions of the tutorial program share their addresses, with other code there
+  const other = coverage.programSignature(path.join(__dirname, '..', 'templates', 'tutorial', 'vplogger', 'bin', 'vplogger-fix1'));
+  assert.ok(BigInt(other.from) < BigInt(s.until) && BigInt(s.from) < BigInt(other.until), 'their text overlaps');
+  const mine = new Map(s.pages.map((p) => [p.address, p.bytes]));
+  assert.ok(other.pages.some((p) => mine.has(p.address) && mine.get(p.address) !== p.bytes), 'a page both have differs');
+  assert.throws(() => coverage.programSignature(process.execPath), /position independent|not a program linked at fixed addresses/);
+  const md = coverage.markdown(coverage.byFunction(coverage.fromRanges([[0x400b80, 60]]), [{ name: '_start', start: 0x400b80n, size: 60n }]), { header: { program: true, programBlocks: 7, otherBlocks: 3 } });
+  assert.ok(/Only this program was recorded: 7 blocks of its code, and 3 blocks at the same addresses that were another program's were left out/.test(md));
+});
+
+testAsync('coverage: the running kernel says how far it moved (KASLR), read through the sim agent', async () => {
+  const profile = require('../lib/analysis/profile');
+  const text = 0xffff800008000000n;
+  const symbols = { find: (n) => ({ _text: text, kimage_vaddr: text + 0x1000n })[n] };
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vps-kaslr-'));
+  fs.writeFileSync(path.join(dir, 'Image'), Buffer.alloc(8192));
+  const doc = { schemaVersion: '0.2', name: 'k', modules: {
+    router: { type: 'router' },
+    ram: { type: 'gs_memory', ports: { target_socket: { address: '0x40000000', size: '0x10000000', bind: 'router.initiator_socket' } } },
+    loader: { type: 'loader', ports: { initiator_socket: { bind: 'router.target_socket' } }, entries: [{ bin_file: '${TOP}Image', address: '0x41000000' }] },
+  } };
+  const moved = 0x498b99600000n;
+  const le = (v) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b.toString('hex'); };
+  const asked = [];
+  const client = { request: async (m, p) => {
+    asked.push(p.address);
+    if (p.address === '0x41000038') return { data: '41524d64' }; // "ARM\x64": an arm64 Image is loaded there
+    if (p.address === '0x41001000') return { data: le(text + moved) };
+    throw new Error('not mapped');
+  } };
+  assert.strictEqual(await profile.findKernelOffset(client, doc, symbols, dir), moved);
+  assert.deepStrictEqual(asked, ['0x41000038', '0x41001000']);
+  // no such symbols, or no agent: the program is taken to run where it was linked
+  assert.strictEqual(await profile.findKernelOffset(client, doc, { find: () => undefined }, dir), 0n);
+  assert.strictEqual(await profile.findKernelOffset(null, doc, symbols, dir), 0n);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -2,6 +2,25 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.50（2026-12-26）
+
+### 新增
+
+- **位址轉換（SMMU）的代價**（perf 1.12.0）：新的模型 `at_smmu` 放在 master（或匯流排）與後面的匯流排之間。每筆存取先查 TLB；沒命中要走訪頁表，那些讀取經過後面的匯流排與記憶體，和其他流量競爭。參數 `tlb_entries`、`tlb_ways`、`page_bytes`、`walk_levels`、`walk_cache_entries`、`table_address`、`table_bytes`、`max_walks`。Performance 面板多一張 Address translation 表（TLB 命中率、走訪次數、讀了幾個項目、走訪與等待的時間），「Where an access spends its time」多一段 Address translation，不合格時的說明會指出時間花在位址轉換。指標 `translations.<名稱>.hitRate`、`.walkNs.mean` 等可用在掃描。Create Performance Example 多 `smmu` 平台與 `smmu-tlb` 掃描。
+- **存檔涵蓋自訂模型**（sim agent 0.21.0）：建模精靈產生的模型現在會交出自己的完整狀態，Save Checkpoint 與 `vp-run --save-checkpoint` 一起存、還原時放回去：所有暫存器（不論存取型別）、模型描述 `"state"` 列的變數（產生成 `s_<名稱>` 成員）、正在跑的計時器（還原後在原本的時間到期）。還原後呼叫可覆寫的 `after_restore()`，讓模型依狀態重新驅動輸出。既有的模型要重新 Generate Model Code 並 Build Model；自己在 `<name>.h` 加的成員不會被存，要存的請改列在 `"state"`。存檔的 Details 會列出哪些模型是這樣存的。
+- **New Model… 多四個低速 I/O 起點**，產生後不必改就能建置使用：GPIO（4 支腳位以訊號進出、輸入變化發中斷）、PWM（依 PERIOD 與 DUTY 起伏的訊號）、I2C master（逐位元組的命令；裡面有一顆位址 0x50、256 bytes 的 EEPROM 可以對話）、SPI master（逐位元組傳輸；裡面有一顆會回 JEDEC ID 與讀取命令的 flash）。暫存器配置是為了示範而定的，不是任何廠商的 IP；要驗證真實驅動程式，請改成實際裝置的暫存器。
+- **只錄一支使用者程式的覆蓋率**（sim agent 0.22.0）：「Code Coverage: Start Recording」先問要錄什麼：全部（核心、裸機軟體），或客體裡的某一支程式（選它的 ELF 檔）。選程式時，只保留那支程式的區塊：別的行程在相同位址的程式碼、核心與函式庫都排除，報告直接對照那個 ELF 檔。程式必須連結在固定位址（`-no-pie` 或 `-static`）；位置無關（PIE）的程式會被拒絕並說明原因。命令列：`vp-run --coverage-program FILE`。
+- **覆蓋率在命令列自動處理 KASLR**：`vp-run --save-coverage … --coverage-elf vmlinux` 不必再寫 `+0x位移`，位移由執行中的核心讀出（和 VS Code 裡相同）。
+- **替身搬移器支援 scatter-gather**（`stub_copy` 1.1.0）：`"fromList": true` 時 `from` 是一張區塊表的位址（每項 16 bytes：位址 8、長度 4、旗標 4，最後一項旗標 bit 0 為 1），依序讀各區塊；`"toList": true` 則依序填入各區塊。用了清單時 `bytes` 可以不寫。QBox 的 `platforms/example-soc/dma.platform.json` 多了一個集中三塊資料的例子。
+- **遠端模擬也能存檔**：記憶體流量、程式碼覆蓋率、函式追蹤在模擬主機上錄製時，檔案先寫在主機的暫存檔，再經 ssh 取回本機並刪除（以前會說「還不能存」）。
+- **多個 master 共用一個快取**：`at_cache` 的 `target_socket` 可以接多個 master 或匯流排，Caches 表分別列出各自的命中率。
+
+### 修正
+
+- **暫停時模型的計時器不再提早到期**（sim agent 0.21.0）：以前按下暫停的瞬間，模擬時間會直接跳到 SystemC 模型下一個排定的事件，例如設 5 秒的計時器在第 1 秒暫停時立刻到期。現在先凍結模擬時間再停客體。沒有這類事件的平台（Ubuntu 範例）不受影響。
+- 替身裝置存檔時，Details 與 `vp-run` 會說明它只存了暫存器、沒存正在等待的動作（延遲的寫入、進行中的複製），請在它閒置時存檔。
+- 「可重複的時序」加「從存檔啟動」仍不提供，但訊息改為實測的原因：能跑、客體時間正確，但還原後客體閒置時的時間比實際慢約 27 倍。
+
 ## 0.2.49（2026-12-26）
 
 ### 變更

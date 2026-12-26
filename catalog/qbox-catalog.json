@@ -1206,7 +1206,7 @@
             "name": "target_socket",
             "kind": "tlm_target",
             "busWidth": 32,
-            "cppType": "tlm_utils::simple_target_socket<at_cache, 32u, tlm::tlm_base_protocol_types>"
+            "cppType": "tlm_utils::multi_passthrough_target_socket<at_cache, 32u, tlm::tlm_base_protocol_types, 0u, (sc_core::sc_port_policy)0>"
           },
           {
             "name": "initiator_socket",
@@ -1257,6 +1257,93 @@
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "back",
             "description": "back (a written line goes behind when it is replaced) or through (every write goes behind at once)"
+          }
+        ],
+        "subModules": []
+      }
+    },
+    "at_smmu": {
+      "library": "perf.so",
+      "isContainer": false,
+      "source": "systemc-components/perf/src/perf.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "at_smmu",
+        "ports": [
+          {
+            "name": "target_socket",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "tlm_utils::multi_passthrough_target_socket<at_smmu, 32u, tlm::tlm_base_protocol_types, 0u, (sc_core::sc_port_policy)0>"
+          },
+          {
+            "name": "initiator_socket",
+            "kind": "tlm_initiator",
+            "busWidth": 32,
+            "cppType": "tlm_utils::simple_initiator_socket<at_smmu, 32u, tlm::tlm_base_protocol_types>"
+          }
+        ],
+        "params": [
+          {
+            "name": "hit_latency_ns",
+            "type": "double",
+            "default": 1,
+            "description": "Time of a lookup, in ns: what an access whose page is in the TLB costs"
+          },
+          {
+            "name": "max_walks",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Page table walks under way at once"
+          },
+          {
+            "name": "page_bytes",
+            "type": "unsigned int",
+            "default": 4096,
+            "description": "Bytes in a page"
+          },
+          {
+            "name": "queue_depth",
+            "type": "unsigned int",
+            "default": 64,
+            "description": "Accesses the SMMU holds"
+          },
+          {
+            "name": "table_address",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Where the page tables are: an address in a memory behind the SMMU"
+          },
+          {
+            "name": "table_bytes",
+            "type": "unsigned long",
+            "default": 1048576,
+            "description": "Size of the page table region"
+          },
+          {
+            "name": "tlb_entries",
+            "type": "unsigned int",
+            "default": 64,
+            "description": "Pages the TLB holds (0: none, every access walks the page tables)"
+          },
+          {
+            "name": "tlb_ways",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Entries in a set of the TLB; 0: fully associative. The one used longest ago is replaced"
+          },
+          {
+            "name": "walk_cache_entries",
+            "type": "unsigned int",
+            "default": 16,
+            "description": "Last-level tables (512 pages each) the walk cache remembers: a walk that finds its table reads one entry; 0: none"
+          },
+          {
+            "name": "walk_levels",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Page table entries a walk reads, one after the other"
           }
         ],
         "subModules": []
@@ -25888,10 +25975,22 @@
             "description": "Address of the register with the upper 32 bits of the destination address"
           },
           {
+            "name": "dst_list",
+            "type": "bool",
+            "default": false,
+            "description": "The destination address is that of such a table"
+          },
+          {
             "name": "dst_reg",
             "type": "unsigned long",
             "default": 18446744073709552000,
             "description": "Address of the 32-bit register that holds the destination address"
+          },
+          {
+            "name": "list_max",
+            "type": "unsigned int",
+            "default": 1024,
+            "description": "Most entries a table may have"
           },
           {
             "name": "max_bytes",
@@ -25922,6 +26021,12 @@
             "type": "unsigned long",
             "default": 18446744073709552000,
             "description": "Address of the register with the upper 32 bits of the source address"
+          },
+          {
+            "name": "src_list",
+            "type": "bool",
+            "default": false,
+            "description": "The source address is that of a table of blocks {u64 address, u32 length, u32 flags (bit 0: last)}"
           },
           {
             "name": "src_reg",

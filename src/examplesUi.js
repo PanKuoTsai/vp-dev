@@ -24,7 +24,8 @@ async function cmdCreateExample(context) {
 /** The performance examples (templates/perf), copied together; the first is opened. */
 const PERF_EXAMPLES = ['ddr-contention.platform.json', 'cpu-outstanding.perfsweep.json', 'ddr-2ch.platform.json', 'ddr-2ch.perfsweep.json',
   'mau-2ddr.platform.json', 'mau-qos.perfsweep.json', 'mau-sysbus.platform.json', 'mau-sysbus.perfsweep.json',
-  'pipeline.platform.json', 'pipeline-cpu.perfsweep.json', 'cache.platform.json', 'cache-size.perfsweep.json'];
+  'pipeline.platform.json', 'pipeline-cpu.perfsweep.json', 'cache.platform.json', 'cache-size.perfsweep.json',
+  'smmu.platform.json', 'smmu-tlb.perfsweep.json'];
 
 /** Copy the performance examples (platforms of perf models and their sweeps) into a folder of the workspace. */
 async function cmdPerfCreateExample(context) {

@@ -1,6 +1,6 @@
 bin/vp-run.js TS2322 Type 'boolean' is not assignable to type 'void'.
 bin/vp-run.js TS2322 Type 'boolean' is not assignable to type 'void'.
-bin/vp-run.js TS2353 Object literal may only specify known properties, and 'catalog' does not exist in type '{ buses?: any[]; descs?: any[]; overrides?: any[]; }'.
+bin/vp-run.js TS2353 Object literal may only specify known properties, and 'catalog' does not exist in type '{ agentVersion?: string; buses?: any[]; descs?: any[]; overrides?: any[]; }'.
 bin/vp-run.js TS2353 Object literal may only specify known properties, and 'platformText' does not exist in type '{ paused?: boolean; snapshot?: boolean; }'.
 extension.js TS2339 Property 'onDidChangeActiveStackItem' does not exist on type 'typeof debug'.
 extension.js TS2339 Property 'onDidChangeActiveStackItem' does not exist on type 'typeof debug'.
@@ -33,9 +33,9 @@ lib/setup/tar.js TS2740 Type 'WriteStream' is missing the following properties f
 lib/setup/tar.js TS2810 Expected 1 argument, but got 0. 'new Promise()' needs a JSDoc hint to produce a 'resolve' that can be called without arguments.
 lib/setup/tar.js TS2810 Expected 1 argument, but got 0. 'new Promise()' needs a JSDoc hint to produce a 'resolve' that can be called without arguments.
 lib/sim/askpass.js TS2339 Property 'port' does not exist on type 'string | AddressInfo'.
-lib/sim/checkpoint.js TS2339 Property 'catalog' does not exist on type '{ buses?: undefined[]; descs?: undefined[]; overrides?: undefined[]; }'.
+lib/sim/checkpoint.js TS2339 Property 'catalog' does not exist on type '{ agentVersion?: string; buses?: undefined[]; descs?: undefined[]; overrides?: undefined[]; }'.
 lib/sim/checkpoint.js TS2339 Property 'platformText' does not exist on type '{ paused?: boolean; snapshot?: boolean; }'.
-lib/sim/checkpoint.js TS2339 Property 'topDir' does not exist on type '{ buses?: undefined[]; descs?: undefined[]; overrides?: undefined[]; }'.
+lib/sim/checkpoint.js TS2339 Property 'topDir' does not exist on type '{ agentVersion?: string; buses?: undefined[]; descs?: undefined[]; overrides?: undefined[]; }'.
 lib/sim/checkpoint.js TS2554 Expected 0 arguments, but got 1.
 lib/sim/checkpoint.js TS2554 Expected 0 arguments, but got 1.
 lib/sim/checkpoint.js TS2554 Expected 0 arguments, but got 1.
@@ -58,7 +58,7 @@ lib/webview/view.js TS2365 Operator '+' cannot be applied to types 'number' and 
 lib/webview/view.js TS2365 Operator '+' cannot be applied to types 'number' and '1n'.
 lib/webview/view.js TS2365 Operator '+' cannot be applied to types 'number' and '1n'.
 src/checkpointUi.js TS2322 Type '(what: any) => void' is not assignable to type '() => void'.
-src/checkpointUi.js TS2353 Object literal may only specify known properties, and 'catalog' does not exist in type '{ buses?: any[]; descs?: any[]; overrides?: any[]; }'.
+src/checkpointUi.js TS2353 Object literal may only specify known properties, and 'catalog' does not exist in type '{ agentVersion?: string; buses?: any[]; descs?: any[]; overrides?: any[]; }'.
 src/devicetreeUi.js TS2345 Argument of type 'string | ((args: any, input: any) => Promise<any>)' is not assignable to parameter of type 'string'.
 src/devicetreeUi.js TS2345 Argument of type 'string | ((args: any, input: any) => Promise<any>)' is not assignable to parameter of type 'string'.
 src/ftraceUi.js TS2353 Object literal may only specify known properties, and 'symbolFile' does not exist in type '{ limit?: number; offset?: bigint; title?: string; }'.
@@ -85,7 +85,6 @@ src/platformEdit.js TS2339 Property 'label' does not exist on type 'string'.
 src/platformEdit.js TS2339 Property 'label' does not exist on type 'string'.
 src/platformEdit.js TS2339 Property 'port' does not exist on type 'string'.
 src/platformEdit.js TS2769 No overload matches this call.
-src/profileUi.js TS2365 Operator '+' cannot be applied to types 'bigint' and 'number'.
 src/registersUi.js TS2554 Expected 1 arguments, but got 0.
 src/remoteUi.js TS2339 Property 'globalValue' does not exist on type '{}'.
 src/remoteUi.js TS2339 Property 'workspaceFolderValue' does not exist on type '{}'.
