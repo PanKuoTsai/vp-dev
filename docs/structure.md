@@ -61,6 +61,8 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   perfsensitivity.js         敏感度：每個參數上下各調一個比例，哪些影響最大
   perfuncertainty.js         不確定性：每個參數一個範圍，抽樣跑很多種組合，合格的比例、指標的分布、不合格的共同點
   perfminimize.js            最省的合格組合：幾個參數依序降到仍然合格的最低值
+  perfstudy.js               評估流程檔：依序執行各步驟，合併成一份報告
+  perftraffic.js             錄到的軟體流量取代某個 master 的假設流量：準備重播檔、兩次執行的比較
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境、兩個參數的格子）；函式的文字會嵌進頁面
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回
@@ -79,6 +81,7 @@ lib/debug/                   除錯：Linux 感知、CPU 暫存器、OpenOCD 埠
   debugdap.js                OpenOCD 連接埠：在平台加入 debug_dap 模組、寫出 OpenOCD 設定
 lib/generate/                產生與匯入：device tree、建模精靈、IP-XACT
   archdoc.js                 平台的架構文件：Markdown、自足的 HTML 與方塊圖 SVG
+  perftable.js               效能平台與表格（CSV）之間的轉換
   modelgen.js                建模精靈：模型描述的檢查與 C++ 產生
   models.js                  建模精靈：寫檔、模型的元件目錄項目與合併、平台的 dylib 路徑
   devicetree.js              由平台描述產生 device tree source

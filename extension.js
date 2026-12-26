@@ -142,6 +142,11 @@ function activate(context) {
   reg('vpStudio.perf.calibrate', perfUi.cmdPerfCalibrate);
   reg('vpStudio.perf.sensitivity', perfUi.cmdPerfSensitivity);
   reg('vpStudio.perf.uncertainty', perfUi.cmdPerfUncertainty);
+  reg('vpStudio.perf.fromTable', perfUi.cmdPerfFromTable);
+  reg('vpStudio.perf.withTraffic', perfUi.cmdPerfWithTraffic);
+  reg('vpStudio.perf.study', perfUi.cmdPerfStudy);
+  reg('vpStudio.perf.newStudy', perfUi.cmdPerfNewStudy);
+  reg('vpStudio.perf.toTable', perfUi.cmdPerfToTable);
   reg('vpStudio.perf.minimize', perfUi.cmdPerfMinimize);
   reg('vpStudio.perf.saveBaseline', perfUi.cmdPerfSaveBaseline);
   reg('vpStudio.perf.compare', perfUi.cmdPerfCompare);

@@ -38,6 +38,10 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --perf-minimize MODULE.PARAM=LOW..HIGH[:STEP] [--perf-minimize ...] [--check COND] <platform.json>
        vp-run --perf-compare BEFORE.json AFTER.json [--out STEM]
        vp-run --perf-report STATS.json|results.json [--out STEM]
+       vp-run --perf-study STUDY.perfstudy.json [--out DIR] [--jobs N] [--junit FILE]
+       vp-run --perf-with-traffic RECORDING --master NAME [--mips N] [--out DIR] <platform.json>
+       vp-run --from-table TABLE.csv [--out FILE.platform.json]
+       vp-run --to-table [--out TABLE.csv] <platform.json>
        vp-run --architecture [--out STEM] <platform.json>
        vp-run --bus-trace TRACE.csv [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
 
@@ -156,7 +160,8 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        sensitivity.md, .html and .csv in --out DIR (default: perf-results/
                        <name>-sensitivity). --params a.b,c.d names the parameters (default: all but
                        the masters' own traffic), --metrics the figures (default: every master's
-                       bandwidth and latency p99)
+                       bandwidth and latency p99). --pairs N also moves the N parameters that matter
+                       most two at a time, to find what they do together beyond what each does alone
   --perf-uncertainty   draw --runs N (default 100) combinations of the parameters, each from its own
                        range (--range MODULE.PARAM=LOW..HIGH, repeatable) or --percent P (default 20)
                        either side of its value, run them all and say in how many every master gets
@@ -176,6 +181,24 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        next to B). Exits with 1 when a master that met its needs in A does not in B
   --perf-report FILE   a run's statistics, or a sweep's results.json, as a report to pass on:
                        --out STEM.md and STEM.html (default: next to FILE)
+  --perf-study FILE    run an evaluation study: a file that names a platform and the steps of its
+                       evaluation (the run as it is against its baseline, sweeps, a limit, sensitivity,
+                       uncertainty, the architecture document), into one report: study.md, .html and a
+                       folder for each step in --out DIR (default: perf-results/<study> next to the
+                       file). With --junit each step is a test case; a step that does not hold exits with 1
+  --perf-with-traffic FILE  run the platform twice: as it is, and with the master --master NAME sending the
+                       traffic of FILE (a .memtraffic recording of guest software, at --mips million
+                       instructions a second, default 1000; or a replay .csv) instead of its assumed
+                       traffic; then compare the two: traffic.md, .html in --out DIR (default:
+                       perf-results/<name>-traffic). As much of the traffic is used as the other
+                       masters run for: its busiest part (--part start: its first part). Exits with 1 when a master that got what it needs no longer does
+  --from-table FILE    make a performance platform from a table (CSV, or tab-separated as copied from a
+                       spreadsheet): a row for each master, bus, memory, cache and translation, with
+                       the columns kind, name, to, address, size, needs_mbps, bus_qos, duration_us,
+                       model, description, and a column for each parameter of the models. Written to
+                       --out (default: <table name>.platform.json next to the table) and checked
+  --to-table           write the performance models of a platform as such a table: --out (default:
+                       <name>.table.csv next to the platform)
   --architecture       write the platform as a document to pass on: --out STEM.md, STEM.html (one page
                        that needs no other file) and STEM.svg (the block diagram); default STEM:
                        <name>.architecture next to the platform. With the figures of its last
@@ -206,9 +229,13 @@ function parseArgs(argv) {
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
     baseline: undefined, saveBaseline: undefined, strict: false, perfCalibrate: undefined, target: undefined, tolerance: undefined,
+    perfStudy: undefined,
+    withTraffic: undefined, master: undefined, mips: undefined, part: undefined,
+    fromTable: undefined, toTable: false,
     architecture: false,
     perfMinimize: [],
     perfUncertainty: false, runs: undefined, ranges: [], seed: undefined, minPass: undefined,
+    pairs: undefined,
     perfSensitivity: false, percent: undefined, sensParams: undefined, sensMetrics: undefined,
     perfFind: undefined, checks: [], perfCompare: undefined, perfReport: undefined,
     busTrace: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
@@ -334,8 +361,28 @@ function parseArgs(argv) {
         break;
       }
       case '--perf-sensitivity': o.perfSensitivity = true; break;
+      case '--pairs': {
+        o.pairs = Number(need(i++, a));
+        if (!(Number.isInteger(o.pairs) && o.pairs >= 2 && o.pairs <= 12)) throw new UsageError('--pairs is how many of the parameters that matter most are moved two at a time: 2 to 12');
+        break;
+      }
       case '--perf-uncertainty': o.perfUncertainty = true; break;
       case '--architecture': o.architecture = true; break;
+      case '--from-table': o.fromTable = need(i++, a); break;
+      case '--perf-with-traffic': o.withTraffic = need(i++, a); break;
+      case '--perf-study': o.perfStudy = need(i++, a); break;
+      case '--master': o.master = need(i++, a); break;
+      case '--part': {
+        o.part = need(i++, a);
+        if (!['busiest', 'start'].includes(o.part)) throw new UsageError('--part is busiest or start');
+        break;
+      }
+      case '--mips': {
+        o.mips = Number(need(i++, a));
+        if (!(o.mips > 0)) throw new UsageError('--mips is a number above 0');
+        break;
+      }
+      case '--to-table': o.toTable = true; break;
       case '--perf-minimize':
         try { o.perfMinimize.push(perflimit.parseSpec(need(i++, a))); } catch (e) { throw new UsageError(`--perf-minimize: ${e.message}`); }
         break;
@@ -414,6 +461,14 @@ function parseArgs(argv) {
   }
   if (o.busTrace) {
     if (o.platform) throw new UsageError('--bus-trace takes no platform file');
+    return o;
+  }
+  if (o.fromTable) {
+    if (o.platform) throw new UsageError('--from-table takes no platform file: it makes one (--out)');
+    return o;
+  }
+  if (o.perfStudy) {
+    if (o.platform) throw new UsageError('--perf-study takes the platform from the study file; give no platform file');
     return o;
   }
   if (o.perfCompare || o.perfReport) {
@@ -741,7 +796,20 @@ async function perfSensitivityCmd(o, log) {
   }, R.sig);
   let a;
   try { a = sens.analyze(planned, results, o.sensMetrics, percent); } catch (e) { log(e.message); return EXIT.SIM; }
-  const files = R.perfcompare.write(path.join(R.outDir, 'sensitivity'), sens.markdown(a, { name: path.basename(R.platformFile) }), 'Sensitivity');
+  let text = sens.markdown(a, { name: path.basename(R.platformFile) });
+  if (o.pairs && a.params.length >= 2) {
+    const pairs = sens.planPairs(a, planned, Math.min(o.pairs, a.params.length));
+    log(`${pairs.runs.length} runs more: ${pairs.params.join(', ')} two at a time`);
+    const pr = new Map();
+    await sens.pool(pairs.runs, o.jobs || R.perf.defaultJobs(), async (run) => {
+      const f = sens.pairFiles(run, R.outDir);
+      pr.set(run.index, await R.run(f.overrides, f.outFile, `pair${run.index}`));
+    }, R.sig);
+    const pa = sens.analyzePairs(planned, results, pairs, pr, o.sensMetrics);
+    for (const s of pa.surprises) log(`${s.pair.join(' with ')}: ${s.failed.join(', ')} ${s.verdict === 'together' ? 'fail only when both move' : 'hold again when both move'}`);
+    text += '\n' + sens.pairsMarkdown(pa, { percent });
+  }
+  const files = R.perfcompare.write(path.join(R.outDir, 'sensitivity'), text, 'Sensitivity');
   fs.writeFileSync(path.join(R.outDir, 'sensitivity.csv'), sens.csv(a));
   for (const f of a.flips) log(`${f.param}=${f.value}: ${f.failed.length ? `${f.failed.join(', ')} no longer pass` : ''}${f.failed.length && f.fixed.length ? '; ' : ''}${f.fixed.length ? `${f.fixed.join(', ')} now pass` : ''}`);
   for (const p of a.params.slice(0, 8)) log(`${p.param}: up to ${p.swing.toFixed(1)}%${p.metric ? ` of ${p.metric}` : ''}`);
@@ -761,6 +829,78 @@ function chosenParams(o, R, log, also = []) {
     chosen.push(c);
   }
   return chosen;
+}
+
+/** --perf-study: the steps of an evaluation into one report. */
+async function perfStudyCmd(o, log) {
+  const study = require('../lib/analysis/perfstudy');
+  const archdoc = require('../lib/generate/archdoc');
+  const file = path.resolve(o.perfStudy);
+  let loaded;
+  try { loaded = study.load(file); } catch (e) { log(`${o.perfStudy}: ${e.message}`); return EXIT.SETUP; }
+  const outGiven = o.out;
+  o.platform = loaded.platformFile;
+  o.out = path.resolve(outGiven || path.join(path.dirname(file), 'perf-results', path.basename(file, study.SUFFIX)));
+  const R = perfRunner(o, log, 'study', '');
+  if (typeof R === 'number') return R;
+  let catalog;
+  try { catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8')); } catch (e) { catalog = undefined; }
+  const svgFile = 'architecture.svg';
+  const result = await study.run({
+    spec: loaded.spec, doc: R.set.doc, platformFile: loaded.platformFile, studyFile: file, outDir: R.outDir, signal: R.sig,
+    candidates: perflimit.candidates(R.set.doc, core.modulesOf), jobs: o.jobs || R.perf.defaultJobs(), run: R.run,
+    runSweep: async (specFile, dir) => {
+      const sw = R.perf.loadSweep(specFile);
+      const problems = R.perf.checkSweep(sw.spec, sw.doc);
+      if (problems.length) throw new Error(`${path.basename(specFile)}: ${problems[0]}`);
+      return R.perf.runSweep({ spec: sw.spec, doc: sw.doc, platformFile: sw.platformFile, exe: R.set.exe, cwd: R.set.qbox, outDir: dir, specFile, generateOptions: R.set.generateOptions, jobs: o.jobs, signal: R.sig, timeoutMs: o.timeout * 1000, onProgress: undefined });
+    },
+    architecture: (stats) => {
+      const built = archdoc.build(R.set.doc, core.analyze(R.set.doc, { catalog }), { name: path.basename(loaded.platformFile), svgFile, stats: undefined });
+      fs.writeFileSync(path.join(R.outDir, svgFile), built.svg);
+      // Without its own title and its note about results: the study's report has them.
+      return { md: built.md.replace(/\nNo performance run of this platform is kept with it[^\n]*\n/, '\n'), images: { [svgFile]: built.svg } };
+    },
+    onStep: (s) => { if (s.state !== 'running') log(`[${s.index + 1}/${s.total}] ${s.name}: ${s.state === 'ok' ? 'ok' : 'DOES NOT HOLD'}; ${s.headline}`); },
+  });
+  fs.writeFileSync(path.join(R.outDir, 'study.md'), result.markdown);
+  fs.writeFileSync(path.join(R.outDir, 'study.html'), R.perfcompare.html(result.markdown, result.title, { images: result.images }));
+  if (o.junit) {
+    const cases = result.steps.map((s) => ({ name: s.name, ok: s.ok || s.optional, message: s.headline, seconds: s.seconds }));
+    const x = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    fs.writeFileSync(path.resolve(o.junit), `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="${x(result.title)}" tests="${cases.length}" failures="${cases.filter((c) => !c.ok).length}">\n${
+      cases.map((c) => `  <testcase name="${x(c.name)}" time="${c.seconds.toFixed(1)}">${c.ok ? '' : `<failure message="${x(c.message)}"/>`}</testcase>`).join('\n')}\n</testsuite>\n`);
+  }
+  log(`${result.ok ? 'PASS' : 'FAIL'}: ${result.steps.filter((s) => s.ok).length} of ${loaded.spec.steps.length} steps hold`);
+  log(`report: ${path.join(R.outDir, 'study.md')}`);
+  return result.ok ? EXIT.PASS : EXIT.FAIL;
+}
+
+/** --perf-with-traffic: one master's assumed traffic against recorded traffic. */
+async function perfWithTrafficCmd(o, log) {
+  const tr = require('../lib/analysis/perftraffic');
+  const R = perfRunner(o, log, 'traffic', '');
+  if (typeof R === 'number') return R;
+  const all = tr.masters(R.set.doc, core.modulesOf);
+  const master = o.master ? all.find((m) => m.name === o.master) : tr.likelyMaster(all);
+  if (!master) { log(o.master ? `--master ${o.master} is not a traffic_gen of the platform (${all.map((m) => m.name).join(', ')})` : 'the platform has no traffic_gen'); return EXIT.SETUP; }
+  const file = path.resolve(o.withTraffic);
+  let prepared;
+  try { prepared = tr.prepare({ file, master, others: all.filter((m) => m !== master), mips: o.mips, at: o.part }); } catch (e) { log(`${o.withTraffic}: ${e.message}`); return EXIT.SETUP; }
+  fs.mkdirSync(R.outDir, { recursive: true });
+  const replayFile = path.join(R.outDir, `${master.name}.replay.csv`);
+  fs.writeFileSync(replayFile, prepared.text);
+  log(`${master.name}: ${prepared.figures.lines} accesses, ${prepared.figures.mbps.toFixed(0)} MB/s on average. ${prepared.note}`);
+  const [a, b] = await Promise.all([R.run([], path.join(R.outDir, 'assumed.json'), 'tr-a'), R.run(tr.overrides(master.name, replayFile), path.join(R.outDir, 'recorded.json'), 'tr-b')]);
+  if (!a.stats) { log(`the run as it is failed: ${a.error}`); return EXIT.SIM; }
+  if (!b.stats) { log(`the run with the recorded traffic failed: ${b.error}`); return EXIT.SIM; }
+  const cmp = R.perfcompare.compare(a.stats, b.stats, { nameA: 'assumed', nameB: 'recorded' });
+  const got = (stats) => { const g = (stats.initiators || []).find((x) => (x.label || x.name.split('.').pop()) === master.name); return g ? g.bandwidthMBps : undefined; };
+  const md = R.perfcompare.compareMarkdown(cmp).replace(/^# .*\n/, `# ${path.basename(R.platformFile)}: assumed and recorded traffic of ${master.name}\n\n${tr.preface(master, prepared, file, { assumed: got(a.stats), recorded: got(b.stats) })}`);
+  const files = R.perfcompare.write(path.join(R.outDir, 'traffic'), md, `Assumed and recorded traffic of ${master.name}`);
+  for (const h of cmp.highlights.slice(0, 8)) log(h);
+  log(`report: ${files.md}`);
+  return cmp.regressions.length ? EXIT.FAIL : EXIT.PASS;
 }
 
 /** --perf-minimize: the least of several parameters that still holds. */
@@ -1514,7 +1654,7 @@ if (require.main === module) {
     process.exit(0);
   }
   const log = (s) => process.stderr.write(`vp-run: ${s}\n`);
-  const main = o.architecture ? architectureCmd(o, log) : o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.perfUncertainty ? perfUncertaintyCmd(o, log) : o.perfMinimize.length ? perfMinimizeCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
+  const main = o.perfStudy ? perfStudyCmd(o, log) : o.fromTable ? fromTableCmd(o, log) : o.toTable ? toTableCmd(o, log) : o.architecture ? architectureCmd(o, log) : o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.perfUncertainty ? perfUncertaintyCmd(o, log) : o.perfMinimize.length ? perfMinimizeCmd(o, log) : o.withTraffic ? perfWithTrafficCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
   main.then((code) => process.exit(code), (e) => {
     process.stderr.write(`vp-run: ${e.stack || e.message}\n`);
     process.exit(EXIT.SETUP);
@@ -1605,6 +1745,46 @@ async function perfReportCmd(o, log) {
   return EXIT.PASS;
 }
 
+/** --from-table: a performance platform from a table. */
+async function fromTableCmd(o, log) {
+  const perftable = require('../lib/generate/perftable');
+  const file = path.resolve(o.fromTable);
+  const out = o.out ? path.resolve(o.out) : file.replace(/(\.table)?\.[A-Za-z0-9]+$/, '') + launch.SUFFIX;
+  const name = path.basename(out, launch.SUFFIX);
+  let made;
+  try {
+    made = perftable.fromTable(fs.readFileSync(file, 'utf8'), { name, source: path.basename(file) });
+  } catch (e) {
+    for (const l of String(e.message).split('\n')) log(`${path.basename(file)}: ${l}`);
+    return EXIT.SETUP;
+  }
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(made.doc, null, 2) + '\n');
+  for (const n of made.notes) log(`note: ${n}`);
+  let catalog;
+  try { catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8')); } catch (e) { catalog = undefined; }
+  const problems = core.analyze(made.doc, { catalog }).problems;
+  for (const p of problems) log(`${p.severity}: ${where(p)}`);
+  log(`platform: ${out} (${Object.keys(made.doc.modules).length - 1} modules)`);
+  return problems.some((p) => p.severity === 'error') ? EXIT.FAIL : EXIT.PASS;
+}
+
+/** --to-table: the performance models of a platform as a table. */
+async function toTableCmd(o, log) {
+  const perftable = require('../lib/generate/perftable');
+  const file = path.resolve(o.platform);
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { log(`cannot read ${o.platform}: ${e.message}`); return EXIT.SETUP; }
+  const t = perftable.toTable(doc, core.modulesOf);
+  if (!t.rows) { log(`${path.basename(file)} has no performance models (traffic_gen, at_bus, dram_ctrl) to write as a table`); return EXIT.SETUP; }
+  const out = o.out ? path.resolve(o.out) : file.replace(/\.platform\.json$/, '') + '.table.csv';
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, t.text);
+  if (t.left.length) log(`not in the table (other kinds of modules): ${t.left.join(', ')}`);
+  log(`table: ${out} (${t.rows} rows)`);
+  return EXIT.PASS;
+}
+
 /** --architecture: the platform as a document. */
 async function architectureCmd(o, log) {
   const archdoc = require('../lib/generate/archdoc');
@@ -1666,4 +1846,4 @@ async function busTraceCmd(o, log) {
   return EXIT.PASS;
 }
 
-module.exports = { architectureCmd, perfMinimizeCmd, perfUncertaintyCmd, perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+module.exports = { perfStudyCmd, perfWithTrafficCmd, fromTableCmd, toTableCmd, architectureCmd, perfMinimizeCmd, perfUncertaintyCmd, perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };

@@ -566,7 +566,7 @@ async function perfRunnerStart(R, label, title) {
     return one.then((r) => { live.delete(s); return r; }, (e) => { live.delete(s); throw e; });
   };
   // On a simulation host one at a time: its runs share their file names.
-  return { run, outDir, ch, signal: shared.perfAbort, jobs: host ? 1 : Number(common.cfg().get('perf.jobs')) || perf.defaultJobs() };
+  return { run, outDir, ch, signal: shared.perfAbort, jobs: host ? 1 : Number(common.cfg().get('perf.jobs')) || perf.defaultJobs(), sim, host, generateOptions };
 }
 /** The work of a started perfRunner under a progress notification that can cancel it; the Stop state is cleared whatever happens. */
 async function perfRunnerWork(title, work) {
@@ -680,7 +680,26 @@ async function cmdPerfSensitivity(arg) {
   fs.writeFileSync(path.join(S.outDir, 'sensitivity.csv'), perfsensitivity.csv(a));
   common.showMarkdown(files.md);
   const top = a.params[0];
-  vscode.window.showInformationMessage(`Sensitivity of ${R.name}: ${a.flips.length ? `${[...new Set(a.flips.map((f) => f.param))].length} parameter(s) change who gets what it needs. ` : ''}${top ? `${top.param} matters most (up to ${top.swing.toFixed(0)}% of ${top.metric}).` : ''}`, 'Open the HTML').then((x) => x && vscode.env.openExternal(vscode.Uri.file(files.html)));
+  const many = Math.min(5, a.params.length);
+  const again = many >= 2 ? `Move the Top ${many} Two at a Time` : undefined;
+  const act = await vscode.window.showInformationMessage(`Sensitivity of ${R.name}: ${a.flips.length ? `${[...new Set(a.flips.map((f) => f.param))].length} parameter(s) change who gets what it needs. ` : ''}${top ? `${top.param} matters most (up to ${top.swing.toFixed(0)}% of ${top.metric}).` : ''}`, ...(again ? [again] : []), 'Open the HTML');
+  if (act === 'Open the HTML') { vscode.env.openExternal(vscode.Uri.file(files.html)); return; }
+  if (!act) return;
+  // What two of them do together beyond what each does alone: four runs a pair.
+  const pairs = perfsensitivity.planPairs(a, planned, many);
+  const S2 = await perfRunnerStart(R, '', `Sensitivity, ${pairs.params.length} parameters two at a time (${pairs.runs.length} runs)`);
+  if (!S2) return;
+  const pr = new Map();
+  let n = 0;
+  await perfRunnerWork(`Sensitivity of ${R.name}: pairs`, (progress) => perfsensitivity.pool(pairs.runs, S2.jobs, async (run) => {
+    const f = perfsensitivity.pairFiles(run, S2.outDir);
+    pr.set(run.index, await S2.run(f.overrides, f.outFile, `pair${run.index}`));
+    progress.report({ message: `${++n} of ${pairs.runs.length} runs`, increment: 100 / pairs.runs.length });
+  }, S2.signal));
+  const pa = perfsensitivity.analyzePairs(planned, results, pairs, pr);
+  const both = perfcompare.write(path.join(S2.outDir, 'sensitivity'), perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }) + '\n' + perfsensitivity.pairsMarkdown(pa, { percent }), `Sensitivity of ${R.name}`);
+  common.showMarkdown(both.md);
+  vscode.window.showInformationMessage(pa.surprises.length ? `${pa.surprises.length} pair(s) change who gets what it needs in a way the single changes do not show: see "Parameters together".` : 'No pair changes who gets what it needs beyond what the single changes show; the report lists where two together do more or less than their sum.');
 }
 
 /** Uncertainty Analysis…: many combinations of the parameters, each drawn from its range. */
@@ -795,10 +814,208 @@ async function cmdPerfMinimize(arg) {
   }
 }
 
+/** The study file to run: the argument, the active editor, or one chosen. */
+async function pickStudy(arg) {
+  const perfstudy = require('../lib/analysis/perfstudy');
+  if (arg instanceof vscode.Uri && arg.fsPath.endsWith(perfstudy.SUFFIX)) return arg.fsPath;
+  const ed = vscode.window.activeTextEditor;
+  if (ed && ed.document.fileName.endsWith(perfstudy.SUFFIX)) { await ed.document.save(); return ed.document.fileName; }
+  const found = await vscode.workspace.findFiles(`**/*${perfstudy.SUFFIX}`, '**/node_modules/**', 50);
+  if (found.length === 1) return found[0].fsPath;
+  if (found.length > 1) {
+    const p = await vscode.window.showQuickPick(found.map((u) => ({ label: path.basename(u.fsPath), description: vscode.workspace.asRelativePath(u), file: u.fsPath })), { title: 'Evaluation study to run' });
+    return p ? p.file : undefined;
+  }
+  const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'Evaluation study to run', filters: { 'Evaluation studies': ['json'] } });
+  return picked && picked.length ? picked[0].fsPath : undefined;
+}
+
+/** Run Evaluation Study…: every step of a study file, into one report. */
+async function cmdPerfStudy(arg) {
+  const perfstudy = require('../lib/analysis/perfstudy');
+  const archdoc = require('../lib/generate/archdoc');
+  const file = await pickStudy(arg);
+  if (!file) return;
+  const loaded = perfstudy.load(file);
+  const R = await perfRunner(vscode.Uri.file(loaded.platformFile), 'study');
+  if (!R) return;
+  const S = await perfRunnerStart(R, '', `Evaluation study ${path.basename(file)}`);
+  if (!S) return;
+  // The study's own folder, by its name: a platform may have several studies.
+  const outDir = path.join(path.dirname(file), 'perf-results', path.basename(file, perfstudy.SUFFIX));
+  const svgFile = 'architecture.svg';
+  const result = await perfRunnerWork(`Evaluation study: ${path.basename(file, perfstudy.SUFFIX)}`, (progress) => perfstudy.run({
+    spec: loaded.spec, doc: R.loaded.data, platformFile: loaded.platformFile, studyFile: file, outDir, signal: S.signal, candidates: R.cands, jobs: S.jobs, run: S.run,
+    runSweep: async (specFile, dir) => {
+      if (S.host) throw new Error('a sweep as a step of a study runs on this machine only; run the sweep by itself for the simulation host');
+      const sw = perf.loadSweep(specFile);
+      const problems = perf.checkSweep(sw.spec, sw.doc);
+      if (problems.length) throw new Error(`${path.basename(specFile)}: ${problems[0]}`);
+      return perf.runSweep({ spec: sw.spec, doc: sw.doc, platformFile: sw.platformFile, exe: S.sim.exePath, cwd: S.sim.cwd, outDir: dir, specFile, generateOptions: S.generateOptions, jobs: S.jobs, signal: S.signal, timeoutMs: perfTimeoutMs(), onProgress: undefined });
+    },
+    architecture: () => {
+      const built = archdoc.build(R.loaded.data, catalogUi.analyzeWithCatalog(R.loaded.data), { name: path.basename(loaded.platformFile), svgFile });
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(path.join(outDir, svgFile), built.svg);
+      return { md: built.md.replace(/\nNo performance run of this platform is kept with it[^\n]*\n/, '\n'), images: { [svgFile]: built.svg } };
+    },
+    onStep: (s) => {
+      if (s.state === 'running') progress.report({ message: `step ${s.index + 1} of ${s.total}: ${s.name}` });
+      else S.ch.appendLine(`[${s.index + 1}/${s.total}] ${s.name}: ${s.state === 'ok' ? 'ok' : 'DOES NOT HOLD'}; ${s.headline}`);
+    },
+  }));
+  fs.writeFileSync(path.join(outDir, 'study.md'), result.markdown);
+  fs.writeFileSync(path.join(outDir, 'study.html'), perfcompare.html(result.markdown, result.title, { images: result.images }));
+  shared.perfDir = outDir;
+  common.showMarkdown(path.join(outDir, 'study.md'));
+  const bad = result.steps.filter((s) => !s.ok && !s.optional);
+  const say = result.ok ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
+  const act = await say(result.ok ? `${result.title}: every required step holds (${result.steps.length} steps).` : `${result.title}: ${bad.length ? `${bad.map((s) => s.name).join(', ')} ${bad.length === 1 ? 'does' : 'do'} not hold` : 'stopped before the end'}.`, 'Open the HTML', 'Reveal the Files');
+  if (act === 'Open the HTML') vscode.env.openExternal(vscode.Uri.file(path.join(outDir, 'study.html')));
+  else if (act) vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(path.join(outDir, 'study.md')));
+}
+
+/** New Evaluation Study: a study file for a platform, to edit. */
+async function cmdPerfNewStudy(arg) {
+  const perfstudy = require('../lib/analysis/perfstudy');
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const loaded = await platformFiles.load(uri);
+  if (!loaded) return;
+  if (!perf.isPerfPlatform(loaded.data)) { vscode.window.showErrorMessage(`${path.basename(uri.fsPath)} has no performance models (traffic_gen, at_bus, dram_ctrl).`); return; }
+  const base = path.basename(uri.fsPath, common.SUFFIX);
+  const dir = path.dirname(uri.fsPath);
+  let file = path.join(dir, `${base}${perfstudy.SUFFIX}`);
+  for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base}-${n}${perfstudy.SUFFIX}`);
+  const sweep = fs.existsSync(path.join(dir, `${base}${perf.SWEEP_SUFFIX}`)) ? `${base}${perf.SWEEP_SUFFIX}` : undefined;
+  await fs.promises.writeFile(file, JSON.stringify(perfstudy.template(path.basename(uri.fsPath), sweep), null, 2) + '\n');
+  await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+  vscode.window.showInformationMessage('Edit the steps (run, sweep, limit, sensitivity, uncertainty, architecture), then run "VP Studio: Run Evaluation Study…".');
+}
+
+/** Run with Recorded Software Traffic…: one master's assumed traffic against what guest software really did. */
+async function cmdPerfWithTraffic(arg) {
+  const perftraffic = require('../lib/analysis/perftraffic');
+  const R = await perfRunner(arg, 'traffic');
+  if (!R) return;
+  const all = perftraffic.masters(R.loaded.data, core.modulesOf);
+  if (!all.length) { vscode.window.showWarningMessage('The platform has no traffic_gen to give the traffic to.'); return; }
+  const state = shared.extContext.workspaceState;
+  const last = (state.get('vpStudio.perfTraffic') || {})[R.name] || {};
+  const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'The traffic: a memory traffic recording of guest software, or a replay file',
+    defaultUri: last.file && fs.existsSync(last.file) ? vscode.Uri.file(last.file) : undefined, filters: { 'Recordings and replay files': ['memtraffic', 'csv'] } });
+  if (!picked || !picked.length) return;
+  const file = picked[0].fsPath;
+  const likely = all.find((m) => m.name === last.master) || perftraffic.likelyMaster(all);
+  /** @type {any[]} */
+  const items = all.map((m) => ({ label: m.name, description: m.rateMBps === null ? 'as fast as it can' : `${m.rateMBps} MB/s`, detail: m.description, m }));
+  items.sort((a, b) => (a.m === likely ? -1 : b.m === likely ? 1 : 0));
+  /** @type {any} */
+  const who = await vscode.window.showQuickPick(items, { title: `Recorded traffic in ${R.name}: the master that stands for the software's processor`, matchOnDescription: true });
+  if (!who) return;
+  let mips;
+  if (/\.memtraffic$/i.test(file)) {
+    const v = await vscode.window.showInputBox({ title: 'Recorded traffic: how fast the processor is', prompt: 'Million instructions a second for each CPU: the recording counts time in executed instructions', value: String(last.mips || 1000), validateInput: (x) => (Number(x) > 0 ? null : 'A number above 0') });
+    if (v === undefined) return;
+    mips = Number(v);
+  }
+  await state.update('vpStudio.perfTraffic', Object.assign({}, state.get('vpStudio.perfTraffic'), { [R.name]: { file, master: who.m.name, mips } }));
+  const prepared = perftraffic.prepare({ file, master: who.m, others: all.filter((m) => m !== who.m), mips });
+  const S = await perfRunnerStart(R, '', `Recorded traffic of ${who.m.name}: ${path.basename(file)}`);
+  if (!S) return;
+  fs.mkdirSync(S.outDir, { recursive: true });
+  const replayFile = path.join(S.outDir, `${who.m.name}.replay.csv`);
+  fs.writeFileSync(replayFile, prepared.text);
+  S.ch.appendLine(`${who.m.name}: ${prepared.figures.lines} accesses, ${prepared.figures.mbps.toFixed(0)} MB/s on average. ${prepared.note}`);
+  const [a, b] = await perfRunnerWork(`${R.name}: assumed and recorded traffic`, () => Promise.all([
+    S.run([], path.join(S.outDir, 'assumed.json'), 'tr-a'), S.run(perftraffic.overrides(who.m.name, replayFile), path.join(S.outDir, 'recorded.json'), 'tr-b')]));
+  if (!a.stats) throw new Error(`the run as it is failed: ${a.error}`);
+  if (!b.stats) throw new Error(`the run with the recorded traffic failed: ${b.error}`);
+  const cmp = perfcompare.compare(a.stats, b.stats, { nameA: 'assumed', nameB: 'recorded' });
+  const got = (stats) => { const g = (stats.initiators || []).find((x) => (x.label || x.name.split('.').pop()) === who.m.name); return g ? g.bandwidthMBps : undefined; };
+  const md = perfcompare.compareMarkdown(cmp).replace(/^# .*\n/, `# ${path.basename(R.uri.fsPath)}: assumed and recorded traffic of ${who.m.name}\n\n${perftraffic.preface(who.m, prepared, file, { assumed: got(a.stats), recorded: got(b.stats) })}`);
+  shared.perfDir = S.outDir;
+  const files = perfcompare.write(path.join(S.outDir, 'traffic'), md, `Assumed and recorded traffic of ${who.m.name}`);
+  common.showMarkdown(files.md);
+  const act = await vscode.window.showInformationMessage(cmp.regressions.length
+    ? `With the recorded traffic ${cmp.regressions.join(', ')} no longer ${cmp.regressions.length === 1 ? 'gets what it needs' : 'get what they need'}.`
+    : `With the recorded traffic every master that got what it needs still does. ${cmp.highlights[0] || 'Nothing changed by more than 2%.'}`, 'Open the Run with the Recorded Traffic');
+  if (act) await cmdPerfOpen(vscode.Uri.file(path.join(S.outDir, 'recorded.json')));
+}
+
+/** New Performance Platform from a Table…: a CSV of masters, buses and memories becomes a platform file. */
+async function cmdPerfFromTable(arg) {
+  const perftable = require('../lib/generate/perftable');
+  let file = arg instanceof vscode.Uri ? arg.fsPath : undefined;
+  if (!file) {
+    const how = await vscode.window.showQuickPick([
+      { label: '$(table) Choose a table…', description: 'CSV, or tab-separated as copied from a spreadsheet', id: 'pick' },
+      { label: '$(new-file) Start with an example table', description: 'three masters, a bus and a DDR channel, with the columns most used', id: 'new' },
+    ], { title: 'New performance platform from a table' });
+    if (!how) return;
+    if (how.id === 'new') {
+      const folder = (vscode.workspace.workspaceFolders || [])[0];
+      const to = await vscode.window.showSaveDialog({ title: 'Where to keep the table', defaultUri: vscode.Uri.file(path.join(folder ? folder.uri.fsPath : os.homedir(), 'soc.table.csv')), filters: { 'Tables': ['csv'] } });
+      if (!to) return;
+      await fs.promises.writeFile(to.fsPath, perftable.template());
+      await vscode.window.showTextDocument(to, { preview: false });
+      vscode.window.showInformationMessage('Fill in the table (a spreadsheet opens it too), save it, and run "New Performance Platform from a Table…" on it.');
+      return;
+    }
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'The table of masters, buses and memories', filters: { 'Tables': ['csv', 'tsv', 'txt'] } });
+    if (!picked || !picked.length) return;
+    file = picked[0].fsPath;
+  }
+  const out = file.replace(/(\.table)?\.[A-Za-z0-9]+$/, '') + common.SUFFIX;
+  let made;
+  try {
+    made = perftable.fromTable(await fs.promises.readFile(file, 'utf8'), { name: path.basename(out, common.SUFFIX), source: path.basename(file) });
+  } catch (e) {
+    const lines = String(e.message).split('\n');
+    const ch = common.outputChannel();
+    ch.appendLine(`\n=== ${path.basename(file)}: the table cannot be made into a platform`);
+    for (const l of lines) ch.appendLine(l);
+    vscode.window.showErrorMessage(`${path.basename(file)}: ${lines[0]}${lines.length > 1 ? ` (and ${lines.length - 1} more)` : ''}`, 'Show All').then((x) => x && ch.show(true));
+    return;
+  }
+  if (fs.existsSync(out)) {
+    const go = await vscode.window.showWarningMessage(`${path.basename(out)} exists. Replace it with the platform of ${path.basename(file)}? Changes made in the platform file itself are lost.`, { modal: true }, 'Replace');
+    if (!go) return;
+  }
+  await fs.promises.writeFile(out, JSON.stringify(made.doc, null, 2) + '\n');
+  const uri = vscode.Uri.file(out);
+  await vscode.window.showTextDocument(uri, { preview: false });
+  const problems = catalogUi.analyzeWithCatalog(made.doc).problems;
+  const errors = problems.filter((p) => p.severity === 'error').length;
+  const act = await vscode.window.showInformationMessage(`${path.basename(out)}: ${Object.keys(made.doc.modules).length - 1} modules from ${path.basename(file)}${errors ? `, ${errors} error(s): see the Problems panel` : problems.length ? `, ${problems.length} warning(s)` : ', no problems'}.${made.notes.length ? ` ${made.notes.join(' ')}` : ''}`, 'Show Platform View', 'Run It');
+  if (act === 'Show Platform View') vscode.commands.executeCommand('vpStudio.showPlatform', uri);
+  else if (act === 'Run It') cmdPerfRun(uri);
+}
+
+/** Export Performance Platform as a Table: the platform's masters, buses and memories as a CSV to edit in a spreadsheet. */
+async function cmdPerfToTable(arg) {
+  const perftable = require('../lib/generate/perftable');
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const loaded = await platformFiles.load(uri);
+  if (!loaded) return;
+  const t = perftable.toTable(loaded.data, core.modulesOf);
+  if (!t.rows) { vscode.window.showWarningMessage(`${path.basename(uri.fsPath)} has no performance models (traffic_gen, at_bus, dram_ctrl) to write as a table.`); return; }
+  const out = uri.fsPath.replace(/\.platform\.json$/, '') + '.table.csv';
+  await fs.promises.writeFile(out, t.text);
+  await vscode.window.showTextDocument(vscode.Uri.file(out), { preview: false });
+  vscode.window.showInformationMessage(`${path.basename(out)}: ${t.rows} rows${t.left.length ? `; not in it (other kinds of modules): ${t.left.join(', ')}` : ''}. Change it (a spreadsheet opens it too) and make the platform again with "New Performance Platform from a Table…".`);
+}
+
 const guarded = (fn, what) => (arg) => fn(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`${what}: ${e.message}`); });
 exports.cmdPerfSaveBaseline = guarded(cmdPerfSaveBaseline, 'Performance baseline');
 exports.cmdPerfCalibrate = guarded(cmdPerfCalibrate, 'Calibrate');
 exports.cmdPerfSensitivity = guarded(cmdPerfSensitivity, 'Sensitivity');
+exports.cmdPerfStudy = guarded(cmdPerfStudy, 'Evaluation study');
+exports.cmdPerfNewStudy = guarded(cmdPerfNewStudy, 'Evaluation study');
+exports.cmdPerfWithTraffic = guarded(cmdPerfWithTraffic, 'Recorded traffic');
+exports.cmdPerfFromTable = guarded(cmdPerfFromTable, 'Platform from a table');
+exports.cmdPerfToTable = guarded(cmdPerfToTable, 'Table of the platform');
 exports.cmdPerfUncertainty = guarded(cmdPerfUncertainty, 'Uncertainty');
 exports.cmdPerfMinimize = guarded(cmdPerfMinimize, 'The least that works');
 exports.cmdPerfFindLimit = (arg) => cmdPerfFindLimit(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`Find a limit: ${e.message}`); });

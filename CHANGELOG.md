@@ -2,6 +2,15 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.58（2026-12-26）
+
+### 新增
+
+- **從表格建立效能平台**：`VP Studio: New Performance Platform from a Table…` 與 `vp-run --from-table`。一份 CSV（或從試算表貼上的文字）列出各 master、匯流排、記憶體、快取與位址轉換：接到誰、位址與大小、需求、匯流排上的 QoS，其餘欄位就是模型的參數。表格改了重新產生即可，不必手寫 JSON。`Export Performance Platform as a Table`（`vp-run --to-table`）把既有的平台寫成這樣的表格當起點；內附的範例平台來回一次完全相同。表格有錯時逐列指出。
+- **評估流程檔**：`*.perfstudy.json` 列出一次評估要做的事（平台原樣並對照基準線、掃描或情境、找門檻、敏感度、不確定性、架構文件），`VP Studio: Run Evaluation Study…` 與 `vp-run --perf-study` 依序做完，寫成一份合併的報告（Markdown 與自足的 HTML），最前面是每一步成立與否的總表。平台改了之後重跑同一個流程就是最新的評估；`--junit` 讓每一步成為 CI 的一個測試。`New Evaluation Study` 產生範本。
+- **錄到的軟體流量放進架構模型**：`VP Studio: Run with Recorded Software Traffic…` 與 `vp-run --perf-with-traffic`。選一份記憶體流量的記錄（或重播檔）與平台中代表處理器的 master，平台照原樣與換成錄到的流量各跑一次，列出差異：假設的流量是太保守還是太樂觀，其他 master 還合不合格。記錄比其他 master 執行的時間長時，取其中最忙的一段。
+- **敏感度：兩個參數一起調**：敏感度分析之後可以再把影響最大的幾個參數兩兩一起調（`vp-run --perf-sensitivity --pairs N`），找出「單獨調都沒事、一起調才不合格」或互相抵消的組合，並列出一起調時比兩者相加多出或少掉多少。
+
 ## 0.2.57（2026-12-26）
 
 ### 變更

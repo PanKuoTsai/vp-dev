@@ -121,6 +121,25 @@ bin/vp-run --architecture soc.platform.json
 
 `--architecture` 把平台寫成 `--out STEM`（預設平台旁的 `<名稱>.architecture`）的 `.md`、`.html`（自足的一頁）與 `.svg`（方塊圖）；平台旁有上一次效能結果時一併附上。
 
+表格、評估流程與軟體流量：
+
+```sh
+bin/vp-run --to-table soc.platform.json                       # 平台的效能模型寫成 soc.table.csv
+bin/vp-run --from-table soc.table.csv                         # 表格變成 soc.platform.json，並檢查
+bin/vp-run --qbox ~/qbox --perf-study soc.perfstudy.json --junit study.xml
+bin/vp-run --qbox ~/qbox --perf-with-traffic traces/boot.memtraffic --master cpu soc.platform.json
+bin/vp-run --qbox ~/qbox --perf-sensitivity --pairs 4 soc.platform.json
+```
+
+`--from-table FILE` 的表格：第一列是欄名；`kind`（master、bus、memory、cache、translation，空白視為 master）、`name`、`to`（master 接到匯流排、快取或位址轉換；快取與位址轉換接到後面的匯流排；記憶體接到它所在的匯流排；匯流排接到它前面的匯流排，多條以空白分開）、`address`、`size`、`needs_mbps`、`bus_qos`（例如 `priority=3 min_mbps=6000`，或 `mau0: min_mbps=6000; sysbus: priority=3`）、`duration_us`（沒給時每個 master 跑 500 µs）、`model`（記憶體：`dram_ctrl` 或 `dramsys_ctrl`）、`description`；其他欄位是模型的參數。表格有錯時逐列列出、結束碼 3；平台有檢查錯誤時結束碼 1。`--to-table` 預設寫到平台旁的 `<名稱>.table.csv`。
+
+`--perf-study FILE` 執行評估流程檔：`{ "platform": "...", "title"?: "...", "steps": [ { "run": true }, { "sweep": "x.perfsweep.json" }, { "limit": { "param", "from", "to", "step"?, "checks"? } }, { "sensitivity": { "percent"?, "params"?, "pairs"? } }, { "uncertainty": { "runs"?, "percent"?, "ranges"?: { "模組.參數": [下限, 上限] }, "minPass"? } }, { "architecture": true } ] }`，每一步可加 `"name"` 與 `"optional": true`。`run` 會對照平台旁的基準線（`{ "run": { "baseline": "檔案" } }` 指定別的，`false` 不對照）。結果是 `--out DIR`（預設流程檔旁的 `perf-results/<名稱>/`）的 `study.md`、`study.html` 與每一步的資料夾；有必要的步驟不成立時結束碼 1；`--junit` 每一步是一個測試。
+
+`--perf-with-traffic FILE --master NAME` 把平台照原樣與「NAME 改送 FILE 的流量」各跑一次並比較（`traffic.md`、`.html`）。FILE 是 `.memtraffic`（`--mips`，預設 1000）或重播檔。流量比其他 master 執行的時間長時取最忙的一段（`--part start` 取開頭）。換上錄到的流量後，該 master 不再有頻寬需求。
+
+`--perf-sensitivity --pairs N` 在敏感度之後把影響最大的 N 個參數兩個一組一起調（每組四次執行），報告多一節「Parameters together」。
+
+
 
 
 
