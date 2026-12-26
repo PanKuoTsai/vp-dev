@@ -138,6 +138,9 @@ function activate(context) {
   reg('vpStudio.perf.sweep', (arg) => perfUi.cmdPerfSweep(arg).catch((e) => vscode.window.showErrorMessage(`Performance sweep failed: ${e.message}`)));
   reg('vpStudio.perf.newSweep', (arg) => perfUi.cmdPerfNewSweep(arg).catch((e) => vscode.window.showErrorMessage(`Could not create the sweep: ${e.message}`)));
   reg('vpStudio.perf.findLimit', perfUi.cmdPerfFindLimit);
+  reg('vpStudio.perf.calibrate', perfUi.cmdPerfCalibrate);
+  reg('vpStudio.perf.sensitivity', perfUi.cmdPerfSensitivity);
+  reg('vpStudio.perf.saveBaseline', perfUi.cmdPerfSaveBaseline);
   reg('vpStudio.perf.compare', perfUi.cmdPerfCompare);
   reg('vpStudio.perf.report', perfUi.cmdPerfReport);
   reg('vpStudio.perf.open', (arg) => perfUi.cmdPerfOpen(arg).catch((e) => vscode.window.showErrorMessage(`Could not open the results: ${e.message}`)));

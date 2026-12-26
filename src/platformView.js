@@ -7,6 +7,7 @@ const view = require('../lib/webview/view');
 const images = require('../lib/platform/images');
 const params = require('../lib/platform/params');
 const connect = require('../lib/platform/connect');
+const perfoverlay = require('../lib/analysis/perfoverlay');
 const shared = require('./shared');
 const common = require('./common');
 const catalogUi = require('./catalogUi');
@@ -85,7 +86,13 @@ async function renderPanel(uri, panel) {
     const cat = catalogUi.catalog();
     const connections = new Map([...forms.keys()].map((b) => [b, connect.portRows(data, cat, b)]));
     const collapsed = new Set([...collapsedFor(uri)].filter((c) => analysis.instances.some((i) => i.isContainer && i.name === c)));
-    panel.webview.html = view.render(data, analysis, nonce, panel.webview.cspSource, img, forms, { select, connections, collapsed, route });
+    // The last performance run of this platform, laid over the diagram.
+    let perf;
+    const last = perfoverlay.latest(uri.fsPath);
+    if (last) {
+      try { perf = perfoverlay.overlay(last.stats, analysis, { file: path.basename(last.file), created: last.created.toLocaleString(), stale: last.stale }); } catch (e) { perf = undefined; }
+    }
+    panel.webview.html = view.render(data, analysis, nonce, panel.webview.cspSource, img, forms, { select, connections, collapsed, route, perf });
   } catch (e) {
     const safe = String(e.message).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
     panel.webview.html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';"></head><body><p>Cannot show this platform: ${safe}</p><p>Fix the JSON and save to refresh.</p></body></html>`;

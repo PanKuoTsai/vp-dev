@@ -248,6 +248,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,a,.node,.
   if(t.matches('.itab')){S.itab=t.dataset.tab;save();return setItab(t.closest('.mod-panel'),t.dataset.tab);}
   if(t.matches('.dtab'))return setDock(t.dataset.dock);
   if(t.matches('.sig-btn'))return setSig(t.dataset.sig);
+  if(t.matches('.perf-btn'))return setPerf(t.dataset.perf);
   if(t.matches('[data-dock-open]')){setDock(t.dataset.dockOpen);document.querySelector('.dock').scrollIntoView({block:'nearest'});return;}
   if(dragged){dragged=false;if(t.closest('.node')){e.stopPropagation();return;}}
   if(t.matches('.add-module'))return post({type:'addModule',container:t.dataset.container||''});
@@ -271,6 +272,24 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,a,.node,.
 if(S.tx){const c=document.querySelector('.tx-sel');if(c)c.checked=!!S.tx.sel;const d=document.querySelector('.tx-dir');if(d)d.value=S.tx.dir||'';}
 setDock(S.dock);
 setSig(S.sig);
+// The results of the last performance run over the diagram: a tag at each block, the bus bars and memories shaded by use.
+const PERF=JSON.parse((document.getElementById('vp-perf')||{textContent:'null'}).textContent);
+function drawPerf(){if(!PERF)return;const NS='http://www.w3.org/2000/svg';
+  const tag=(node,text,title,cls,place)=>{if(!node||!text)return;const b=boxOf(node);const g=document.createElementNS(NS,'g');g.setAttribute('class','perf-tag '+(cls||''));
+    const tt=document.createElementNS(NS,'title');tt.textContent=title||text;const bg=document.createElementNS(NS,'rect');bg.setAttribute('class','perf-bg');bg.setAttribute('rx','3');
+    const t=document.createElementNS(NS,'text');t.textContent=text;t.setAttribute('text-anchor','end');
+    let x=b.x+b.w,y=b.y-5;
+    if(place==='bar'){const info=[...node.querySelectorAll('text.bus-info')].find(e=>e.getAttribute('text-anchor')==='end');x=info?info.getBBox().x-14:b.x+b.w-10;y=b.y+19;}
+    t.setAttribute('x',x);t.setAttribute('y',y);g.append(tt,bg,t);node.append(g);
+    const r=t.getBBox();bg.setAttribute('x',r.x-4);bg.setAttribute('y',r.y-1);bg.setAttribute('width',r.width+8);bg.setAttribute('height',r.height+2);};
+  for(const [base,m] of Object.entries(PERF.masters)){const n=visNode(base);if(!n||n.classList.contains('subsystem'))continue;tag(n,m.tag,m.title,'perf-'+m.check);if(m.check==='fail')n.classList.add('perf-failing');}
+  for(const [base,b] of Object.entries(PERF.buses)){const n=busNode(base);if(!n)continue;n.classList.add('perf-u'+b.level);tag(n,b.tag,b.title,b.holds.length?'perf-holds':'','bar');}
+  for(const [base,m] of Object.entries(PERF.memories)){const n=visNode(base);if(!n||n.classList.contains('subsystem'))continue;n.classList.add('perf-u'+m.level);tag(n,m.tag,m.title,'');}
+  for(const kind of ['caches','translations'])for(const [base,m] of Object.entries(PERF[kind])){const n=visNode(base);if(!n||n.classList.contains('subsystem'))continue;tag(n,m.tag,m.title,'');}}
+S.perf=S.perf||'on';
+function setPerf(mode){S.perf=mode;save();document.body.classList.toggle('perf-off',mode==='off');
+  document.querySelectorAll('.perf-btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.perf===mode)));}
+drawPerf();setPerf(S.perf);
 {const given=document.body.dataset.route?JSON.parse(document.body.dataset.route):null;
   // A route sent while the view was hidden arrives in the page; one already shown stays in the state.
   if(given&&given.id!==S.routeId){S.routeId=given.id;S.route=given.spec;}

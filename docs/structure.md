@@ -55,6 +55,10 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   axitrace.js                匯流排 trace（文字，一列一筆交易）依 master 轉成 traffic_gen 的重播檔與摘要
   perfcompare.js             兩次效能結果的比較、一次實驗或掃描的報告（Markdown 與自足的 HTML）
   perflimit.js               找門檻：逐步縮小範圍，找出一個參數仍讓所有 master 合格的最後一個值
+  perfoverlay.js             效能結果疊在平台檢視的方塊圖上：每個模組的標籤、提示與使用率等級
+  perfbaseline.js            效能基準線：存一次執行的數字與容許誤差，之後的執行對照它
+  perfcalibrate.js           校正：找出讓模型的某個指標等於量測值的參數值
+  perfsensitivity.js         敏感度：每個參數上下各調一個比例，哪些影響最大
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境）；函式的文字會嵌進頁面
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回

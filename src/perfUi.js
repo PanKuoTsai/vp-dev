@@ -17,6 +17,12 @@ const remoteUi = require('./remoteUi');
 const perfremote = require('../lib/analysis/perfremote');
 const perfcompare = require('../lib/analysis/perfcompare');
 const perflimit = require('../lib/analysis/perflimit');
+const perfbaseline = require('../lib/analysis/perfbaseline');
+const perfcalibrate = require('../lib/analysis/perfcalibrate');
+const perfsensitivity = require('../lib/analysis/perfsensitivity');
+const perfoverlay = require('../lib/analysis/perfoverlay');
+const params = require('../lib/platform/params');
+const platformEdit = require('./platformEdit');
 const core = require('../lib/platform/core');
 const remote = require('../lib/sim/remote');
 
@@ -172,9 +178,19 @@ async function cmdPerfRun(arg) {
   if (r.stats) {
     shared.perfShown = { type: 'run', summary: perf.summary(r.stats), stats: r.stats, platform: path.basename(uri.fsPath), file: outFile };
     postPerf(shared.perfShown);
+    // The platform view of this platform, when it is open, shows the new results over its diagram.
+    const shownIn = common.panels.get(uri.toString());
+    if (shownIn) require('./platformView').renderPanel(uri, shownIn).catch(() => undefined);
   }
   if (r.ok) {
-    perfStatus('good', `Done in ${r.seconds.toFixed(1)} s`, false);
+    const off = baselineCheck(uri, r.stats, outFile);
+    perfStatus(off && !off.ok ? 'bad' : 'good', `Done in ${r.seconds.toFixed(1)} s${off ? (off.ok ? ', matches the baseline' : ', off the baseline') : ''}`, false, off && !off.ok ? `${perfbaseline.describe(off)}: ${off.failures.slice(0, 3).join('; ')}${off.failures.length > 3 ? '; …' : ''}` : undefined);
+    if (off && !off.ok) {
+      vscode.window.showWarningMessage(`${name}: ${perfbaseline.describe(off)}. ${off.failures[0]}${off.failures.length > 1 ? `, and ${off.failures.length - 1} more` : ''}.`, 'Show', 'Save as the New Baseline').then((x) => {
+        if (x === 'Show') common.showMarkdown(off.files.md);
+        else if (x) exports.cmdPerfSaveBaseline();
+      });
+    }
   } else {
     perfStatus('bad', 'Failed', false, r.error);
     vscode.window.showErrorMessage(`Performance run failed: ${r.error}`, 'Show Output').then((x) => x && ch.show(true));
@@ -479,6 +495,196 @@ async function cmdPerfFindLimit(arg) {
   if (act) await cmdPerfOpen(vscode.Uri.file(path.join(outDir, `run-${result.passAt}.json`)));
 }
 
+/**
+ * A run of a platform against its baseline (<name>.perf-baseline.json next to it), when it has one:
+ * perfbaseline.check's result with files (the check written next to the statistics), or undefined.
+ */
+function baselineCheck(uri, stats, outFile) {
+  try {
+    const file = perfbaseline.fileFor(uri.fsPath);
+    const base = perfbaseline.load(file);
+    if (!base) return undefined;
+    const res = perfbaseline.check(base, stats, { strict: !!common.cfg().get('perf.baselineStrict') });
+    res.files = perfcompare.write(outFile.replace(/\.perf\.json$|\.json$/, '') + '.baseline-check', perfbaseline.markdown(res, { name: path.basename(uri.fsPath), baselineFile: path.basename(file), created: base.created }), 'Against the baseline');
+    return res;
+  } catch (e) {
+    vscode.window.showWarningMessage(`The performance baseline could not be used: ${e.message}`);
+    return undefined;
+  }
+}
+
+/** Save Performance Baseline: the run shown becomes what later runs of its platform are checked against. */
+async function cmdPerfSaveBaseline() {
+  const shown = shared.perfShown;
+  const last = shared.perfLast;
+  if (!shown || shown.type !== 'run' || !shown.stats || !last || last.kind !== 'run') { vscode.window.showWarningMessage('Run Performance Experiment first: the baseline is made from the run the Performance panel shows.'); return; }
+  const v = perf.verdict(shown.stats);
+  if (v.result === 'fail') {
+    const go = await vscode.window.showWarningMessage(`In this run ${v.failed.join(', ')} ${v.failed.length === 1 ? 'does' : 'do'} not get what ${v.failed.length === 1 ? 'it needs' : 'they need'}. Keep it as the baseline anyway?`, { modal: true }, 'Keep It');
+    if (!go) return;
+  }
+  const file = perfbaseline.fileFor(last.uri.fsPath);
+  const had = fs.existsSync(file);
+  // The tolerances someone set in the old baseline are kept.
+  const made = perfbaseline.make(shown.stats, { platform: path.basename(last.uri.fsPath) });
+  try { const old = perfbaseline.load(file); if (old && old.tolerance) made.tolerance = old.tolerance; } catch (e) { /* the old file is not a baseline: replaced */ }
+  perfbaseline.save(file, made);
+  const act = await vscode.window.showInformationMessage(`${had ? 'Baseline replaced' : 'Baseline saved'}: ${path.basename(file)}, ${Object.keys(made.metrics).length} figures. Every Run Performance Experiment of this platform is now checked against it; keep the file with the platform.`, 'Open It');
+  if (act) vscode.window.showTextDocument(vscode.Uri.file(file));
+}
+
+/** What Calibrate and Sensitivity share: the platform checked, where its runs go, and a way to run it with overrides. */
+async function perfRunner(arg, kind) {
+  if (shared.perfAbort) { vscode.window.showWarningMessage('A performance run is going on; stop it in the Performance panel first.'); return undefined; }
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return undefined;
+  const loaded = await perfPlatform(uri);
+  if (!loaded) return undefined;
+  const name = path.basename(uri.fsPath, common.SUFFIX);
+  return { uri, loaded, name, kind, cands: perflimit.candidates(loaded.data, core.modulesOf) };
+}
+/** Start the runs of a perfRunner: resolves { run(overrides, outFile, tag), outDir, jobs, done() } or undefined. */
+async function perfRunnerStart(R, label, title) {
+  const host = await perfHost(R.uri, R.loaded.data, R.name);
+  const sim = host ? { exePath: host.rc.executable, cwd: host.rc.buildDir } : perfSimulator(R.uri, R.loaded.data);
+  if (!sim) return undefined;
+  const outDir = path.join(path.dirname(R.uri.fsPath), 'perf-results', `${R.name}-${R.kind}${label ? `-${perfcompare.slug(label)}` : ''}`);
+  const ch = common.outputChannel();
+  ch.appendLine(`\n=== ${title} of ${R.name}${host ? ` on ${host.rc.host}` : ''} (${new Date().toLocaleString()})`);
+  shared.perfAbort = { aborted: false };
+  const live = new Set();
+  shared.perfAbort.onAbort = () => { for (const s of live) if (s.onAbort) s.onAbort(); };
+  const generateOptions = { libraries: models.libraries(catalogUi.catalog()) };
+  const run = (overrides, outFile, tag) => {
+    const s = { onAbort: null };
+    live.add(s);
+    const one = host
+      ? perfremote.runOne({ doc: R.loaded.data, batch: host.batch, overrides, exe: sim.exePath, outFile, timeoutMs: perfTimeoutMs(), signal: s })
+      : perf.runExperiment({ doc: R.loaded.data, platformFile: R.uri.fsPath, exe: sim.exePath, cwd: sim.cwd, outFile, overrides, generateOptions, timeoutMs: perfTimeoutMs(), signal: s, tag, onOutput: undefined });
+    return one.then((r) => { live.delete(s); return r; }, (e) => { live.delete(s); throw e; });
+  };
+  // On a simulation host one at a time: its runs share their file names.
+  return { run, outDir, ch, signal: shared.perfAbort, jobs: host ? 1 : Number(common.cfg().get('perf.jobs')) || perf.defaultJobs() };
+}
+/** The work of a started perfRunner under a progress notification that can cancel it; the Stop state is cleared whatever happens. */
+async function perfRunnerWork(title, work) {
+  let out;
+  try {
+    out = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: true }, (progress, token) => {
+      token.onCancellationRequested(() => { shared.perfAbort.aborted = true; shared.perfAbort.onAbort(); });
+      return work(progress);
+    });
+  } catch (e) {
+    shared.perfAbort = undefined;
+    throw e;
+  }
+  shared.perfAbort = undefined;
+  return out;
+}
+
+/** Calibrate to a Measured Value…: the value of one parameter at which a figure of the model is what was measured. */
+async function cmdPerfCalibrate(arg) {
+  const R = await perfRunner(arg, 'calibrate');
+  if (!R) return;
+  const state = shared.extContext.workspaceState;
+  const last = (state.get('vpStudio.perfCalibrate') || {})[R.name] || {};
+  // The figures to choose from are those of the platform's last run, when there is one.
+  const latest = perfoverlay.latest(R.uri.fsPath);
+  let metric;
+  if (latest) {
+    const items = perf.listMetrics(latest.stats).map((m) => ({ label: m, description: perf.fmt(perf.metric(latest.stats, m)) + ' in the last run' }));
+    items.sort((a, b) => (a.label === last.metric ? -1 : b.label === last.metric ? 1 : 0));
+    const pick = await vscode.window.showQuickPick(items, { title: `Calibrate ${R.name} (1/4): the figure that was measured`, matchOnDescription: true, placeHolder: 'for example memories.ddr.bandwidthMBps' });
+    if (!pick) return;
+    metric = pick.label;
+  } else {
+    metric = await vscode.window.showInputBox({ title: `Calibrate ${R.name} (1/4): the figure that was measured`, prompt: 'A metric of the statistics, for example memories.ddr.bandwidthMBps or initiators.cpu.latencyNs.mean. (Run Performance Experiment once to choose from a list.)', value: last.metric || '' });
+    if (!metric) return;
+  }
+  const measured = await vscode.window.showInputBox({ title: `Calibrate ${R.name} (2/4): what ${metric} was measured to be`, prompt: 'A number, in the unit of the metric (MB/s, ns, or a fraction of 1 for a rate)', value: last.metric === metric ? String(last.value) : '', validateInput: (v) => (v.trim() && isFinite(Number(v)) ? null : 'A number') });
+  if (measured === undefined) return;
+  /** @type {any[]} */
+  const items = R.cands.map((c) => ({ label: c.param, description: `${c.value} now`, detail: c.type, c }));
+  items.sort((a, b) => (a.label === last.param ? -1 : b.label === last.param ? 1 : 0));
+  /** @type {any} */
+  const pick = await vscode.window.showQuickPick(items, { title: `Calibrate ${R.name} (3/4): the parameter to adjust`, matchOnDescription: true, matchOnDetail: true });
+  if (!pick) return;
+  const param = pick.c.param;
+  const now = pick.c.value;
+  const range = await vscode.window.showInputBox({
+    title: `Calibrate ${R.name} (4/4): the range of ${param} to search`, prompt: 'LOW..HIGH, optionally :STEP',
+    value: last.param === param && last.range ? last.range : now > 0 ? `${Number.isInteger(now) ? Math.max(1, Math.floor(now / 4)) : now / 4}..${now * 4}` : '1..64',
+    validateInput: (v) => { try { perflimit.parseSpec(`${param}=${v}`); return null; } catch (e) { return e.message; } },
+  });
+  if (range === undefined) return;
+  const spec = perflimit.parseSpec(`${param}=${range}`);
+  const target = { metric, value: Number(measured) };
+  await state.update('vpStudio.perfCalibrate', Object.assign({}, state.get('vpStudio.perfCalibrate'), { [R.name]: { metric, value: target.value, param, range } }));
+  const S = await perfRunnerStart(R, param, `Calibration of ${param} to ${metric} = ${measured}`);
+  if (!S) return;
+  const result = await perfRunnerWork(`Calibrating ${param}`, (progress) => perfcalibrate.calibrate({
+    spec, target, current: now, signal: S.signal, jobs: Math.min(3, S.jobs),
+    run: (value, index) => S.run(perflimit.overridesFor(param, value), path.join(S.outDir, `run-${value}.json`), `cal${index}`),
+    onRun: (row) => {
+      S.ch.appendLine(`${param}=${row.value}: ${row.ok ? `${metric} ${perf.fmt(row.metric)} (${row.error > 0 ? '+' : ''}${row.error.toFixed(1)}%)` : row.why}`);
+      progress.report({ message: `${param}=${row.value}${row.ok ? `: ${perf.fmt(row.metric)}` : ''}` });
+    },
+  }));
+  S.ch.appendLine(result.text);
+  shared.perfDir = S.outDir;
+  const files = perfcompare.write(path.join(S.outDir, 'calibration'), perfcalibrate.markdown(result, { name: path.basename(R.uri.fsPath) }), `Calibration of ${param}`);
+  common.showMarkdown(files.md);
+  const usable = (result.outcome === 'found' || result.outcome === 'closest') && result.value !== now;
+  const set = usable ? `Set ${param} to ${result.value}` : undefined;
+  const act = await vscode.window.showInformationMessage(result.text, ...(set ? [set] : []));
+  if (act) {
+    const sp = perf.splitParam(param);
+    await platformEdit.editPlatform(R.uri, (t) => params.setParamEdit(t, sp.instance, sp.param, result.value));
+  }
+}
+
+/** Sensitivity Analysis…: which parameters the figures depend on, each moved down and up by a share, one at a time. */
+async function cmdPerfSensitivity(arg) {
+  const R = await perfRunner(arg, 'sensitivity');
+  if (!R) return;
+  if (!R.cands.length) { vscode.window.showWarningMessage('The performance models of this platform have no numeric parameter set in the platform file.'); return; }
+  const state = shared.extContext.workspaceState;
+  const last = (state.get('vpStudio.perfSensitivity') || {})[R.name] || {};
+  // To begin with: the buses, memories, caches and translations; the masters' own traffic is what the platform is for.
+  const picked = (c) => (last.params ? last.params.includes(c.param) : c.type !== 'traffic_gen');
+  const chosen = await common.pickMany(R.cands.map((c) => ({ label: c.param, description: `${c.value} now`, detail: c.type, picked: picked(c), c })),
+    { title: `Sensitivity of ${R.name} (1/2): the parameters to move`, placeHolder: 'Each is moved down and up, one at a time: two runs a parameter', matchOnDescription: true, matchOnDetail: true });
+  if (!chosen || !chosen.length) return;
+  const pc = await vscode.window.showInputBox({ title: `Sensitivity of ${R.name} (2/2): how far to move each`, prompt: 'Percent of its value, down and up', value: String(last.percent || 20), validateInput: (v) => (Number(v) > 0 && Number(v) < 100 ? null : 'A number between 0 and 100') });
+  if (pc === undefined) return;
+  const percent = Number(pc);
+  await state.update('vpStudio.perfSensitivity', Object.assign({}, state.get('vpStudio.perfSensitivity'), { [R.name]: { params: chosen.map((x) => x.c.param), percent } }));
+  const planned = perfsensitivity.plan(chosen.map((x) => x.c), percent);
+  const S = await perfRunnerStart(R, '', `Sensitivity (${planned.runs.length} runs, ${percent}%)`);
+  if (!S) return;
+  const results = new Map();
+  let done = 0;
+  await perfRunnerWork(`Sensitivity of ${R.name}`, (progress) => perfsensitivity.pool(planned.runs, S.jobs, async (run) => {
+    const f = perfsensitivity.runFiles(run, S.outDir);
+    const r = await S.run(f.overrides, f.outFile, `sens${run.index}`);
+    results.set(run.index, r);
+    done++;
+    S.ch.appendLine(`[${done}/${planned.runs.length}] ${run.param ? `${run.param}=${run.value}` : 'as it is'}: ${r.ok ? 'ok' : r.error}`);
+    progress.report({ message: `${done} of ${planned.runs.length} runs`, increment: 100 / planned.runs.length });
+  }, S.signal));
+  const a = perfsensitivity.analyze(planned, results, undefined, percent);
+  shared.perfDir = S.outDir;
+  const files = perfcompare.write(path.join(S.outDir, 'sensitivity'), perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }), `Sensitivity of ${R.name}`);
+  fs.writeFileSync(path.join(S.outDir, 'sensitivity.csv'), perfsensitivity.csv(a));
+  common.showMarkdown(files.md);
+  const top = a.params[0];
+  vscode.window.showInformationMessage(`Sensitivity of ${R.name}: ${a.flips.length ? `${[...new Set(a.flips.map((f) => f.param))].length} parameter(s) change who gets what it needs. ` : ''}${top ? `${top.param} matters most (up to ${top.swing.toFixed(0)}% of ${top.metric}).` : ''}`, 'Open the HTML').then((x) => x && vscode.env.openExternal(vscode.Uri.file(files.html)));
+}
+
+const guarded = (fn, what) => (arg) => fn(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`${what}: ${e.message}`); });
+exports.cmdPerfSaveBaseline = guarded(cmdPerfSaveBaseline, 'Performance baseline');
+exports.cmdPerfCalibrate = guarded(cmdPerfCalibrate, 'Calibrate');
+exports.cmdPerfSensitivity = guarded(cmdPerfSensitivity, 'Sensitivity');
 exports.cmdPerfFindLimit = (arg) => cmdPerfFindLimit(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`Find a limit: ${e.message}`); });
 exports.cmdPerfCompare = () => cmdPerfCompare().catch((e) => vscode.window.showErrorMessage(`Performance: ${e.message}`));
 exports.cmdPerfReport = () => cmdPerfReport().catch((e) => vscode.window.showErrorMessage(`Performance: ${e.message}`));

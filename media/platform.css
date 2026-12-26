@@ -231,3 +231,25 @@ table.dt tr.skip td{color:var(--vp-muted);padding:3px 12px;background:var(--vp-p
 /* ---- narrower panels: the outline goes first, then the inspector moves under the diagram */
 @media (max-width:1180px){.app{grid-template-columns:minmax(0,1fr) 310px;grid-template-areas:"head head" "stats stats" "main insp"}.outline{display:none}}
 @media (max-width:660px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "stats" "main" "insp"}.inspector{position:static;max-height:none;border-left:0;border-top:1px solid var(--vp-border)}}
+
+/* Results of the last performance run over the diagram. Use is one hue, light to dark; pass and fail carry a mark and words. */
+:root{--vp-use:#3b82c4}
+.perf-mode{display:inline-flex;align-items:center;gap:0;border:1px solid var(--vp-border);border-radius:6px;overflow:hidden;margin-left:8px}
+.perf-btn{border:0;border-left:1px solid var(--vp-border);border-radius:0;height:24px;font-size:11.5px;padding:0 9px;color:var(--vp-muted)}
+.perf-btn[aria-pressed=true]{background:color-mix(in srgb,var(--vp-accent) 16%,transparent);color:var(--vscode-foreground)}
+.perf-note{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--vp-muted);white-space:nowrap}
+.perf-verdict.pass{color:var(--vscode-testing-iconPassed,#3fb950)}.perf-verdict.fail{color:var(--vscode-errorForeground,#f85149)}
+.perf-stale{color:var(--vscode-editorWarning-foreground,#d29922)}
+.perf-legend{display:inline-flex;align-items:center;gap:2px;margin-left:10px}
+.perf-sw{display:inline-block;width:12px;height:10px;border:1px solid var(--vp-border)}
+.perf-sw.perf-u0{background:var(--vp-card)}.perf-sw.perf-u1{background:color-mix(in srgb,var(--vp-use) 16%,var(--vp-card))}.perf-sw.perf-u2{background:color-mix(in srgb,var(--vp-use) 32%,var(--vp-card))}
+.perf-sw.perf-u3{background:color-mix(in srgb,var(--vp-use) 50%,var(--vp-card))}.perf-sw.perf-u4{background:color-mix(in srgb,var(--vp-use) 72%,var(--vp-card))}
+body:not(.perf-off) .node.perf-u1 rect.box{fill:color-mix(in srgb,var(--vp-use) 16%,var(--vp-card))}
+body:not(.perf-off) .node.perf-u2 rect.box{fill:color-mix(in srgb,var(--vp-use) 32%,var(--vp-card))}
+body:not(.perf-off) .node.perf-u3 rect.box{fill:color-mix(in srgb,var(--vp-use) 50%,var(--vp-card))}
+body:not(.perf-off) .node.perf-u4 rect.box{fill:color-mix(in srgb,var(--vp-use) 72%,var(--vp-card))}
+body:not(.perf-off) .node.perf-failing rect.box{stroke:var(--vscode-errorForeground,#f85149);stroke-width:2}
+.perf-tag text{font-size:10.5px;fill:var(--vscode-foreground);font-variant-numeric:tabular-nums}
+.perf-tag .perf-bg{fill:var(--vscode-editor-background);stroke:var(--vp-border);stroke-width:1}
+.perf-tag.perf-fail .perf-bg{stroke:var(--vscode-errorForeground,#f85149)}.perf-tag.perf-holds .perf-bg{stroke:var(--vscode-editorWarning-foreground,#d29922)}
+body.perf-off .perf-tag,body.perf-off .perf-note{display:none}

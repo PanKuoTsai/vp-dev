@@ -92,5 +92,21 @@ bin/vp-run --bus-trace trace.csv --move 0x0,0x40000000 --out replay/
 
 `--bus-trace FILE` 把文字的匯流排 trace 依 master 拆成 `<名稱>.<master>.replay.csv` 與摘要 `<名稱>.bus-trace.md`。欄位依標題辨認（time／dir、rw、rnw／addr／bytes、length 或 len＋size／id／master），辨認不出來時以 `--columns time=..,dir=..,address=..,bytes=..` 指定（標題名稱或從 1 起算的欄號）；`--time-unit`（ps、ns、us、ms、s、cycles，cycles 要 `--clock-mhz`）、`--data-bytes`（只有 len 沒有 size 時每拍的位元組數）、`--address-radix hex|dec`、`--move BASE[,SPAN[,ORIGIN]]`（把位址搬到效能平台的位址；不給就保持原樣）。有 AR／AW 列的 trace 只取這兩種列，R、W、B 的列略過。
 
+基準線、校正與敏感度：
+
+```sh
+bin/vp-run --qbox ~/qbox --perf --save-baseline soc.perf-baseline.json soc.platform.json   # 存成基準線
+bin/vp-run --qbox ~/qbox --perf --baseline soc.perf-baseline.json soc.platform.json        # 對照；偏離時結束碼 1
+bin/vp-run --qbox ~/qbox --perf-calibrate ddr.tCL=10..40 --target memories.ddr.bandwidthMBps=15000 soc.platform.json
+bin/vp-run --qbox ~/qbox --perf-sensitivity --percent 20 soc.platform.json
+```
+
+`--baseline FILE` 在 `--perf` 跑完後對照基準線：某個數字比基準線差、超過容許誤差，或原本合格的 master 變成不合格，結束碼 1（`--strict`：變好、或沒有好壞方向的數字變了也算）。容許誤差寫在基準線檔的 `tolerance`：`percent`（預設 5）、`points`（使用率與命中率，百分點，預設 5）、`metrics`（個別指標的完整路徑，或路徑的結尾如 `latencyNs.p99`）。對照的結果另寫成 `perf-results/<名稱>.baseline-check.md`、`.html`。
+
+`--perf-calibrate MODULE.PARAM=LOW..HIGH[:STEP] --target METRIC=NUMBER` 找出讓指標等於量測值的參數值（`--tolerance` 百分比，預設 1）；標準輸出印那個值，報告是 `--out DIR`（預設 `perf-results/<名稱>-calibrate-<參數>/`）的 `calibration.md`。量測值不在範圍兩端的結果之間時結束碼 1。假設指標在範圍內單調。
+
+`--perf-sensitivity` 把效能模型的數值參數各自上下調 `--percent`（預設 20）各跑一次（`--params a.b,c.d` 指定參數，預設是 master 自己的流量以外的全部；`--metrics` 指定指標，預設每個 master 的頻寬與延遲 p99），結果是 `--out DIR`（預設 `perf-results/<名稱>-sensitivity/`）的 `sensitivity.md`、`.html`、`.csv`。
+
+
 
 範例：`examples/ci/test_platform.py`（以 `--exec` 執行）、`examples/ci/.gitlab-ci.yml`、`examples/ci/Jenkinsfile`。Ubuntu 範例映像的帳號密碼是 root/root（QBox `fw/build_linux_dist_image.sh`）。

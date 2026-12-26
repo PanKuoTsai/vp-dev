@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.53",
+  "version": "0.2.54",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -47,6 +47,9 @@
       { "command": "vpStudio.perf.newSweep", "title": "New Performance Sweep…", "category": "VP Studio", "icon": "$(new-file)" },
       { "command": "vpStudio.perf.open", "title": "Open Performance Results…", "category": "VP Studio", "icon": "$(folder-opened)" },
       { "command": "vpStudio.perf.findLimit", "title": "Find a Limit…", "category": "VP Studio", "icon": "$(target)" },
+      { "command": "vpStudio.perf.sensitivity", "title": "Sensitivity Analysis…", "category": "VP Studio", "icon": "$(settings)" },
+      { "command": "vpStudio.perf.calibrate", "title": "Calibrate to a Measured Value…", "category": "VP Studio", "icon": "$(compass)" },
+      { "command": "vpStudio.perf.saveBaseline", "title": "Save Performance Baseline", "category": "VP Studio", "icon": "$(pinned)" },
       { "command": "vpStudio.perf.compare", "title": "Compare Performance Results…", "category": "VP Studio", "icon": "$(diff)" },
       { "command": "vpStudio.perf.report", "title": "Performance Report", "category": "VP Studio", "icon": "$(file-text)" },
       { "command": "vpStudio.perf.createExample", "title": "Create Performance Example", "category": "VP Studio", "icon": "$(beaker)" },
@@ -142,11 +145,14 @@
         { "command": "vpStudio.perf.run", "group": "1_section@1" },
         { "command": "vpStudio.perf.sweep", "group": "1_section@2" },
         { "command": "vpStudio.perf.findLimit", "group": "1_section@3" },
+        { "command": "vpStudio.perf.sensitivity", "group": "1_section@4" },
+        { "command": "vpStudio.perf.calibrate", "group": "1_section@5" },
         { "command": "vpStudio.perf.newSweep", "group": "2_section@1" },
         { "command": "vpStudio.perf.open", "group": "2_section@2" },
         { "command": "vpStudio.perf.compare", "group": "2_section@3" },
         { "command": "vpStudio.perf.report", "group": "2_section@4" },
-        { "command": "vpStudio.perf.createExample", "group": "2_section@5" },
+        { "command": "vpStudio.perf.saveBaseline", "group": "2_section@5" },
+        { "command": "vpStudio.perf.createExample", "group": "2_section@6" },
         { "command": "vpStudio.axiTrace.convert", "group": "3_section@1" }
       ],
       "vpStudio.menu.simulation": [
@@ -437,6 +443,11 @@
           "default": 0,
           "minimum": 0,
           "description": "Runs of a performance sweep at the same time. 0: the sweep file's jobs, else half the CPUs (each run uses one)."
+        },
+        "vpStudio.perf.baselineStrict": {
+          "type": "boolean",
+          "default": false,
+          "description": "A run checked against its platform's performance baseline (<name>.perf-baseline.json) also counts as off it when a figure is better than the baseline by more than its tolerance, not only when it is worse."
         },
         "vpStudio.dtc": {
           "scope": "machine-overridable",

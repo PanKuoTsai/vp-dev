@@ -2,6 +2,15 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.54（2026-12-26）
+
+### 新增
+
+- **效能結果疊在方塊圖上**：平台跑過 Run Performance Experiment 後，平台檢視的方塊圖直接標出上一次的結果。每個 master 上方是「拿到／需要的 MB/s」與合格與否（不合格的以紅框標出），每條匯流排標出最忙的通道與使用率、底色依使用率加深（拖住不合格 master 的那一條另外標示），記憶體標頻寬與資料匯流排使用率，快取與位址轉換標命中率；滑鼠停在標籤上看細節。工具列的 Results 可以關掉。平台在那次執行之後改過時會註明；跑完新的一次自動更新。
+- **效能基準線**：`VP Studio: Save Performance Baseline` 把一次執行存成平台旁的 `<名稱>.perf-baseline.json`（數字與容許誤差，可以編輯、適合跟平台一起進版本庫）。之後這個平台每次執行都自動對照：變差超過容許誤差、或原本合格的 master 變成不合格時警告，並寫出對照表。命令列是 `vp-run --perf --baseline FILE`（偏離時結束碼 1）與 `--save-baseline FILE`。設定 `vpStudio.perf.baselineStrict`／`--strict`：變好也算偏離。
+- **校正到量測值**：`VP Studio: Calibrate to a Measured Value…` 與 `vp-run --perf-calibrate MODULE.PARAM=LOW..HIGH --target METRIC=NUMBER`。給一個量測到的數字（例如實測的記憶體頻寬）與一個要調的參數，找出讓模型結果等於量測值的參數值（預設 1% 內），幾次執行就收斂；可以直接寫回平台。量測值不在範圍內時說明兩端各是多少。
+- **敏感度分析**：`VP Studio: Sensitivity Analysis…` 與 `vp-run --perf-sensitivity`。把選定的參數各自上下調一個比例（預設 20%），一次只動一個，列出哪些參數會改變「誰合格」、哪些對頻寬與延遲影響最大、哪些幾乎沒有影響（不必精確知道）。結果是 Markdown、HTML 與 CSV。
+
 ## 0.2.53（2026-12-26）
 
 ### 變更

@@ -32,6 +32,8 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --perf [--out FILE] <platform.json>
        vp-run --perf-sweep SWEEP.perfsweep.json [--out DIR] [--jobs N] [--junit FILE]
        vp-run --perf-find MODULE.PARAM=LOW..HIGH[:STEP] [--check METRIC>=N] [--out DIR] <platform.json>
+       vp-run --perf-calibrate MODULE.PARAM=LOW..HIGH[:STEP] --target METRIC=NUMBER [--tolerance PCT] <platform.json>
+       vp-run --perf-sensitivity [--percent N] [--params LIST] [--metrics LIST] [--out DIR] <platform.json>
        vp-run --perf-compare BEFORE.json AFTER.json [--out STEM]
        vp-run --perf-report STATS.json|results.json [--out STEM]
        vp-run --bus-trace TRACE.csv [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
@@ -137,6 +139,21 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        with 1 when nothing in the range holds
   --check COND         for --perf-find, also required: METRIC>=NUMBER or METRIC<=NUMBER, e.g.
                        initiators.cpu.bandwidthMBps>=8000; repeatable
+  --baseline FILE      with --perf: check the run against a baseline; a figure that is worse than the
+                       baseline by more than its tolerance, or a master that no longer gets what it
+                       needs, exits with 1. With --strict a figure that is better fails too
+  --save-baseline FILE with --perf: keep the run as a baseline (its tolerances can be edited in the file)
+  --perf-calibrate SPEC  find the value of one parameter at which --target METRIC=NUMBER (what was
+                       measured) comes out of the model, within --tolerance percent (default 1). The
+                       runs and calibration.md, .html go to --out DIR (default: perf-results/
+                       <name>-calibrate-<parameter>); prints the value. Exits with 1 when the target
+                       is not reached in the range
+  --perf-sensitivity   move each numeric parameter of the performance models --percent N (default 20)
+                       down and up, one at a time, and say which change the figures most:
+                       sensitivity.md, .html and .csv in --out DIR (default: perf-results/
+                       <name>-sensitivity). --params a.b,c.d names the parameters (default: all but
+                       the masters' own traffic), --metrics the figures (default: every master's
+                       bandwidth and latency p99)
   --perf-compare A B   two statistics files side by side (B against A): what changed for every master,
                        bus and memory, as --out STEM.md and STEM.html (default: <A>-vs-<B>.compare
                        next to B). Exits with 1 when a master that met its needs in A does not in B
@@ -167,6 +184,8 @@ function parseArgs(argv) {
     exportKit: undefined, omit: [], omitLarger: undefined, urls: {}, allowMissing: false,
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
+    baseline: undefined, saveBaseline: undefined, strict: false, perfCalibrate: undefined, target: undefined, tolerance: undefined,
+    perfSensitivity: false, percent: undefined, sensParams: undefined, sensMetrics: undefined,
     perfFind: undefined, checks: [], perfCompare: undefined, perfReport: undefined,
     busTrace: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
     exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, coverageProgram: undefined, probes: false, failOn: [],
@@ -276,6 +295,28 @@ function parseArgs(argv) {
       case '--check':
         try { o.checks.push(perflimit.parseCheck(need(i++, a))); } catch (e) { throw new UsageError(`--check: ${e.message}`); }
         break;
+      case '--baseline': o.baseline = need(i++, a); break;
+      case '--save-baseline': o.saveBaseline = need(i++, a); break;
+      case '--strict': o.strict = true; break;
+      case '--perf-calibrate':
+        try { o.perfCalibrate = perflimit.parseSpec(need(i++, a)); } catch (e) { throw new UsageError(`--perf-calibrate: ${e.message}`); }
+        break;
+      case '--target':
+        try { o.target = require('../lib/analysis/perfcalibrate').parseTarget(need(i++, a)); } catch (e) { throw new UsageError(`--target: ${e.message}`); }
+        break;
+      case '--tolerance': {
+        o.tolerance = Number(need(i++, a));
+        if (!(o.tolerance >= 0)) throw new UsageError('--tolerance is a percentage of 0 or more');
+        break;
+      }
+      case '--perf-sensitivity': o.perfSensitivity = true; break;
+      case '--percent': {
+        o.percent = Number(need(i++, a));
+        if (!(o.percent > 0 && o.percent < 100)) throw new UsageError('--percent is between 0 and 100');
+        break;
+      }
+      case '--params': o.sensParams = need(i++, a).split(',').map((x) => x.trim()).filter(Boolean); break;
+      case '--metrics': o.sensMetrics = need(i++, a).split(',').map((x) => x.trim()).filter(Boolean); break;
       case '--perf-compare': {
         const first = need(i++, a);
         o.perfCompare = [first, need(i++, a)];
@@ -337,6 +378,9 @@ function parseArgs(argv) {
     return o;
   }
   if (o.checks.length && !o.perfFind) throw new UsageError('--check goes with --perf-find');
+  if ((o.baseline || o.saveBaseline) && !o.perf) throw new UsageError('--baseline and --save-baseline go with --perf');
+  if (o.perfCalibrate && !o.target) throw new UsageError('--perf-calibrate needs --target METRIC=NUMBER, what was measured');
+  if (o.target && !o.perfCalibrate) throw new UsageError('--target goes with --perf-calibrate');
   if (o.perfSweep) {
     if (o.platform) throw new UsageError('--perf-sweep takes the platform from the sweep file; give no platform file');
     if (o.perf || o.exportKit) throw new UsageError('--perf-sweep cannot be used with --perf or --export-kit');
@@ -555,7 +599,111 @@ async function perfCmd(o, log) {
   const watts = perf.totalPower(r.stats);
   for (const mem of perf.summary(r.stats).memories) if (mem.powerNote) log(`${mem.label}: no power, ${mem.powerNote}`);
   if (watts) log(`DRAM power ${watts.mW.toFixed(0)} mW${watts.pJPerBit !== null ? `, ${watts.pJPerBit.toFixed(1)} pJ a bit moved` : ''}${watts.memories > 1 ? ` (${watts.memories} memories)` : ''}`);
-  return perf.verdict(r.stats).result === 'fail' ? EXIT.FAIL : EXIT.PASS;
+  let off = false;
+  if (o.saveBaseline || o.baseline) {
+    const perfbaseline = require('../lib/analysis/perfbaseline');
+    const perfcompare = require('../lib/analysis/perfcompare');
+    if (o.baseline) {
+      let base;
+      try { base = perfbaseline.load(path.resolve(o.baseline)); } catch (e) { log(`${o.baseline}: ${e.message}`); return EXIT.SETUP; }
+      if (!base) { log(`${o.baseline}: no such baseline (make one with --save-baseline)`); return EXIT.SETUP; }
+      const res = perfbaseline.check(base, r.stats, { strict: o.strict });
+      log(`${res.ok ? 'PASS' : 'FAIL'} ${perfbaseline.describe(res)}`);
+      for (const f of res.failures) log(`     ${f}`);
+      for (const n of res.notes) log(`     note: ${n}`);
+      const files = perfcompare.write(outFile.replace(/\.perf\.json$|\.json$/, '') + '.baseline-check', perfbaseline.markdown(res, { name: path.basename(platformFile), baselineFile: path.basename(o.baseline), created: base.created }), 'Against the baseline');
+      log(`baseline check: ${files.md}`);
+      off = !res.ok;
+    }
+    if (o.saveBaseline) {
+      perfbaseline.save(path.resolve(o.saveBaseline), perfbaseline.make(r.stats, { platform: path.basename(platformFile) }));
+      log(`baseline: ${path.resolve(o.saveBaseline)}`);
+    }
+  }
+  return perf.verdict(r.stats).result === 'fail' || off ? EXIT.FAIL : EXIT.PASS;
+}
+
+/** What --perf-find, --perf-calibrate and --perf-sensitivity share: the platform set up, and a way to run it with overrides. */
+function perfRunner(o, log, kind, label) {
+  const perf = require('../lib/analysis/perf');
+  const perfcompare = require('../lib/analysis/perfcompare');
+  const platformFile = path.resolve(o.platform);
+  const set = perfSetup(o, platformFile, log);
+  if (typeof set === 'number') return set;
+  const name = path.basename(platformFile, launch.SUFFIX);
+  const outDir = path.resolve(o.out || path.join(path.dirname(platformFile), 'perf-results', `${name}-${kind}${label ? `-${perfcompare.slug(label)}` : ''}`));
+  const sig = { aborted: false, onAbort: null };
+  const live = new Set();
+  const onSignal = () => { sig.aborted = true; for (const s of live) if (s.onAbort) s.onAbort(); };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+  const run = (overrides, outFile, tag) => {
+    const s = { onAbort: null };
+    live.add(s);
+    return perf.runExperiment({
+      doc: set.doc, platformFile, exe: set.exe, cwd: set.qbox, outFile, generateOptions: set.generateOptions,
+      overrides, timeoutMs: o.timeout * 1000, signal: s, tag, onOutput: undefined,
+    }).then((r) => { live.delete(s); return r; }, (e) => { live.delete(s); throw e; });
+  };
+  const current = (param) => { try { const sp = perf.splitParam(param); return core.modulesOf(set.doc)[sp.instance].params[sp.param]; } catch (e) { return undefined; } };
+  return { perf, perfcompare, platformFile, set, name, outDir, sig, run, current };
+}
+
+/** --perf-calibrate: one parameter to a measured figure. */
+async function perfCalibrateCmd(o, log) {
+  const cal = require('../lib/analysis/perfcalibrate');
+  const spec = o.perfCalibrate;
+  const R = perfRunner(o, log, 'calibrate', spec.param);
+  if (typeof R === 'number') return R;
+  const problems = R.perf.checkSweep({ platform: path.basename(R.platformFile), sweep: [{ param: spec.param, values: [spec.low, spec.high] }] }, R.set.doc);
+  if (problems.length) { for (const p of problems) log(p); return EXIT.SETUP; }
+  const r = await cal.calibrate({
+    spec, target: o.target, tolerance: o.tolerance, jobs: o.jobs || Math.min(3, R.perf.defaultJobs()), current: R.current(spec.param), signal: R.sig,
+    run: (value, index) => R.run(perflimit.overridesFor(spec.param, value), path.join(R.outDir, `run-${value}.json`), `cal${index}`),
+    onRun: (row) => log(`${spec.param}=${row.value}: ${row.ok ? `${o.target.metric} ${R.perf.fmt(row.metric)} (${row.error > 0 ? '+' : ''}${row.error.toFixed(1)}%)` : row.why} (${row.seconds.toFixed(1)} s)`),
+  });
+  const files = R.perfcompare.write(path.join(R.outDir, 'calibration'), cal.markdown(r, { name: path.basename(R.platformFile) }), `Calibration of ${spec.param}`);
+  log(r.text);
+  log(`report: ${files.md}`);
+  if (!o.quiet && r.value !== null) process.stdout.write(`${r.value}\n`);
+  return r.outcome === 'found' || r.outcome === 'closest' ? EXIT.PASS : r.outcome === 'outside' ? EXIT.FAIL : EXIT.SIM;
+}
+
+/** --perf-sensitivity: which parameters the figures depend on. */
+async function perfSensitivityCmd(o, log) {
+  const sens = require('../lib/analysis/perfsensitivity');
+  const R = perfRunner(o, log, 'sensitivity', '');
+  if (typeof R === 'number') return R;
+  const all = perflimit.candidates(R.set.doc, core.modulesOf);
+  let chosen;
+  if (o.sensParams) {
+    chosen = [];
+    for (const name of o.sensParams) {
+      const c = all.find((x) => x.param === name);
+      if (!c) { log(`--params: ${name} is not a numeric parameter of a performance model (${all.slice(0, 6).map((x) => x.param).join(', ')}${all.length > 6 ? ', …' : ''})`); return EXIT.SETUP; }
+      chosen.push(c);
+    }
+  } else chosen = all.filter((c) => c.type !== 'traffic_gen');
+  if (!chosen.length) { log('no parameter to move: name some with --params'); return EXIT.SETUP; }
+  const percent = o.percent || 20;
+  const planned = sens.plan(chosen, percent);
+  log(`${planned.runs.length} runs: ${chosen.length - planned.skipped.length} parameters, each ${percent}% down and up`);
+  const results = new Map();
+  let done = 0;
+  await sens.pool(planned.runs, o.jobs || R.perf.defaultJobs(), async (run) => {
+    const f = sens.runFiles(run, R.outDir);
+    const r = await R.run(f.overrides, f.outFile, `sens${run.index}`);
+    results.set(run.index, r);
+    log(`[${++done}/${planned.runs.length}] ${run.param ? `${run.param}=${run.value}` : 'as it is'}: ${r.ok ? 'ok' : r.error}`);
+  }, R.sig);
+  let a;
+  try { a = sens.analyze(planned, results, o.sensMetrics, percent); } catch (e) { log(e.message); return EXIT.SIM; }
+  const files = R.perfcompare.write(path.join(R.outDir, 'sensitivity'), sens.markdown(a, { name: path.basename(R.platformFile) }), 'Sensitivity');
+  fs.writeFileSync(path.join(R.outDir, 'sensitivity.csv'), sens.csv(a));
+  for (const f of a.flips) log(`${f.param}=${f.value}: ${f.failed.length ? `${f.failed.join(', ')} no longer pass` : ''}${f.failed.length && f.fixed.length ? '; ' : ''}${f.fixed.length ? `${f.fixed.join(', ')} now pass` : ''}`);
+  for (const p of a.params.slice(0, 8)) log(`${p.param}: up to ${p.swing.toFixed(1)}%${p.metric ? ` of ${p.metric}` : ''}`);
+  log(`report: ${files.md}`);
+  return EXIT.PASS;
 }
 
 /** vp-run --perf-sweep: every combination of a sweep file, with its checks. */
@@ -1253,7 +1401,7 @@ if (require.main === module) {
     process.exit(0);
   }
   const log = (s) => process.stderr.write(`vp-run: ${s}\n`);
-  const main = o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
+  const main = o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
   main.then((code) => process.exit(code), (e) => {
     process.stderr.write(`vp-run: ${e.stack || e.message}\n`);
     process.exit(EXIT.SETUP);
@@ -1377,4 +1525,4 @@ async function busTraceCmd(o, log) {
   return EXIT.PASS;
 }
 
-module.exports = { busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+module.exports = { perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
