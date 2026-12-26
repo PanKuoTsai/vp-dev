@@ -65,7 +65,7 @@ test('dataflow: route of a transaction, from the trace initiator name to the dev
   // JSON only (the view embeds it).
   assert.deepStrictEqual(JSON.parse(JSON.stringify(t)), t);
   assert.deepStrictEqual(dataflow.routeFor(t, { region: 'pl011_uart_0.target_socket', initiator: 'cpu_3.mem' }),
-    { from: 'cpu', index: 3, port: 'mem', buses: ['router'], target: 'pl011_uart_0', region: 'pl011_uart_0.target_socket' });
+    { from: 'cpu', index: 3, port: 'mem', via: [], buses: ['router'], target: 'pl011_uart_0', region: 'pl011_uart_0.target_socket' });
   // Without an initiator (an older agent, or the address lookup): the bus and the device only.
   const r = dataflow.routeFor(t, { region: 'ram_0.target_socket' });
   assert.deepStrictEqual([r.from, r.buses, r.target], [null, ['router'], 'ram_0']);
@@ -86,4 +86,66 @@ test('dataflow: route of a transaction, from the trace initiator name to the dev
     ],
   };
   assert.deepStrictEqual(dataflow.routeFor(dataflow.routeTable(n), { region: 'dev.target_socket', initiator: 'cpu_0.mem' }).buses, ['top', 'sub']);
+});
+
+test('dataflow: a master behind an address translation or a cache reaches what their bus decodes', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'smmu.platform.json'), 'utf8'));
+  const a = core.analyze(d);
+  assert.deepStrictEqual([...dataflow.passes(a)], ['mmu']);
+  assert.deepStrictEqual(dataflow.behind(a, 'mmu').map((x) => [x.base, x.port, x.via]), [['gpu', 'initiator_socket', ['mmu']]]);
+  const r = dataflow.reachFrom(a, 'gpu');
+  assert.deepStrictEqual(r.map((x) => [x.port, x.bus, x.via, x.targets.map((t) => t.instance)]), [['initiator_socket', 'bus', ['mmu'], ['ddr']]]);
+  assert.ok(dataflow.hasDataFlow(a, 'gpu'));
+  // The translation itself: its masters' ranges and where its page tables are.
+  const mmu = dataflow.initiatorRanges(a, 'mmu');
+  assert.deepStrictEqual(mmu.map((x) => [x.start, x.end, !!x.tables]), [[0x10000000n, 0x1fffffffn, false], [0x30000000n, 0x300fffffn, true]]);
+  const by = dataflow.reachedBy(a, 'ddr')[0].initiators.map((i) => [i.base, (i.via || []).join()]);
+  assert.deepStrictEqual(by.sort(), [['display', ''], ['dma', ''], ['gpu', 'mmu'], ['mmu', '']]);
+  const t = dataflow.routeTable(a);
+  assert.deepStrictEqual(t.pass, { gpu: ['mmu'] });
+  const route = dataflow.routeFor(t, { region: 'ddr.target_socket', from: 'gpu' });
+  assert.deepStrictEqual([route.from, route.via, route.buses, route.target], ['gpu', ['mmu'], ['bus'], 'ddr']);
+  // A master whose range misses every target behind the translation lists none.
+  d.modules.gpu.params.address = '0x80000000';
+  assert.deepStrictEqual(dataflow.reachFrom(core.analyze(d), 'gpu')[0].targets, []);
+  const view = require('../lib/webview/view');
+  const d0 = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'smmu.platform.json'), 'utf8'));
+  const html = view.render(d0, a, 'n', 'csp', undefined, require('../lib/platform/params').moduleForms(d0, a, catalog));
+  assert.ok(html.includes('Passes on the accesses of'));
+  assert.ok(html.includes('page tables at <span class="mono">0x3000_0000'));
+  assert.ok(/data-module="mmu">mmu<\/a> <span class="flow-arrow">→<\/span> <a href="#" class="goto mono" data-module="bus">bus<\/a>/.test(html));
+});
+
+test('dataflow: targets an at_bus interleaves share their range, and an address finds the one whose turn it is', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const view = require('../lib/webview/view');
+  const d = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'ddr-2ch.platform.json'), 'utf8'));
+  d.modules.bus.params.interleave = 'ddr0 ddr1';
+  d.modules.bus.params.interleave_bytes = 4096;
+  const a = core.analyze(d);
+  assert.deepStrictEqual(a.problems.filter((p) => p.severity === 'error'), []);
+  const sh = dataflow.shares(a);
+  const s0 = sh.get('ddr0.target_socket');
+  const s1 = sh.get('ddr1.target_socket');
+  assert.deepStrictEqual([s0.start, s0.end, s0.step, s0.members, s0.index, s1.index], [0n, 0x3fffffffn, 4096, ['ddr0', 'ddr1'], 0, 1]);
+  const dec = dataflow.decode(a, 'bus');
+  assert.deepStrictEqual(dec.map((t) => [t.instance, t.start, t.end, t.share.index, t.share.own.start]), [['ddr0', 0n, 0x3fffffffn, 0, 0n], ['ddr1', 0n, 0x3fffffffn, 1, 0x20000000n]]);
+  // The display's range is in ddr0's own half, but every second page of it goes to ddr1.
+  assert.deepStrictEqual(dataflow.reachFrom(a, 'display')[0].targets.map((t) => t.instance), ['ddr0', 'ddr1']);
+  assert.ok(dataflow.reachedBy(a, 'ddr1').some((r) => r.initiators.some((i) => i.base === 'display') && r.share.index === 1));
+  // As perf's at_bus decodes: slice = offset / step; target = slice % n; its address = slice / n * step + offset % step.
+  const regions = a.memoryMap.map((m) => Object.assign({}, m, { end: m.start + m.size - 1n, share: sh.get(`${m.instance}.${m.port}`) }));
+  const at = (addr) => { const h = view.lookupAddress(regions, addr)[0].hit; return [h.instance, h.offset]; };
+  assert.deepStrictEqual(at(0x0n), ['ddr0', 0n]);
+  assert.deepStrictEqual(at(0x1010n), ['ddr1', 0x10n]);
+  assert.deepStrictEqual(at(0x2004n), ['ddr0', 0x1004n]);
+  assert.deepStrictEqual(at(0x20003000n), ['ddr1', 0x10001000n]);
+  assert.deepStrictEqual(view.lookupAddress(regions, 0x1010n)[0].hit.turn, { of: ['ddr0', 'ddr1'], step: 4096 });
+  assert.strictEqual(view.lookupAddress(regions, 0x40000000n).length, 0);
+  const html = view.render(d, a, 'n', 'csp', undefined, require('../lib/platform/params').moduleForms(d, a, catalog));
+  assert.ok(html.includes('turn 2 of 2, every 4 KiB'));
+  assert.ok(html.includes('"share":{"start":"0x0"'));
 });

@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.52（2026-12-26）
+
+### 新增
+
+- **匯流排 trace 轉重播檔**：`VP Studio: Convert Bus Trace to Replay Files…`（Performance 組）與 `vp-run --bus-trace`。文字的 AXI（或類似）trace，一列一筆交易（時間、讀或寫、位址、長度；長度可以是 bytes，或 AXI 的 len 與 size；可以有 id 或 master 的名稱），依 master 拆成 `traffic_gen` 的重播檔（各檔的時間從同一刻起算，可以一起跑），並寫一份摘要：各 master 的平均與尖峰頻寬、常見長度、循序的比例，以及「看起來像它」的 `traffic_gen` 參數。欄位依標題名稱辨認，辨認不出來會問；時間單位、位址是十六或十進位、依什麼拆、位址搬到哪裡都可以指定。有 AR／AW 列的 trace 只取這兩種列。格式是通用的；拿到實際的 trace 後可能還要調整。
+- **兩次效能結果的比較**：Performance 面板的 Compare…（`VP Studio: Compare Performance Results…`、`vp-run --perf-compare A B`）。列出每個 master 的頻寬與延遲 p99 的變化、合格與否有沒有翻轉、一筆存取的時間主要花在哪、每條匯流排最忙的通道、每顆記憶體，最前面是變化最大的幾項。Run Performance Experiment 會把上一次的統計留成 `<名稱>.previous.perf.json`，改了平台再跑一次就能直接和上一次比；掃描的結果可以挑其中兩次。命令列在原本合格的 master 變成不合格時結束碼為 1。
+- **效能報告**：面板的 Report（`VP Studio: Performance Report`、`vp-run --perf-report`）把一次實驗或一次掃描寫成 Markdown 與一頁自足的 HTML（不連網、沒有 script），可以直接交給別人。
+- **找門檻**：`VP Studio: Find a Limit…`（Performance 組）與 `vp-run --perf-find MODULE.PARAM=LOW..HIGH`。選一個參數與範圍，找出「每個 master 仍然合格」（可另加 `指標>=數字` 的條件）的最後一個值，逐步縮小範圍而不是整段掃描：例如 SMMU 範例的 TLB 從 0 到 2048、要求 GPU 至少 2,900 MB/s，15 次執行找到 56 頁。假設合格與否在範圍內只翻轉一次。
+- 平台檢視跟上效能模型：`at_cache`、`at_smmu` 前面的 master，Data flow 分頁列出它經過快取或位址轉換後到得了的目標（以前是空的），路徑高亮會連同中間的快取或位址轉換一起亮；快取與位址轉換自己的 Data flow 列出它替誰轉送，位址轉換另外列出頁表的位置。`at_bus` 設了 `interleave` 時，同組的目標顯示為共用整段範圍、輪流各拿 `interleave_bytes`；Find address 會算出該位址輪到哪一個目標、送到目標的是哪個位址。
+
 ## 0.2.51（2026-12-26）
 
 ### 變更

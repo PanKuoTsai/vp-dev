@@ -29,7 +29,7 @@ test('menu: two ways to start, the performance group first, experimental feature
   const titles = menu.titlesFrom(require('../package.json'));
   const groups = menu.visible({}, titles);
   assert.strictEqual(groups[0].id, 'performance');
-  assert.deepStrictEqual(groups[0].items.map((i) => i.command), ['vpStudio.perf.run', 'vpStudio.perf.sweep', 'vpStudio.perf.newSweep', 'vpStudio.perf.open', 'vpStudio.perf.createExample']);
+  assert.deepStrictEqual(groups[0].items.map((i) => i.command), ['vpStudio.perf.run', 'vpStudio.perf.sweep', 'vpStudio.perf.findLimit', 'vpStudio.perf.newSweep', 'vpStudio.perf.open', 'vpStudio.perf.compare', 'vpStudio.perf.report', 'vpStudio.perf.createExample', 'vpStudio.axiTrace.convert']);
   const sim = groups.find((g) => g.id === 'simulation').items.map((i) => i.command);
   assert.deepStrictEqual(sim.filter((c) => /^vpStudio\.start/.test(c)), ['vpStudio.start', 'vpStudio.startWith']);
   assert.strictEqual(titles['vpStudio.startWith'].title, 'Start Simulation with Options…');

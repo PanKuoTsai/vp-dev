@@ -18,6 +18,8 @@ const checkpoint = require('../lib/sim/checkpoint');
 const registers = require('../lib/analysis/registers');
 const memtraffic = require('../lib/analysis/memtraffic');
 const coverage = require('../lib/analysis/coverage');
+const axitrace = require('../lib/analysis/axitrace');
+const perflimit = require('../lib/analysis/perflimit');
 
 const ROOT = path.join(__dirname, '..');
 /** "module: message", unless the message already starts with the module. */
@@ -29,6 +31,10 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --import-kit KIT.tar.gz [--into DIR] [--overwrite]
        vp-run --perf [--out FILE] <platform.json>
        vp-run --perf-sweep SWEEP.perfsweep.json [--out DIR] [--jobs N] [--junit FILE]
+       vp-run --perf-find MODULE.PARAM=LOW..HIGH[:STEP] [--check METRIC>=N] [--out DIR] <platform.json>
+       vp-run --perf-compare BEFORE.json AFTER.json [--out STEM]
+       vp-run --perf-report STATS.json|results.json [--out STEM]
+       vp-run --bus-trace TRACE.csv [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
 
 Starts the platform, follows its console (UART) and stops it again.
 Steps run in the order given:
@@ -124,6 +130,30 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
   --jobs N             runs of a sweep at the same time (default: the sweep's jobs, else half the CPUs)
                        --param BUS.masters.MASTER.KEY=VALUE changes one QoS setting of an at_bus,
                        e.g. --param mau0.masters.display.min_mbps=6000
+  --perf-find SPEC     find the limit of one parameter: the last value from LOW to HIGH at which every
+                       master still gets what it needs (and every --check holds), narrowing the range
+                       run after run. The runs' statistics and limit.md, limit.html go to --out DIR
+                       (default: perf-results/<name>-limit-<parameter> next to the platform). Exits
+                       with 1 when nothing in the range holds
+  --check COND         for --perf-find, also required: METRIC>=NUMBER or METRIC<=NUMBER, e.g.
+                       initiators.cpu.bandwidthMBps>=8000; repeatable
+  --perf-compare A B   two statistics files side by side (B against A): what changed for every master,
+                       bus and memory, as --out STEM.md and STEM.html (default: <A>-vs-<B>.compare
+                       next to B). Exits with 1 when a master that met its needs in A does not in B
+  --perf-report FILE   a run's statistics, or a sweep's results.json, as a report to pass on:
+                       --out STEM.md and STEM.html (default: next to FILE)
+  --bus-trace FILE     turn a bus trace (text, one transaction a row: time, read or write, address,
+                       length; AXI's len and size will do; an id or the master's name) into a replay
+                       file for each master, <name>.<master>.replay.csv, and a summary
+                       <name>.bus-trace.md, in --out DIR (default: next to the trace)
+  --columns LIST       which column is which, when their names do not say: time=..,dir=..,address=..,
+                       bytes=.. (or len=..,size=..), id=.., master=..; a name of the header or a number from 1
+  --time-unit U        ps, ns, us, ms, s or cycles (default: what the column's name says, else ns)
+  --clock-mhz N        the clock, for a time in cycles
+  --data-bytes N       bytes a beat, for a trace with len and no size
+  --address-radix R    hex or dec, for addresses without 0x (default: hex when a hex digit shows)
+  --move B[,S[,O]]     put the addresses at B (the lowest traced address, or O, becomes B), wrapped at
+                       S bytes; default: the addresses stay as they are
 Exit codes: 0 passed, 1 a step failed or timed out, 2 the simulator failed, 3 setup error.`;
 
 class UsageError extends Error {}
@@ -137,6 +167,8 @@ function parseArgs(argv) {
     exportKit: undefined, omit: [], omitLarger: undefined, urls: {}, allowMissing: false,
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
+    perfFind: undefined, checks: [], perfCompare: undefined, perfReport: undefined,
+    busTrace: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
     exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, coverageProgram: undefined, probes: false, failOn: [],
   };
   const need = (i, name) => {
@@ -237,6 +269,37 @@ function parseArgs(argv) {
       case '--perf': o.perf = true; break;
       case '--perf-sweep': o.perfSweep = need(i++, a); break;
       case '--out': o.out = need(i++, a); break;
+      case '--bus-trace': o.busTrace = need(i++, a); break;
+      case '--perf-find':
+        try { o.perfFind = perflimit.parseSpec(need(i++, a)); } catch (e) { throw new UsageError(`--perf-find: ${e.message}`); }
+        break;
+      case '--check':
+        try { o.checks.push(perflimit.parseCheck(need(i++, a))); } catch (e) { throw new UsageError(`--check: ${e.message}`); }
+        break;
+      case '--perf-compare': {
+        const first = need(i++, a);
+        o.perfCompare = [first, need(i++, a)];
+        break;
+      }
+      case '--perf-report': o.perfReport = need(i++, a); break;
+      case '--columns': {
+        o.columns = {};
+        for (const part of need(i++, a).split(',')) {
+          const m = /^([a-z]+)=(.+)$/.exec(part.trim());
+          if (!m || !axitrace.ROLES.includes(m[1])) throw new UsageError(`--columns: ${part} is not one of ${axitrace.ROLES.join(', ')} = a column`);
+          o.columns[m[1]] = m[2];
+        }
+        break;
+      }
+      case '--time-unit': o.timeUnit = need(i++, a); break;
+      case '--clock-mhz': o.clockMhz = Number(need(i++, a)); break;
+      case '--data-bytes': o.dataBytes = Number(need(i++, a)); break;
+      case '--address-radix': o.addressRadix = need(i++, a); break;
+      case '--move': {
+        o.move = need(i++, a);
+        try { axitrace.parseWhere(o.move); } catch (e) { throw new UsageError(`--move: ${e.message}`); }
+        break;
+      }
       case '--jobs': {
         const n = Number(need(i++, a));
         if (!Number.isInteger(n) || n < 1) throw new UsageError('--jobs must be a whole number of at least 1');
@@ -265,6 +328,15 @@ function parseArgs(argv) {
     if (o.exportKit) throw new UsageError('--import-kit and --export-kit cannot be used together');
     return o;
   }
+  if (o.busTrace) {
+    if (o.platform) throw new UsageError('--bus-trace takes no platform file');
+    return o;
+  }
+  if (o.perfCompare || o.perfReport) {
+    if (o.platform) throw new UsageError(`${o.perfCompare ? '--perf-compare' : '--perf-report'} takes no platform file`);
+    return o;
+  }
+  if (o.checks.length && !o.perfFind) throw new UsageError('--check goes with --perf-find');
   if (o.perfSweep) {
     if (o.platform) throw new UsageError('--perf-sweep takes the platform from the sweep file; give no platform file');
     if (o.perf || o.exportKit) throw new UsageError('--perf-sweep cannot be used with --perf or --export-kit');
@@ -1181,11 +1253,128 @@ if (require.main === module) {
     process.exit(0);
   }
   const log = (s) => process.stderr.write(`vp-run: ${s}\n`);
-  const main = o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
+  const main = o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
   main.then((code) => process.exit(code), (e) => {
     process.stderr.write(`vp-run: ${e.stack || e.message}\n`);
     process.exit(EXIT.SETUP);
   });
 }
 
-module.exports = { parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+/** --perf-find: the limit of one parameter. */
+async function perfFindCmd(o, log) {
+  const perf = require('../lib/analysis/perf');
+  const perfcompare = require('../lib/analysis/perfcompare');
+  const platformFile = path.resolve(o.platform);
+  const set = perfSetup(o, platformFile, log);
+  if (typeof set === 'number') return set;
+  const spec = o.perfFind;
+  const problems = perf.checkSweep({ platform: path.basename(platformFile), sweep: [{ param: spec.param, values: [spec.low, spec.high] }] }, set.doc);
+  if (problems.length) { for (const p of problems) log(p); return EXIT.SETUP; }
+  const name = path.basename(platformFile, launch.SUFFIX);
+  const outDir = path.resolve(o.out || path.join(path.dirname(platformFile), 'perf-results', `${name}-limit-${perfcompare.slug(spec.param)}`));
+  const sig = { aborted: false, onAbort: null };
+  const live = new Set();
+  const onSignal = () => { sig.aborted = true; for (const s of live) if (s.onAbort) s.onAbort(); };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+  let current;
+  try { current = core.modulesOf(set.doc)[perf.splitParam(spec.param).instance].params[perf.splitParam(spec.param).param]; } catch (e) { current = undefined; }
+  const r = await perflimit.find({
+    spec, checks: o.checks, jobs: o.jobs || Math.min(3, perf.defaultJobs()), current, signal: sig,
+    run: (value, index) => {
+      const s = { onAbort: null };
+      live.add(s);
+      return perf.runExperiment({
+        doc: set.doc, platformFile, exe: set.exe, cwd: set.qbox, outFile: path.join(outDir, `run-${value}.json`), generateOptions: set.generateOptions,
+        overrides: perflimit.overridesFor(spec.param, value), timeoutMs: o.timeout * 1000, signal: s, tag: `limit${index}`, onOutput: undefined,
+      }).finally(() => live.delete(s));
+    },
+    onRun: (row) => log(`${spec.param}=${row.value}: ${row.ok ? 'holds' : row.why} (${row.seconds.toFixed(1)} s)`),
+  });
+  const files = perfcompare.write(path.join(outDir, 'limit'), perflimit.markdown(r, { name: path.basename(platformFile), checks: o.checks }), `Limit of ${spec.param}`);
+  log(r.text);
+  log(`report: ${files.md}`);
+  if (!o.quiet) process.stdout.write(`${r.outcome === 'limit' || r.outcome === 'all' ? r.passAt : ''}\n`);
+  return r.outcome === 'limit' || r.outcome === 'all' ? EXIT.PASS : r.outcome === 'none' ? EXIT.FAIL : EXIT.SIM;
+}
+
+/** --perf-compare: two statistics files. */
+async function perfCompareCmd(o, log) {
+  const perfcompare = require('../lib/analysis/perfcompare');
+  let a;
+  let b;
+  try {
+    a = perfcompare.load(path.resolve(o.perfCompare[0]));
+    b = perfcompare.load(path.resolve(o.perfCompare[1]));
+  } catch (e) {
+    log(`cannot read the statistics: ${e.message}`);
+    return EXIT.SETUP;
+  }
+  if (a.name === b.name) { a.name = `${a.name} (before)`; b.name = `${b.name} (after)`; }
+  const cmp = perfcompare.compare(a.stats, b.stats, { nameA: a.name, nameB: b.name });
+  const stem = o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : path.join(path.dirname(b.file), `${perfcompare.slug(a.name)}-vs-${perfcompare.slug(b.name)}.compare`);
+  const files = perfcompare.write(stem, perfcompare.compareMarkdown(cmp, { files: [path.basename(a.file), path.basename(b.file)] }), `${a.name} and ${b.name}`);
+  if (!cmp.highlights.length) log('nothing changed by more than 2%');
+  for (const h of cmp.highlights.slice(0, 12)) log(h);
+  log(`comparison: ${files.md} and ${path.basename(files.html)}`);
+  return cmp.regressions.length ? EXIT.FAIL : EXIT.PASS;
+}
+
+/** --perf-report: a run or a sweep as a report. */
+async function perfReportCmd(o, log) {
+  const perf = require('../lib/analysis/perf');
+  const perfcompare = require('../lib/analysis/perfcompare');
+  const file = path.resolve(o.perfReport);
+  let files;
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (j && j.format === 'vp-perf-sweep') {
+      const name = path.basename(path.dirname(file));
+      files = perfcompare.write(o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : path.join(path.dirname(file), 'report'), perfcompare.sweepMarkdown(j, { name }), name);
+    } else {
+      const one = perfcompare.load(file);
+      files = perfcompare.write(o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : file.replace(/\.perf\.json$|\.json$/, '') + '.report',
+        perfcompare.runMarkdown(perf.parseStats(JSON.stringify(j)), { name: one.name, created: fs.statSync(file).mtime.toISOString().replace(/\..*/, 'Z') }), one.name);
+    }
+  } catch (e) {
+    log(`${o.perfReport}: ${e.message}`);
+    return EXIT.SETUP;
+  }
+  log(`report: ${files.md} and ${path.basename(files.html)}`);
+  return EXIT.PASS;
+}
+
+/** --bus-trace: resolves the exit code. */
+async function busTraceCmd(o, log) {
+  const file = path.resolve(o.busTrace);
+  let trace;
+  try {
+    trace = axitrace.parse(fs.readFileSync(file, 'utf8'), { columns: o.columns || {}, timeUnit: o.timeUnit, clockMhz: o.clockMhz, dataBytes: o.dataBytes, addressRadix: o.addressRadix });
+  } catch (e) {
+    log(`${o.busTrace}: ${e.message}${e.missing ? '; say which with --columns' : e.needs === 'dataBytes' ? ' (--data-bytes)' : /clock in MHz/.test(e.message) ? ' (--clock-mhz)' : ''}`);
+    return EXIT.SETUP;
+  }
+  const dir = o.out ? path.resolve(o.out) : path.dirname(file);
+  const stem = path.join(dir, path.basename(file).replace(/\.[A-Za-z0-9]+$/, ''));
+  const written = [];
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const all = axitrace.replays(trace, Object.assign({ title: path.basename(file) }, axitrace.parseWhere(o.move)));
+    log(`${trace.count} transactions: ${axitrace.describe(trace)}`);
+    for (const n of trace.notes) log(`note: ${n}`);
+    for (const r of all) {
+      const f = `${stem}.${r.label}.replay.csv`;
+      fs.writeFileSync(f, r.replay.text);
+      written.push({ name: r.name, file: path.basename(f) });
+      log(`${r.name}: ${r.replay.lines} accesses (${r.replay.reads} reads, ${r.replay.writes} writes), ${r.replay.mbps.toFixed(1)} MB/s -> ${f}`);
+    }
+    fs.writeFileSync(`${stem}.bus-trace.md`, axitrace.markdown(trace, written, { name: path.basename(file) }));
+    log(`summary -> ${stem}.bus-trace.md`);
+  } catch (e) {
+    log(`${o.busTrace}: ${e.message}`);
+    return EXIT.SETUP;
+  }
+  return EXIT.PASS;
+}
+
+module.exports = { busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };

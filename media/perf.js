@@ -9,7 +9,7 @@
   const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', time: saved.time || '', lines: saved.lines || '', fix: saved.fix || {} };
   const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, time: S.time, lines: S.lines, fix: S.fix });
 
-  for (const id of ['rerun', 'stop', 'csv', 'reveal']) $(id).addEventListener('click', () => post({ type: 'command', command: id }));
+  for (const id of ['rerun', 'stop', 'csv', 'reveal', 'compare', 'report']) $(id).addEventListener('click', () => post({ type: 'command', command: id }));
 
   const el = (tag, attrs, text) => {
     const e = document.createElement(tag);

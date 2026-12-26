@@ -10,7 +10,7 @@ src/                         VS Code 整合：指令、診斷、樹狀檢視、w
   platformFiles.js           平台檔：選取、載入、診斷、產生 Lua
   platformView.js            平台檢視面板；platformEdit.js 是面板送回的編輯（映像檔、模組、連線、重整）
   simUi.js                   啟動與停止模擬；agentUi.js 是 sim agent 連線、暫停與繼續；remoteUi.js、askpassUi.js 是遠端模擬
-  traceUi.js、profileUi.js、ftraceUi.js、memTrafficUi.js、coverageUi.js、perfUi.js、registersUi.js、paramsUi.js   各分析面板與檢視
+  traceUi.js、profileUi.js、ftraceUi.js、memTrafficUi.js、coverageUi.js、perfUi.js、axiTraceUi.js、registersUi.js、paramsUi.js   各分析面板與檢視
   debugUi.js、linuxUi.js     除錯設定、OpenOCD 埠、CPU 暫存器、Linux 感知
   memoryUi.js                Show Memory…：以 Memory Inspector 開記憶體、詢問安裝、中途安裝時重新附加
   excUi.js                   Exceptions & Interrupts 面板、攔截規則、停下時的提示
@@ -29,7 +29,7 @@ lib/platform/                平台描述：展開與分析、Lua 產生、依�
   modules.js                 新增與刪除模組：型別清單、名稱、建構參數、刪除影響、JSON 編輯
   connect.js                 連線：埠與雙向綁定、相容埠、由哪端寫入、向量編號、JSON 編輯
   luaexpr.js                 求值平台中簡單的 Lua 運算式（mp_affinity、psci_conduit 等）
-  dataflow.js                資料流：各 initiator 經 router 能到達的位址範圍，與能到達某個 target 的 initiator
+  dataflow.js                資料流：各 initiator 經 router（以及 at_cache、at_smmu）能到達的位址範圍，能到達某個 target 的 initiator，at_bus 交錯的目標
   restructure.js             平台重整：更換模組的模型（保留匯流排上的位置）、把模組收進子系統
   stub.js                    替身裝置：平台檔的 "stub"（generic_lua_model）的檢查、Lua、暫存器描述與文字說明
 lib/sim/                     啟動與執行：啟動前檢查、sim agent 客戶端、存檔與還原、遠端模擬
@@ -52,6 +52,9 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   registers.js               周邊暫存器：描述檔載入與展開、平台中的周邊、欄位解碼與寫入值
   trace.js                   交易追蹤：可追蹤的埠、插入追蹤模組的產生器選項、記錄解碼與 CSV
   perf.js                    效能分析：執行一次或參數掃描、讀取統計、挑指標、CI 門檻（擴充套件與 vp-run 共用）
+  axitrace.js                匯流排 trace（文字，一列一筆交易）依 master 轉成 traffic_gen 的重播檔與摘要
+  perfcompare.js             兩次效能結果的比較、一次實驗或掃描的報告（Markdown 與自足的 HTML）
+  perflimit.js               找門檻：逐步縮小範圍，找出一個參數仍讓所有 master 合格的最後一個值
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境）；函式的文字會嵌進頁面
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回

@@ -104,7 +104,7 @@ function clearRoute(){document.querySelectorAll('.diagram .route').forEach(x=>x.
 // Light up initiator -> bus(es) -> target and draw a line along the wires. Returns the route, or null.
 function drawRoute(spec){clearRoute();const r=spec&&routeFor(ROUTES,spec);if(!r)return null;
   const t=visNode(r.target);if(!t)return r;const f=r.from?visNode(r.from):null;const bars=r.buses.map(busNode).filter(Boolean);
-  [t,f,...bars].forEach(n=>{if(n)n.classList.add('route');});
+  [t,f,...bars,...(r.via||[]).map(visNode)].forEach(n=>{if(n)n.classList.add('route');});
   let tile=null;if(f&&r.index!==null&&r.index!==undefined){tile=f.querySelector('rect.core[data-index="'+r.index+'"]');if(tile)tile.classList.add('route');}
   document.body.classList.add('routing');
   const tb=boxOf(t);const ys=bars.map(b=>{const x=boxOf(b);return x.y+x.h/2;});const pts=[];
@@ -126,7 +126,7 @@ function drawRoute(spec){clearRoute();const r=spec&&routeFor(ROUTES,spec);if(!r)
     line.setAttribute('d','M'+clean.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L'));line.setAttribute('marker-end','url(#vp-arrow-route)');svg.appendChild(line);}
   return r;}
 const specOf=el=>({region:el.dataset.routeRegion,from:el.dataset.routeFrom||null,bus:el.dataset.routeBus||null});
-const routeName=(r,spec)=>(spec.initiator||(r.from?r.from+(r.index!==null&&r.index!==undefined?'_'+r.index:'')+(r.port?'.'+r.port:''):'any initiator'))+' → '+r.buses.join(' › ')+(r.buses.length?' → ':'')+r.region;
+const routeName=(r,spec)=>(spec.initiator||(r.from?r.from+(r.index!==null&&r.index!==undefined?'_'+r.index:'')+(r.port?'.'+r.port:''):'any initiator'))+' → '+(r.via||[]).concat(r.buses).join(' › ')+(r.buses.length?' → ':'')+r.region;
 // The route kept on screen (S.route), shown again after every render.
 function pinRoute(spec,scroll){S.route=spec||null;save();if(typeof TX!=='undefined'&&TX.pinned){TX.pinned=0;document.querySelectorAll('tr.tx-row.pinned').forEach(x=>x.classList.remove('pinned'));}const bar=document.querySelector('.route-bar');
   document.querySelectorAll('.routable.pinned').forEach(x=>x.classList.remove('pinned'));
@@ -198,7 +198,7 @@ function findAddress(text){const out=document.querySelector('.addr-result');if(!
   if(!res.length){out.append(span('bad',fmtAddr(a)+' is not mapped on any bus.'));return;}
   for(const r of res){const b=document.createElement('button');b.className='goto-mod';b.dataset.module=r.hit.base;b.textContent=r.hit.instance+'.'+r.hit.port;
     const rb=document.createElement('button');rb.className='route-pin';rb.dataset.region=r.hit.instance+'.'+r.hit.port;rb.dataset.bus=r.bus;rb.textContent='Route';rb.title='Show the route to it in the diagram';
-    out.append(span('mono',fmtAddr(a)+' →'),b,rb,span('muted','offset '+fmtAddr(r.hit.offset)+' · on '+r.bus+(r.shadowed.length?' · shadows '+r.shadowed.map(x=>x.instance+' (priority '+x.priority+')').join(', '):'')));
+    out.append(span('mono',fmtAddr(a)+' →'),b,rb,span('muted',(r.hit.turn?'its turn of '+r.hit.turn.of.join(', ')+' (every '+r.hit.turn.step+' bytes) · it gets ':'offset ')+fmtAddr(r.hit.offset)+' · on '+r.bus+(r.shadowed.length?' · shadows '+r.shadowed.map(x=>x.instance+' (priority '+x.priority+')').join(', '):'')));
     document.querySelectorAll('tr[data-region="'+CSS.escape(r.hit.instance+'.'+r.hit.port)+'"]').forEach(x=>x.classList.add('hit'));
     document.querySelectorAll('.node[data-module="'+CSS.escape(r.hit.base)+'"]').forEach(x=>x.classList.add('hit'));}}
 function filterOutline(q){q=q.trim().toLowerCase();document.querySelectorAll('.ol-group').forEach(g=>{let n=0;

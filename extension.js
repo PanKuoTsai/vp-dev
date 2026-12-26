@@ -28,6 +28,7 @@ const traceUi = require('./src/traceUi');
 const faultsUi = require('./src/faultsUi');
 const ftraceUi = require('./src/ftraceUi');
 const memTrafficUi = require('./src/memTrafficUi');
+const axiTraceUi = require('./src/axiTraceUi');
 const coverageUi = require('./src/coverageUi');
 const profileUi = require('./src/profileUi');
 const registersUi = require('./src/registersUi');
@@ -94,6 +95,7 @@ function activate(context) {
   reg('vpStudio.memTraffic.record', memTrafficUi.cmdRecord);
   reg('vpStudio.memTraffic.save', memTrafficUi.cmdSave);
   reg('vpStudio.memTraffic.convert', memTrafficUi.cmdConvert);
+  reg('vpStudio.axiTrace.convert', axiTraceUi.cmdConvert);
   reg('vpStudio.coverage.record', coverageUi.cmdRecord);
   reg('vpStudio.coverage.save', coverageUi.cmdSave);
   reg('vpStudio.coverage.report', coverageUi.cmdReport);
@@ -135,6 +137,9 @@ function activate(context) {
   reg('vpStudio.perf.run', (arg) => perfUi.cmdPerfRun(arg).catch((e) => vscode.window.showErrorMessage(`Performance run failed: ${e.message}`)));
   reg('vpStudio.perf.sweep', (arg) => perfUi.cmdPerfSweep(arg).catch((e) => vscode.window.showErrorMessage(`Performance sweep failed: ${e.message}`)));
   reg('vpStudio.perf.newSweep', (arg) => perfUi.cmdPerfNewSweep(arg).catch((e) => vscode.window.showErrorMessage(`Could not create the sweep: ${e.message}`)));
+  reg('vpStudio.perf.findLimit', perfUi.cmdPerfFindLimit);
+  reg('vpStudio.perf.compare', perfUi.cmdPerfCompare);
+  reg('vpStudio.perf.report', perfUi.cmdPerfReport);
   reg('vpStudio.perf.open', (arg) => perfUi.cmdPerfOpen(arg).catch((e) => vscode.window.showErrorMessage(`Could not open the results: ${e.message}`)));
   reg('vpStudio.buildQbox', remoteUi.localOnly('Build QBox', () => qboxUi.cmdBuildQbox().catch((e) => vscode.window.showErrorMessage(`Could not build QBox: ${e.message}`))));
   reg('vpStudio.newModel', () => modelUi.cmdNewModel().catch((e) => vscode.window.showErrorMessage(`Could not create the model: ${e.message}`)));

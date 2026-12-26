@@ -78,4 +78,19 @@ bin/vp-run --qbox ~/qbox --perf-sweep templates/perf/cpu-outstanding.perfsweep.j
 
 `--perf-sweep` 跑掃描檔中每一種參數組合，在 `--out DIR`（預設掃描檔旁的 `perf-results/<名稱>-<時間>/`）寫出 `results.json`、`results.csv` 與每次的 `run-<n>.json`，並在標準輸出印出各次的指標。掃描檔的 `checks`（`{"metric": …, "min": …, "max": …, "where": {…}}`）是 CI 門檻：任何一項不符或任何一次執行失敗，結束碼為 1；`--junit` 把每項檢查寫成一個 test case。掃描檔也可以寫 `scenarios`（使用情境）：`[{"name": "4K playback", "off": ["isp", "dma"], "set": {"vdec.rate_mbps": 1950}}, …]`，每個情境跑一次（同時有 `sweep` 時，每個情境對每一組掃描值各跑一次）；`off` 是這個情境裡關掉的 `traffic_gen`（需要 QBox 的 perf 1.8.0），`set` 是要改的參數。每個情境印一行 `PASS <名稱>` 或 `FAIL <名稱>`，附最忙的匯流排通道與記憶體，不合格的 master 各一行原因；情境中有 master 不合格就算一項檢查失敗，結束碼為 1。檢查的 `where` 可以用 `{"scenario": "<名稱>"}`。`--jobs N` 同時執行的模擬數（預設 CPU 數的一半）；`--timeout` 是每次執行的上限。
 
+比較、報告、找門檻與匯流排 trace（都不需要 IDE）：
+
+```sh
+bin/vp-run --perf-compare before.perf.json after.perf.json          # 兩次結果的差異；原本合格的 master 變成不合格時結束碼 1
+bin/vp-run --perf-report perf-results/soc.perf.json                 # 一次實驗（或掃描的 results.json）寫成 .md 與 .html
+bin/vp-run --qbox ~/qbox --perf-find cpu.max_outstanding=4..64 soc.platform.json
+bin/vp-run --qbox ~/qbox --perf-find mmu.tlb_entries=0..2048 --check 'initiators.gpu.bandwidthMBps>=2900' smmu.platform.json
+bin/vp-run --bus-trace trace.csv --move 0x0,0x40000000 --out replay/
+```
+
+`--perf-find MODULE.PARAM=LOW..HIGH[:STEP]` 找出範圍內「每個 master 仍合格、每個 `--check` 都成立」的最後一個值：先跑兩端，再逐步縮小（`--jobs` 是同時跑幾個，預設 3）；標準輸出只印那個值，報告在 `--out DIR`（預設 `perf-results/<名稱>-limit-<參數>/`）的 `limit.md`、`limit.html`，每次執行的統計是 `run-<值>.json`。兩端都合格時結束碼 0（範圍內沒有門檻），兩端都不合格時 1。搜尋假設合格與否在範圍內只翻轉一次。
+
+`--bus-trace FILE` 把文字的匯流排 trace 依 master 拆成 `<名稱>.<master>.replay.csv` 與摘要 `<名稱>.bus-trace.md`。欄位依標題辨認（time／dir、rw、rnw／addr／bytes、length 或 len＋size／id／master），辨認不出來時以 `--columns time=..,dir=..,address=..,bytes=..` 指定（標題名稱或從 1 起算的欄號）；`--time-unit`（ps、ns、us、ms、s、cycles，cycles 要 `--clock-mhz`）、`--data-bytes`（只有 len 沒有 size 時每拍的位元組數）、`--address-radix hex|dec`、`--move BASE[,SPAN[,ORIGIN]]`（把位址搬到效能平台的位址；不給就保持原樣）。有 AR／AW 列的 trace 只取這兩種列，R、W、B 的列略過。
+
+
 範例：`examples/ci/test_platform.py`（以 `--exec` 執行）、`examples/ci/.gitlab-ci.yml`、`examples/ci/Jenkinsfile`。Ubuntu 範例映像的帳號密碼是 root/root（QBox `fw/build_linux_dist_image.sh`）。
