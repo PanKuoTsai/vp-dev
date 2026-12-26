@@ -24,14 +24,14 @@ async function cmdCreateExample(context) {
 /** The performance examples (templates/perf), copied together; the first is opened. */
 const PERF_EXAMPLES = ['ddr-contention.platform.json', 'cpu-outstanding.perfsweep.json', 'ddr-2ch.platform.json', 'ddr-2ch.perfsweep.json',
   'mau-2ddr.platform.json', 'mau-qos.perfsweep.json', 'mau-sysbus.platform.json', 'mau-sysbus.perfsweep.json',
-  'pipeline.platform.json', 'pipeline-cpu.perfsweep.json'];
+  'pipeline.platform.json', 'pipeline-cpu.perfsweep.json', 'cache.platform.json', 'cache-size.perfsweep.json'];
 
 /** Copy the performance examples (platforms of perf models and their sweeps) into a folder of the workspace. */
 async function cmdPerfCreateExample(context) {
   const folder = (vscode.workspace.workspaceFolders || [])[0];
   const pick = await vscode.window.showOpenDialog({
     canSelectFiles: false, canSelectFolders: true, canSelectMany: false, openLabel: 'Put the Example Here',
-    defaultUri: folder ? folder.uri : undefined, title: 'Folder for the performance examples (one DDR channel, two channels, two DDRs with QoS, a system bus, a pipeline of jobs) and their sweeps',
+    defaultUri: folder ? folder.uri : undefined, title: 'Folder for the performance examples (one DDR channel, two channels, two DDRs with QoS, a system bus, a pipeline of jobs, a cache) and their sweeps',
   });
   if (!pick || !pick.length) return;
   const dir = pick[0].fsPath;

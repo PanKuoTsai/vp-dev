@@ -2,6 +2,16 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.37（2026-12-26）
+
+### 新增
+
+- **快取模型（需要 QBox 的 perf 1.10.0）**：新的模組型別 `at_cache`，接在 master（或一條匯流排）與後面的匯流排之間，回答「加一塊快取能替 DDR 分擔多少」。命中的存取在 `hit_latency_ns` 後回應、不往後送；沒命中的 line 從後面讀進來，換掉該組最久沒用的 line（`size_bytes`、`line_bytes`、`ways`）；寫過的 line 被換掉時寫回（`write_policy` 為 `back`），或每次寫入都往後送（`through`）。`size_bytes` 為 0 時所有存取原樣通過，同一個平台可以拿來對照「沒有快取」。快取往後送的存取仍帶著原本 master 的身分，後面匯流排的 QoS 與統計照樣分得出是誰。
+- `traffic_gen` 的隨機樣式可以有常用資料：`hot_bytes` 與 `hot_ratio`（多少比例的存取落在範圍最前面的那一段）。沒有它，隨機存取沒有區域性，快取幾乎不會命中。
+- Performance 面板多一張 **Caches** 表：命中率、命中與未命中數、master 要的流量（Asked）、快取往後送的流量（Passed on）、省下的比例（Kept off）、補讀與寫回數、回應時間；一個快取前面有多個 master 時各列一行。新指標 `caches.<名稱>.hitRate`、`.bandwidthBehindMBps` 等可用在掃描與門檻。
+- 平台檢視把接在快取前面的 master 畫在快取後面那條匯流排的 initiators 裡（連線的提示寫「cpu → llc (cache) → bus」），不再列為「不在匯流排上」；匯流排的 `masters`（QoS）檢查也認得快取前面的 master。
+- 範例 `cache.platform.json` 與 `cache-size.perfsweep.json`（Create Performance Example 會一起建立）：CPU 要 6,000 MB/s、八成存取落在 512 KiB 的常用資料。快取由無到 1 MiB，CPU 往 DDR 的流量由 5,999 降到 1,819 MB/s，DDR 資料匯流排使用率由 59% 降到 42%；再加大到 4 MiB 幾乎沒有差別。
+
 ## 0.2.36（2026-12-26）
 
 ### 變更

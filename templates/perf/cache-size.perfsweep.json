@@ -1,0 +1,17 @@
+{
+  "platform": "cache.platform.json",
+  "description": "How much of the CPU's traffic a cache keeps off the DDR, by its size: from no cache (0) to 4 MiB. The CPU asks for 6000 MB/s; what the cache passes on is what the DDR still has to carry for it.",
+  "sweep": [
+    { "param": "llc.size_bytes", "values": [0, 131072, 262144, 524288, 1048576, 4194304] }
+  ],
+  "metrics": [
+    "caches.llc.bandwidthBehindMBps",
+    "caches.llc.hitRate",
+    "initiators.cpu.latencyNs.mean",
+    "memories.ddr.dataBusUtilization",
+    "initiators.display.latencyNs.p99"
+  ],
+  "checks": [
+    { "metric": "initiators.cpu.bandwidthMBps", "min": 5900 }
+  ]
+}

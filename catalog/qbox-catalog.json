@@ -1169,6 +1169,75 @@
         "subModules": []
       }
     },
+    "at_cache": {
+      "library": "perf.so",
+      "isContainer": false,
+      "source": "systemc-components/perf/src/perf.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "at_cache",
+        "ports": [
+          {
+            "name": "target_socket",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "tlm_utils::simple_target_socket<at_cache, 32u, tlm::tlm_base_protocol_types>"
+          },
+          {
+            "name": "initiator_socket",
+            "kind": "tlm_initiator",
+            "busWidth": 32,
+            "cppType": "tlm_utils::simple_initiator_socket<at_cache, 32u, tlm::tlm_base_protocol_types>"
+          }
+        ],
+        "params": [
+          {
+            "name": "hit_latency_ns",
+            "type": "double",
+            "default": 2,
+            "description": "Time to answer an access whose lines are all in the cache, in ns"
+          },
+          {
+            "name": "line_bytes",
+            "type": "unsigned int",
+            "default": 64,
+            "description": "Bytes in a line"
+          },
+          {
+            "name": "max_outstanding",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "Most fills and writes behind in flight at once"
+          },
+          {
+            "name": "queue_depth",
+            "type": "unsigned int",
+            "default": 64,
+            "description": "Accesses the cache holds"
+          },
+          {
+            "name": "size_bytes",
+            "type": "unsigned long",
+            "default": 1048576,
+            "description": "Size of the cache in bytes (0: no cache, every access is passed on as it is)"
+          },
+          {
+            "name": "ways",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "Lines in a set (1: direct mapped); the line used longest ago is replaced"
+          },
+          {
+            "name": "write_policy",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "back",
+            "description": "back (a written line goes behind when it is replaced) or through (every write goes behind at once)"
+          }
+        ],
+        "subModules": []
+      }
+    },
     "biflow_router": {
       "library": "biflow_router.so",
       "isContainer": false,
@@ -25789,6 +25858,18 @@
             "type": "bool",
             "default": true,
             "description": "false: the master is off; it issues nothing and its needs are not checked (a use case without it)"
+          },
+          {
+            "name": "hot_bytes",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Pattern random: the first this many bytes of the range are a hot set that hot_ratio of the accesses go to (the data a program keeps coming back to); the rest spread over the whole range (0: no hot set)"
+          },
+          {
+            "name": "hot_ratio",
+            "type": "double",
+            "default": 0,
+            "description": "Share of the accesses that go to the hot set, 0 to 1"
           },
           {
             "name": "job_bytes",

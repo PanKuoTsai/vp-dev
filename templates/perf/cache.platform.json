@@ -1,0 +1,59 @@
+{
+  "$schema": "../../schemas/qbox-platform.schema.json",
+  "schemaVersion": "0.2",
+  "name": "cache",
+  "description": "Architecture exploration example: how much a cache between the CPU cluster and the memory takes off the DDR. The CPUs ask for 6000 MB/s of data at random in 64 MiB, 80% of the time in a hot set of 512 KiB; a display and a DMA use the same DDR channel. cache-size.perfsweep.json sweeps the size of the cache from none to 4 MiB.",
+
+  "platform": {
+    "moduletype": "Container",
+    "params": { "quantum_ns": 1000 }
+  },
+
+  "modules": {
+    "display": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "Display controller: reads its frame buffer in order at 6000 MB/s, and must get that rate.",
+      "params": { "address": "0x0", "size": "0x2000000", "pattern": "sequential", "burst_bytes": 64, "rate_mbps": 6000, "max_outstanding": 16, "count": 0, "duration_ns": 400000 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "dma": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "DMA engine: 256-byte writes at 3000 MB/s.",
+      "params": { "address": "0x8000000", "size": "0x4000000", "pattern": "sequential", "read_ratio": 0, "burst_bytes": 256, "rate_mbps": 3000, "max_outstanding": 4, "count": 0, "duration_ns": 400000, "seed": 2 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "cpu": {
+      "type": "traffic_gen",
+      "dylib": "perf",
+      "description": "CPU cluster: 6000 MB/s of 64-byte accesses at random in 64 MiB, 70% reads; 80% of them go to a hot set of 512 KiB.",
+      "params": { "address": "0x10000000", "size": "0x4000000", "pattern": "random", "hot_bytes": "0x80000", "hot_ratio": 0.8, "read_ratio": 0.7, "burst_bytes": 64, "rate_mbps": 6000, "max_outstanding": 16, "count": 0, "duration_ns": 400000, "seed": 3 },
+      "ports": { "initiator_socket": { "bind": "llc.target_socket" } }
+    },
+    "llc": {
+      "type": "at_cache",
+      "dylib": "perf",
+      "description": "The cache between the CPU cluster and the bus: 1 MiB, 8 ways, a hit in 2 ns. Lines it does not hold are read from the DDR; written lines go back when they are replaced.",
+      "params": { "size_bytes": 1048576, "line_bytes": 64, "ways": 8, "hit_latency_ns": 2, "max_outstanding": 16 },
+      "ports": { "initiator_socket": { "bind": "bus.target_socket" } }
+    },
+    "bus": {
+      "type": "at_bus",
+      "dylib": "perf",
+      "params": { "clock_mhz": 1000, "data_bytes": 16, "latency_cycles": 2, "arbitration": "round_robin", "target_queue": 8 }
+    },
+    "ddr": {
+      "type": "dram_ctrl",
+      "dylib": "perf",
+      "description": "One DDR4-3200 channel, 64-bit, 16 banks, 8 KiB pages.",
+      "params": { "clock_mhz": 1600, "data_bytes": 8, "banks": 16, "row_bytes": 8192, "tRCD": 22, "tCL": 22, "tRP": 22, "scheduler": "fr_fcfs" },
+      "ports": { "target_socket": { "address": "0x0", "size": "0x40000000", "bind": "bus.initiator_socket" } }
+    },
+    "stats": {
+      "type": "perf_stats",
+      "dylib": "perf",
+      "params": { "output": "cache.perf.json" }
+    }
+  }
+}

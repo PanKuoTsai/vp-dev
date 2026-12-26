@@ -183,6 +183,8 @@
         + bytesText(b.minBytes) + ' to ' + bytesText(b.maxBytes) + '; ' + (b.events ? (sink ? 'ran empty ' : 'overflowed ') + full(b.events) + ' times, ' + num(b.badNs / 1000) + ' µs in all' : (sink ? 'never ran empty' : 'never overflowed')) + '.'));
     }
 
+    // perf 1.10.0: caches between masters and what is behind them.
+    if (s.caches && s.caches.length) body.appendChild(cachesTable(s.caches));
     // perf 1.9.0: masters that work in jobs (frames), released by a period or by other masters' jobs.
     if (s.initiators.some((g) => g.jobs)) body.appendChild(jobsTable(s.initiators.filter((g) => g.jobs), s.jobBlame));
 
@@ -570,6 +572,27 @@
    * Where an access of each master spends its time (perf 1.7.0): a bar split into the parts, the same parts
    * as numbers, and in words what holds up the masters that do not get what they need.
    */
+  /** The caches: what the masters asked of each, and what it had to pass on to what is behind it. */
+  function cachesTable(caches) {
+    const box = el('div', {});
+    box.appendChild(el('h2', {}, 'Caches'));
+    const rows = [];
+    for (const c of caches) {
+      const off = !c.sizeBytes;
+      const kept = c.bandwidthMBps > 0 ? 1 - c.bandwidthBehindMBps / c.bandwidthMBps : 0;
+      rows.push({ cells: [c.label, off ? 'none (passes everything on)' : bytesText(c.sizeBytes) + ', ' + full(c.ways) + (c.ways === 1 ? ' way' : ' ways'), off ? '–' : pct(c.hitRate), off ? '–' : full(c.hits), off ? '–' : full(c.misses),
+        full(c.bandwidthMBps), full(c.bandwidthBehindMBps), off ? '–' : pct(Math.max(0, kept)), off ? '–' : full(c.fills), off ? '–' : full(c.writebacks), num(c.mean), num(c.p99)] });
+      // Several masters behind one cache: how each of them fared.
+      if (!off && c.masters.length > 1) for (const m of c.masters) rows.push({ cls: 'sub', cells: ['  ' + m.label, '', pct(m.hitRate), full(m.hits), full(m.misses), '', '', '', '', '', '', ''] });
+    }
+    box.appendChild(hscroll(table(
+      [{ t: 'Cache' }, { t: 'Size' }, { t: 'Lines hit', num: 1 }, { t: 'Hits', num: 1 }, { t: 'Misses', num: 1 }, { t: 'Asked MB/s', num: 1 }, { t: 'Passed on MB/s', num: 1 }, { t: 'Kept off', num: 1 },
+        { t: 'Fills', num: 1 }, { t: 'Written back', num: 1 }, { t: 'Mean ns', num: 1 }, { t: 'p99 ns', num: 1 }], rows, { label: 'Caches' })));
+    box.appendChild(el('p', { class: 'note' }, '"Asked" is what the masters in front of the cache read and wrote; "Passed on" is what the cache itself read (lines it did not hold) and wrote (written lines it replaced) behind it, '
+      + 'so "Kept off" is the share of the traffic the memory no longer carries. The cache starts empty: a short run counts the misses that fill it.'));
+    return box;
+  }
+
   /** The masters that work in jobs: how long a job took from its release, and from the start of its chain. */
   function jobsTable(gens, blame) {
     const box = el('div', {});
