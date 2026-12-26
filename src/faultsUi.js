@@ -169,7 +169,8 @@ async function cmdFaults() {
     if (list.length) {
       items.push({ label: '$(clear-all) Remove all faults', run: 'clear' });
       items.push({ label: 'Set now (pick one to remove it)', kind: vscode.QuickPickItemKind.Separator });
-      for (const f of list) items.push({ label: `$(bug) ${faults.describe(f)}`, description: faults.hits(f), run: 'remove', id: f.id });
+      // How often it has been applied goes on a line of its own: next to a long description it is cut off.
+      for (const f of list) items.push({ label: `$(bug) ${faults.describe(f)}`, detail: faults.hits(f), run: 'remove', id: f.id });
     }
     const pick = await vscode.window.showQuickPick(items, { title: 'Faults', placeHolder: list.length ? `${list.length} fault${list.length === 1 ? '' : 's'} set in the running simulation` : 'No fault is set in the running simulation' });
     if (!pick) return;

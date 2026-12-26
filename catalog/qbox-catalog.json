@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-26T03:35:52Z",
+  "generated": "2026-12-26T04:11:58Z",
   "qbox": {
-    "commit": "de0a4dd8fd1089c47994e70019c3af89e9a6851d",
+    "commit": "3477e2ebe7fe30b357766a80778b74c551835f3a",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -13731,6 +13731,12 @@
             "type": "bool",
             "default": false,
             "description": "Stay paused after restoring a checkpoint"
+          },
+          {
+            "name": "start_paused",
+            "type": "bool",
+            "default": false,
+            "description": "Pause as soon as the simulation runs, until a client continues it (to set faults or breakpoints first)"
           },
           {
             "name": "watch_debugger",
