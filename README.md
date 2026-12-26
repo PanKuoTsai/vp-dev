@@ -32,7 +32,7 @@ code --install-extension vp-studio-0.2.*.vsix   # vsce 依 package.json 的版�
 
 ## 使用
 
-所有 VP Studio 指令分成 Simulation、Analysis、Debug、Platform、Models、Setup 六組，不必從命令面板找，有四個地方可以用滑鼠選：
+所有 VP Studio 指令分成 Performance、Simulation、Analysis、Debug、Platform、Models、Setup 七組，不必從命令面板找，有四個地方可以用滑鼠選：
 
 - **左側活動列的 VP Studio 圖示**：最上面的「Actions」依分組列出指令，點一下就執行，只列出現在能用的（例如模擬執行中才有 Pause）。Platform Modules、Simulation Parameters、Peripheral Registers、Guest Processes 也在這裡。
 - **編輯器右上角的「VP Studio ▾」**（開著平台檔時）：下拉選單，分組與分隔線同上。
