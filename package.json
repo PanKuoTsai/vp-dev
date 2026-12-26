@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.41",
+  "version": "0.2.42",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -25,7 +25,8 @@
       { "fileMatch": "*.platform.json", "url": "./schemas/qbox-platform.schema.json" },
       { "fileMatch": "*.model.json", "url": "./schemas/qbox-model.schema.json" },
       { "fileMatch": "*.registers.json", "url": "./schemas/qbox-registers.schema.json" },
-      { "fileMatch": "*.perfsweep.json", "url": "./schemas/vp-perfsweep.schema.json" }
+      { "fileMatch": "*.perfsweep.json", "url": "./schemas/vp-perfsweep.schema.json" },
+      { "fileMatch": "*.faults.json", "url": "./schemas/vp-faults.schema.json" }
     ],
     "commands": [
       { "command": "vpStudio.generate", "title": "Generate Lua Configuration", "category": "VP Studio", "icon": "$(file-code)" },
@@ -36,6 +37,7 @@
       { "command": "vpStudio.showTrace", "title": "Show Transaction Trace", "category": "VP Studio", "icon": "$(list-flat)" },
       { "command": "vpStudio.chooseProbes", "title": "Choose Probes…", "category": "VP Studio", "icon": "$(record)", "enablement": "vpStudio.agentConnected" },
       { "command": "vpStudio.trace.exportReplay", "title": "Export Trace as Replay…", "category": "VP Studio", "icon": "$(debug-rerun)" },
+      { "command": "vpStudio.faults", "title": "Faults…", "category": "VP Studio", "icon": "$(bug)", "enablement": "vpStudio.agentConnected" },
       { "command": "vpStudio.refreshGuest", "title": "Refresh Guest Processes", "category": "VP Studio", "icon": "$(refresh)" },
       { "command": "vpStudio.showKernelLog", "title": "Show Guest Kernel Log", "category": "VP Studio", "icon": "$(output)" },
       { "command": "vpStudio.startProfile", "title": "Start Simulation with Profiling", "category": "VP Studio", "icon": "$(flame)" },
@@ -148,6 +150,7 @@
         { "command": "vpStudio.showTrace", "group": "1_section@1" },
         { "command": "vpStudio.chooseProbes", "when": "vpStudio.agentConnected", "group": "1_section@2" },
         { "command": "vpStudio.trace.exportReplay", "group": "1_section@3" },
+        { "command": "vpStudio.faults", "when": "vpStudio.agentConnected", "group": "1_section@4" },
         { "command": "vpStudio.showProfile", "group": "2_section@1" },
         { "command": "vpStudio.ftrace.record", "when": "vpStudio.agentConnected", "group": "3_section@1" },
         { "command": "vpStudio.ftrace.save", "when": "vpStudio.agentConnected", "group": "3_section@2" },

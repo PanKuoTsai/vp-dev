@@ -26,6 +26,7 @@ bin/vp-run --qbox ~/qbox --snapshot --timeout 900 --junit boot.xml \
 | `--fail-on REGEX` | 主控台一出現符合 REGEX 的輸出（例如 `Segmentation fault\|Kernel panic`）就失敗，不必等 `--expect` 逾時；可重複 |
 | `--exceptions`、`--profile`、`--ftrace` | 和 Start Simulation 一樣，讓 sim agent 記錄例外與中斷、取樣剖析、函式進出追蹤（`--exec` 的腳本以 `exc.*`、`profile.*`、`ftrace.*` 讀取；函式追蹤要以 `ftrace.setEnabled` 開始記錄）。需要 sim agent 0.15.0 以上（例外） |
 | `--probes` | 和 Start Simulation 一樣，在所有可插的位置放好探針、不記錄；`--exec` 的腳本以 `trace.setPoints` 開關、`trace.read` 讀取 |
+| `--faults FILE` | 注入 `FILE`（`*.faults.json`）列的故障：存取回錯誤、資料位元翻轉、寫入被丟掉、訊號卡在某個電位。模擬一啟動就暫停，故障設好才繼續，所以第一次存取就算數；會像 `--probes` 一樣放好探針；有步驟或 `--exec` 時，結束前列出每個故障實際作用了幾次。需要 sim agent 0.17.0。檔案寫錯或探針名稱不存在時結束碼 3 |
 | `--repeatable` | 可重複的時序：QEMU 改成單一執行緒，客體的時間由執行的指令數決定（每個指令 1 ns），不再跟著主機的快慢。兩次執行會接近很多，但不保證完全相同：單一 CPU、還沒讀磁碟之前，主控台輸出連核心的時間戳都相同；之後（磁碟由主機完成的時間、多顆 CPU 之間的切換）時間戳會差在毫秒以內到 0.1 秒。不能和 `--restore` 並用 |
 | `--agent PATH` 或 `none` | sim agent 函式庫；預設依序找 `VP_SIM_AGENT`、模擬器旁的 `sim_agent.so`（QBox 的 VP Studio 分支建置時一起產生）、以前版本 VP Studio 自己建置的位置（VS Code／VSCodium／VP Studio 獨立版的使用者資料夾、擴充套件資料夾） |
 | `--log FILE`、`--junit FILE`、`--quiet` | 主控台輸出另存檔案；JUnit XML 報告（每個步驟一個 testcase，附最後 64 KB 主控台輸出）；不把主控台輸出印到 stdout |

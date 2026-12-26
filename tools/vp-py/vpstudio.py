@@ -24,7 +24,7 @@ import threading
 import time
 
 __all__ = ["SimAgent", "AgentError"]
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 
 class AgentError(Exception):
@@ -249,16 +249,32 @@ class SimAgent:
     def trace_clear(self):
         return self.call("trace.clear")
 
+    # Fault injection (agent 0.17.0): faults at the probes of the simulation.
+    def set_faults(self, faults):
+        """Replaces the faults. Each is a dict: point (a probe, e.g. "uart_0.target_socket"),
+        action ("error", "flip" with mask, "drop", or "stuck" with level for a signal probe),
+        and for bus faults access ("r", "w", "rw"), from, to or size, fromNs, untilNs, skip, count.
+        Returns the faults as the agent holds them, with seen and applied counts."""
+        return self.call("fault.set", faults=list(faults))["faults"]
+
+    def faults(self):
+        return self.call("fault.list")["faults"]
+
+    def clear_faults(self):
+        return self.call("fault.clear")["faults"]
+
     def trace_read(self, since=0, max=2000):
         """Records after sequence number since, as dicts. initiator (agent 0.12.0) is the
-        port that issued the access ("cpu_3.mem"), "" when unknown or from older agents."""
+        port that issued the access ("cpu_3.mem"), "" when unknown or from older agents.
+        fault (agent 0.17.0) is the id of the fault injected into the access, 0 for none."""
         r = self.call("trace.read", since=since, max=max)
         points = r["points"]
-        keys = ("seq", "time", "point", "rw", "address", "length", "data", "status", "initiator")
+        keys = ("seq", "time", "point", "rw", "address", "length", "data", "status", "initiator", "fault")
         out = []
         for rec in r["records"]:
             d = dict(zip(keys, rec))
             d.setdefault("initiator", "")
+            d.setdefault("fault", 0)
             d["point"] = points[d["point"]] if d["point"] < len(points) else d["point"]
             d["address"] = int(d["address"], 16)
             out.append(d)

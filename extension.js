@@ -25,6 +25,7 @@ const askpassUi = require('./src/askpassUi');
 const versionUi = require('./src/versionUi');
 const agentUi = require('./src/agentUi');
 const traceUi = require('./src/traceUi');
+const faultsUi = require('./src/faultsUi');
 const ftraceUi = require('./src/ftraceUi');
 const profileUi = require('./src/profileUi');
 const registersUi = require('./src/registersUi');
@@ -69,6 +70,7 @@ function activate(context) {
   reg('vpStudio.startTrace', (arg) => traceUi.cmdStartTrace(context, arg));
   reg('vpStudio.showTrace', () => { traceUi.showTracePanel(false); traceUi.traceConnected(); });
   reg('vpStudio.chooseProbes', () => traceUi.cmdChooseProbes());
+  reg('vpStudio.faults', () => faultsUi.cmdFaults());
   reg('vpStudio.stop', simUi.cmdStop);
   reg('vpStudio.showPlatform', platformView.cmdShowPlatform);
   reg('vpStudio.addDebugConfigurations', debugUi.cmdAddDebugConfigs);

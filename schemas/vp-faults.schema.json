@@ -1,0 +1,168 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://novatek.com.tw/vp-studio/schemas/vp-faults.schema.json",
+  "title": "VP Studio faults",
+  "description": "Faults to inject into a running simulation at its probes (vp-run --faults, or Faults… in VP Studio; sim agent 0.17.0).",
+  "type": "object",
+  "required": [
+    "faults"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "faults": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Optional number of the fault, above 0; numbered from 1 when left out.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "point": {
+            "description": "The probe where the fault is injected: a bus port of a device (\"uart_0.target_socket\") or a signal (\"uart_0.irq\"). Left out: any bus probe.",
+            "type": "string"
+          },
+          "action": {
+            "description": "error: the access fails (the device does not see it). flip: the data is changed by xor with \"mask\" (what a read returns, what a write hands to the device). drop: a write is answered as done but lost. stuck: the signal is held at \"level\".",
+            "enum": [
+              "error",
+              "flip",
+              "drop",
+              "stuck"
+            ]
+          },
+          "access": {
+            "description": "Which accesses: reads, writes or both (the default). \"drop\" is always writes.",
+            "enum": [
+              "r",
+              "w",
+              "rw"
+            ]
+          },
+          "from": {
+            "description": "First address (as the CPU sees it). Left out: the whole device.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "to": {
+            "description": "Last address, inclusive.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "size": {
+            "description": "Number of bytes from \"from\", instead of \"to\".",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "mask": {
+            "description": "For \"flip\": the bits to change, in the first 8 bytes of the data taken as a little-endian number.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "level": {
+            "description": "For \"stuck\": the level the signal is held at.",
+            "type": "boolean"
+          },
+          "fromNs": {
+            "description": "Only from this simulated time on, in nanoseconds.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "untilNs": {
+            "description": "Only until this simulated time, in nanoseconds.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "skip": {
+            "description": "Leave the first N matching accesses alone.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          },
+          "count": {
+            "description": "Apply at most N times. Left out or 0: every time.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "string",
+                "pattern": "^(0x[0-9A-Fa-f]+|[0-9]+)$"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

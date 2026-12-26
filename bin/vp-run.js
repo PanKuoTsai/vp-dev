@@ -10,6 +10,7 @@ const cp = require('child_process');
 const core = require('../lib/platform/core');
 const hostports = require('../lib/sim/hostports');
 const simagent = require('../lib/sim/simagent');
+const faultsLib = require('../lib/sim/faults');
 const launch = require('../lib/sim/launch');
 const kit = require('../lib/setup/kit');
 const pin = require('../lib/setup/pin');
@@ -62,6 +63,10 @@ Options:
   --profile            turn on the sim agent's sampling profiler (profile.* for --exec)
   --ftrace             turn on the sim agent's function trace (ftrace.* for --exec; recording
                        starts with ftrace.setEnabled)
+  --faults FILE        inject the faults of FILE (*.faults.json: accesses that fail, data with bits
+                       flipped, lost writes, signals held at a level) as soon as the sim agent
+                       answers; puts the probes in (as --probes) and reports at the end how often
+                       each fault was applied (sim agent 0.17.0)
   --repeatable         one thread, and the guest's time counted in the instructions it executes
                        instead of read from the host: what the guest does no longer depends on
                        the host's speed. Runs are much closer, not identical (closest with one
@@ -153,6 +158,7 @@ function parseArgs(argv) {
       case '--profile': o.profile = true; break;
       case '--ftrace': o.ftrace = true; break;
       case '--probes': o.probes = true; break;
+      case '--faults': o.faults = need(i++, a); o.probes = true; break;
       case '--repeatable': o.repeatable = true; break;
       case '--save-checkpoint': o.saveCheckpoint = need(i++, a); break;
       case '--restore': o.restore = need(i++, a); break;
@@ -636,6 +642,17 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     Object.assign(options.extraModules[0].params, plug.params);
     options.overrides.push(...plug.overrides);
   }
+  let faultList = null;
+  if (o.faults) {
+    if (!agent.lib) { log('--faults needs the sim agent'); return EXIT.SETUP; }
+    try { faultList = faultsLib.parseFile(fs.readFileSync(o.faults, 'utf8')); } catch (e) { log(`--faults ${o.faults}: ${e.message}`); return EXIT.SETUP; }
+    if (!pin.versionAtLeast(pin.agentVersion(agent.lib + '.so'), faultsLib.MIN_AGENT)) {
+      log(`--faults: this sim agent cannot inject faults: that needs ${faultsLib.MIN_AGENT} (rebuild QBox from the VP Studio branch)`);
+      return EXIT.SETUP;
+    }
+    // The simulation waits, paused, until the faults are set: they are there from the first access on.
+    options.extraModules[0].params.start_paused = true;
+  }
   if (agent.lib && o.probes) {
     const version = pin.agentVersion(agent.lib + '.so');
     const trace = require('../lib/analysis/trace');
@@ -758,7 +775,8 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     client = await simagent.connectWithRetry({ port: agentPort, totalMs: Math.min(120000, o.timeout * 1000), shouldStop: () => !!exited || interrupted });
     if (!client) {
       log(`could not connect to the sim agent on port ${agentPort}${exited ? ': the simulator ended' : ''}`);
-      if (o.simTimeout || o.exec) {
+      if (o.simTimeout || o.exec || faultList) {
+        if (faultList) log('--faults: the faults could not be set');
         await stopSim();
         return exited ? EXIT.SIM : EXIT.SETUP;
       }
@@ -768,6 +786,24 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
         if (m === 'sim.stateChanged' && reachedSimLimit(o, p)) { simLimitHit = true; waiters.forEach((w) => w()); }
       });
       client.on('close', () => { client = undefined; });
+      if (faultList) {
+        // The probes are known to the agent only: the names are checked against them here.
+        try {
+          const info = await client.request('agent.getInfo');
+          if (!faultsLib.supported(info.methods)) throw new Error(`this sim agent (${info.version}) cannot inject faults: that needs ${faultsLib.MIN_AGENT} (rebuild QBox from the VP Studio branch)`);
+          const probes = (await client.request('trace.getStatus')).probes || [];
+          const problems = faultsLib.check(faultList, probes);
+          if (problems.length) throw new Error(problems.join('; '));
+          const set = await client.request('fault.set', { faults: faultsLib.toAgent(faultList) });
+          for (const f of set.faults) log(`fault ${f.id}: ${faultsLib.describe(f)}`);
+          await client.request('sim.continue');
+        } catch (e) {
+          log(`--faults: ${e.message}`);
+          if (client) client.close();
+          await stopSim();
+          return EXIT.SETUP;
+        }
+      }
       if (o.simTimeout) {
         try {
           await client.request('sim.runUntil', { time: o.simTimeout.text });
@@ -820,6 +856,13 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     cases.push({ name: `expect /${step.source}/`, seconds, failure: msg });
     result = fail(r);
     break;
+  }
+
+  if (faultList && client && (o.steps.length || o.exec)) {
+    // How often each fault was applied, while the agent still answers (after the steps; not before the guest has run).
+    try {
+      for (const f of (await client.request('fault.list')).faults) log(`fault ${f.id}: ${faultsLib.hits(f)} (${faultsLib.describe(f)})`);
+    } catch (e) { /* the simulation has ended */ }
   }
 
   if (result === EXIT.PASS && o.saveCheckpoint) {

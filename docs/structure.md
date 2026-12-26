@@ -33,6 +33,7 @@ lib/platform/                平台描述：展開與分析、Lua 產生、依�
   restructure.js             平台重整：更換模組的模型（保留匯流排上的位置）、把模組收進子系統
   stub.js                    替身裝置：平台檔的 "stub"（generic_lua_model）的檢查、Lua、暫存器描述與文字說明
 lib/sim/                     啟動與執行：啟動前檢查、sim agent 客戶端、存檔與還原、遠端模擬
+  faults.js                  錯誤注入：故障清單（*.faults.json）的檢查、送給 sim agent 的格式、文字說明
   simagent.js                sim agent 的 JSON-RPC 客戶端、參數樹
   hostports.js               主機轉發埠的檢查與挑選
   disklock.js                磁碟映像檔是否被其他模擬器鎖住

@@ -80,3 +80,21 @@ test('vp-run: only the --sim-timeout stop counts as reaching the simulated time 
   assert.strictEqual(vprun.reachedSimLimit(lim, at(30.004, 'user')), false);
   assert.strictEqual(vprun.reachedSimLimit(lim, { reason: 'time' }), true, 'an agent that does not send the time');
 });
+
+testAsync('vp-run --faults: a wrong faults file, or an agent too old for faults, stops before the simulator starts', async () => {
+  const s = standIn('stay');
+  const bad = path.join(s.dir, 'bad.faults.json');
+  fs.writeFileSync(bad, JSON.stringify({ faults: [{ action: 'flip' }] }));
+  let logs = [];
+  let o = vprun.parseArgs(['--exe', s.exe, '--agent', s.agent, '--quiet', '--faults', bad, s.platform]);
+  assert.strictEqual(o.probes, true, '--faults puts the probes in');
+  assert.strictEqual(await vprun.run(o, (m) => logs.push(m)), vprun.EXIT.SETUP);
+  assert.match(logs.join('\n'), /--faults .*bad\.faults\.json: fault 1: "flip" needs "mask"/);
+  // A good file, but the agent next to the stand-in has no version file: older than 0.17.0.
+  const good = path.join(s.dir, 'good.faults.json');
+  fs.writeFileSync(good, JSON.stringify({ faults: [{ point: 'uart_0.target_socket', action: 'error', count: 1 }] }));
+  logs = [];
+  o = vprun.parseArgs(['--exe', s.exe, '--agent', s.agent, '--quiet', '--faults', good, s.platform]);
+  assert.strictEqual(await vprun.run(o, (m) => logs.push(m)), vprun.EXIT.SETUP);
+  assert.match(logs.join('\n'), /this sim agent cannot inject faults: that needs 0\.17\.0/);
+});
