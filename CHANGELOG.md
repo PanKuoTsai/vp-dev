@@ -2,6 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.41（2026-12-26）
+
+### 變更
+
+- 釘選的 QBox 改為 `v7.4.5-vp12`：多了替身裝置的範例 `platforms/example-soc/stub.platform.json` 與它的程式 `sw/stub.c`；元件目錄由它重新產生（內容不變）。
+
 ## 0.2.40（2026-12-26）
 
 ### 變更

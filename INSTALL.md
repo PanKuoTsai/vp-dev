@@ -18,12 +18,12 @@
 
 兩種形態，功能相同，擇一即可：
 
-- **獨立程式**（不需要 VS Code）：執行 `./VP-Studio-0.2.38-x86_64.AppImage ~/qbox`（需要 `libfuse2`）。已內建 CDT GDB Debug Adapter 與 JSON 語言支援。建置方式見 `theia/README.md`。
+- **獨立程式**（不需要 VS Code）：執行 `./VP-Studio-0.2.41-x86_64.AppImage ~/qbox`（需要 `libfuse2`）。已內建 CDT GDB Debug Adapter 與 JSON 語言支援。建置方式見 `theia/README.md`。
 
   在 Ubuntu 23.10、24.04 以後，直接執行會立刻中止，訊息是 `The SUID sandbox helper binary was found, but is not configured correctly`。這時要自己加上 `--no-sandbox`：
 
   ```sh
-  ./VP-Studio-0.2.38-x86_64.AppImage --no-sandbox ~/qbox
+  ./VP-Studio-0.2.41-x86_64.AppImage --no-sandbox ~/qbox
   ```
 
   原因：這些版本預設禁止一般使用者建立 user namespace（`kernel.apparmor_restrict_unprivileged_userns = 1`），Chromium 的沙箱因此改用 setuid 的 `chrome-sandbox`，而 AppImage 裡的檔案不可能屬於 root。用 `sysctl kernel.apparmor_restrict_unprivileged_userns` 檢查：值是 1 才需要加；Ubuntu 22.04、RHEL/Rocky、Fedora、Debian 等預設可直接執行。
@@ -51,14 +51,14 @@ VP Studio 使用的是 **QBox 的 VP Studio 分支**：上游 QBox（目前以 t
 
 一份 QBox 原始碼有 `systemc-components/sim_agent/CMakeLists.txt`（與 `systemc-components/probes`）才是 VP Studio 分支；上游的 QBox 或以前以 VP Studio 修補過的 QBox 都不是，要換成這個分支再重建。
 
-> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。發布資料夾附了這個分支的 git bundle `qbox-vp-v7.4.5-vp11.bundle`（整個分支與 tag 打包成一個檔案），直接從它 clone：
+> **分支尚未公開**：VP Studio 分支目前還沒有放到公開的 repository（`qbox.pin.json` 的 `qbox.repository` 是 `null`），所以 VP Studio 還不能自己 clone。發布資料夾附了這個分支的 git bundle `qbox-vp-v7.4.5-vp12.bundle`（整個分支與 tag 打包成一個檔案），直接從它 clone：
 >
 > ```sh
-> git clone -b vp-studio qbox-vp-v7.4.5-vp11.bundle ~/qbox
-> git -C ~/qbox checkout v7.4.5-vp11
+> git clone -b vp-studio qbox-vp-v7.4.5-vp12.bundle ~/qbox
+> git -C ~/qbox checkout v7.4.5-vp12
 > ```
 >
-> `v7.4.5-vp11` 是 VP Studio 驗證的版本。它比最早的 `v7.4.5-vp1` 多了 QBox 建模指南（`vp-studio/guide/`）、範例平台（`platforms/example-soc/`、`systemc-components/example_timer/`）、效能元件 perf 1.10.0（每個 master 的合格判斷、一陣一陣的流量、時間曲線、AXI 讀寫通道分開、DDR 通道交錯、瓶頸歸因、可以關掉的 master 與使用情境、有先後關係的流量（工作與管線）、接在記憶體前面的快取 `at_cache`、對照時序規則的回歸測試 `ctest -R perf_check`），以及以 DRAMSys 當 DRAM 模型的 `dramsys_ctrl` 1.1.0（含 DRAMPower 的功耗統計；預設不建置，見下方）。
+> `v7.4.5-vp12` 是 VP Studio 驗證的版本。它比最早的 `v7.4.5-vp1` 多了 QBox 建模指南（`vp-studio/guide/`）、範例平台（`platforms/example-soc/`、`systemc-components/example_timer/`，含免編譯的替身裝置範例 `stub.platform.json`）、效能元件 perf 1.10.0（每個 master 的合格判斷、一陣一陣的流量、時間曲線、AXI 讀寫通道分開、DDR 通道交錯、瓶頸歸因、可以關掉的 master 與使用情境、有先後關係的流量（工作與管線）、接在記憶體前面的快取 `at_cache`、對照時序規則的回歸測試 `ctest -R perf_check`），以及以 DRAMSys 當 DRAM 模型的 `dramsys_ctrl` 1.1.0（含 DRAMPower 的功耗統計；預設不建置，見下方）。
 >
 > 這樣 clone 出來的是完整的 git repository，Check QBox Version 讀得到它的 commit；不要改用解開的壓縮檔。日後有公開的 fork 時，這一步改成從 fork 的網址 clone，Build QBox 也能直接 clone 到空資料夾。
 
@@ -76,7 +76,7 @@ bash $VPS/tools/qbox-pin/build-qbox.sh ~/qbox
 
 ```sh
 cd ~/qbox
-git checkout v7.4.5-vp11                # qbox.pin.json 的 tag（或 commit）
+git checkout v7.4.5-vp12                # qbox.pin.json 的 tag（或 commit）
 cmake --preset gcc -DLIBQEMU_TARGETS=aarch64
 cmake --build build -j$(nproc)
 ```
@@ -271,15 +271,15 @@ VP Studio 與 QBox 都只在 Linux 上執行。Windows 上的做法是在 WSL2 �
 6. **執行獨立版**：把下載的 AppImage 從 Windows 複製進來（`<使用者>` 換成 Windows 的帳號名稱）再執行。視窗會出現在 Windows 桌面上：
 
    ```sh
-   cp /mnt/c/Users/<使用者>/Downloads/VP-Studio-0.2.38-x86_64.AppImage ~/
-   chmod +x ~/VP-Studio-0.2.38-x86_64.AppImage
-   ~/VP-Studio-0.2.38-x86_64.AppImage ~/qbox
+   cp /mnt/c/Users/<使用者>/Downloads/VP-Studio-0.2.41-x86_64.AppImage ~/
+   chmod +x ~/VP-Studio-0.2.41-x86_64.AppImage
+   ~/VP-Studio-0.2.41-x86_64.AppImage ~/qbox
    ```
 
    - 出現 FUSE 相關錯誤（例如 `dlopen(): error loading libfuse.so.2` 或 `fuse: device not found`）時，改成解開後執行：
 
      ```sh
-     cd ~ && ./VP-Studio-0.2.38-x86_64.AppImage --appimage-extract
+     cd ~ && ./VP-Studio-0.2.41-x86_64.AppImage --appimage-extract
      ~/squashfs-root/AppRun ~/qbox
      ```
 
@@ -449,11 +449,11 @@ Windows 11（VS Code + VP Studio）──ssh──> Linux 工作站（platforms-
 
 ### 步驟 1：取得 QBox 的 VP Studio 分支（工作站）
 
-VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp11`）。分支還沒有公開的網址：把發布資料夾裡的 `qbox-vp-v7.4.5-vp11.bundle`（分支的 git bundle）複製到工作站的家目錄，再從它 clone：
+VP Studio 每個版本都對 QBox VP Studio 分支的一個 tag 驗證過（`$VPS/qbox.pin.json` 的 `qbox.tag`，目前是 `v7.4.5-vp12`）。分支還沒有公開的網址：把發布資料夾裡的 `qbox-vp-v7.4.5-vp12.bundle`（分支的 git bundle）複製到工作站的家目錄，再從它 clone：
 
 ```sh
-git clone -b vp-studio ~/qbox-vp-v7.4.5-vp11.bundle ~/qbox
-git -C ~/qbox checkout v7.4.5-vp11
+git clone -b vp-studio ~/qbox-vp-v7.4.5-vp12.bundle ~/qbox
+git -C ~/qbox checkout v7.4.5-vp12
 ls ~/qbox/systemc-components/sim_agent/CMakeLists.txt    # 有這個檔案才是 VP Studio 分支
 ```
 
