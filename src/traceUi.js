@@ -124,8 +124,9 @@ function showTracePanel(preserveFocus) {
 async function handleTraceMessage(m) {
   if (!m) return;
   if (m.type === 'ready') {
-    // A (re)loaded page gets what was already read, then the polling continues.
-    if (shared.traceRecords.length) shared.tracePanel.webview.postMessage({ type: 'records', records: shared.traceRecords, points: shared.tracePoints });
+    // A (re)loaded page gets what was already read, then the polling continues. It replaces what the
+    // page holds: records the polling sent while the page was still loading are among them already.
+    if (shared.traceRecords.length) shared.tracePanel.webview.postMessage({ type: 'records', replace: true, records: shared.traceRecords, points: shared.tracePoints });
     shared.tracePanel.webview.postMessage(Object.assign({ type: 'stopMark' }, crossUi.currentMark()));
     traceConnected();
     await syncBreaks();

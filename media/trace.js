@@ -143,6 +143,7 @@ window.addEventListener('message', (ev) => {
   if (m.type === 'records') {
     seen = true; ended = false; setState(); // records come only while connected (a restart reuses the panel)
     let newSig = false;
+    if (m.replace) { all = []; frozen = null; } // everything read so far, sent when the page is ready: not on top of what came before
     for (const r of m.records || []) { all.push(r); if (r.dir === 'S' && !sigPoints.has(r.point)) { sigPoints.add(r.point); newSig = true; } }
     if (newSig) points = []; // rebuild the lists
     if (m.points) setPoints(m.points);

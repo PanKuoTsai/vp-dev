@@ -123,4 +123,6 @@ test('faults: a record carries the fault injected into it, into the CSV too, and
   assert.ok(/<option value="F">with a fault<\/option>/.test(read('lib/webview/traceview.js')));
   assert.ok(/id="st-f"/.test(read('lib/webview/traceview.js')));
   assert.ok(/<option value="F">With a fault<\/option>/.test(read('lib/webview/view.js')));
+  // A page that becomes ready is sent everything once: it replaces what the polling delivered while it loaded.
+  assert.ok(/type: 'records', replace: true/.test(read('src/traceUi.js')) && /if \(m\.replace\) \{ all = \[\]/.test(read('media/trace.js')));
 });
