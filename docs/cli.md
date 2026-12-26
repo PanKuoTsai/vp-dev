@@ -90,7 +90,7 @@ bin/vp-run --bus-trace trace.csv --move 0x0,0x40000000 --out replay/
 
 `--perf-find MODULE.PARAM=LOW..HIGH[:STEP]` 找出範圍內「每個 master 仍合格、每個 `--check` 都成立」的最後一個值：先跑兩端，再逐步縮小（`--jobs` 是同時跑幾個，預設 3）；標準輸出只印那個值，報告在 `--out DIR`（預設 `perf-results/<名稱>-limit-<參數>/`）的 `limit.md`、`limit.html`，每次執行的統計是 `run-<值>.json`。兩端都合格時結束碼 0（範圍內沒有門檻），兩端都不合格時 1。搜尋假設合格與否在範圍內只翻轉一次。
 
-`--bus-trace FILE` 把文字的匯流排 trace 依 master 拆成 `<名稱>.<master>.replay.csv` 與摘要 `<名稱>.bus-trace.md`。欄位依標題辨認（time／dir、rw、rnw／addr／bytes、length 或 len＋size／id／master），辨認不出來時以 `--columns time=..,dir=..,address=..,bytes=..` 指定（標題名稱或從 1 起算的欄號）；`--time-unit`（ps、ns、us、ms、s、cycles，cycles 要 `--clock-mhz`）、`--data-bytes`（只有 len 沒有 size 時每拍的位元組數）、`--address-radix hex|dec`、`--move BASE[,SPAN[,ORIGIN]]`（把位址搬到效能平台的位址；不給就保持原樣）。有 AR／AW 列的 trace 只取這兩種列，R、W、B 的列略過。
+`--bus-trace FILE` 把文字的匯流排 trace 依 master 拆成 `<名稱>.<master>.replay.csv` 與摘要 `<名稱>.bus-trace.md`。欄位依標題辨認（time／dir、rw、rnw／addr／bytes、length 或 len＋size／id／master），辨認不出來時以 `--columns time=..,dir=..,address=..,bytes=..` 指定（標題名稱或從 1 起算的欄號）；`--time-unit`（ps、ns、us、ms、s、cycles，cycles 要 `--clock-mhz`）、`--data-bytes`（只有 len 沒有 size 時每拍的位元組數）、`--address-radix hex|dec`、`--move BASE[,SPAN[,ORIGIN]]`（把位址搬到效能平台的位址；不給就保持原樣）。有 AR／AW 列的 trace 只取這兩種列，R、W、B 的列略過。`FILE` 也可以是 RTL 模擬的 VCD 波形：同一個 scope 裡的 `awvalid`、`awready`、`awaddr`、`awlen`、`awsize`（與 `ar…`）是一個介面，握手還原成交易後寫在 `<名稱>.transactions.csv`，再照上面的方式拆檔；`--clock NAME` 指定時脈訊號的名稱（預設自己找 `aclk`、`clk` 等）。
 
 基準線、校正與敏感度：
 

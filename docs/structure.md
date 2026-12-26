@@ -53,6 +53,7 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   trace.js                   交易追蹤：可追蹤的埠、插入追蹤模組的產生器選項、記錄解碼與 CSV
   perf.js                    效能分析：執行一次或參數掃描、讀取統計、挑指標、CI 門檻（擴充套件與 vp-run 共用）
   axitrace.js                匯流排 trace（文字，一列一筆交易）依 master 轉成 traffic_gen 的重播檔與摘要
+  vcdaxi.js                  VCD 波形裡 AXI 介面的握手還原成交易表（交給 axitrace.js）
   perfcompare.js             兩次效能結果的比較、一次實驗或掃描的報告（Markdown 與自足的 HTML）
   perflimit.js               找門檻：逐步縮小範圍，找出一個參數仍讓所有 master 合格的最後一個值
   perfoverlay.js             效能結果疊在平台檢視的方塊圖上：每個模組的標籤、提示與使用率等級

@@ -2,6 +2,21 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.62（2026-12-27）
+
+以下四項中，匯流排的跨越延遲、替身的存檔、三個 Arm 周邊需要 QBox 分支在 `v7.4.5-vp16` 之後的建置（下一個 tag）；VCD 波形不需要新的 QBox。
+
+### 新增
+
+- **RTL 波形（VCD）直接當匯流排 trace**：`Convert Bus Trace to Replay Files…` 與 `vp-run --bus-trace` 可以給 VCD 檔。同一個 scope 裡名稱只差在 AXI 部分的訊號（`<前綴>awvalid`、`awready`、`awaddr`、`awlen`、`awsize`、`awid`，讀取是 `ar…`）視為一個介面；valid 與 ready 在時脈上升緣同時為 1 是一筆交易（取邊緣之前的值）。時脈自動在同一個或上層的 scope 找（`aclk`、`clk`…），也可以用 `--clock` 指定。有 R、B 通道時，每筆交易另外算出「位址握手到回應結束」的時間，摘要列出各介面的平均值，可以當作校正（Calibrate）的目標。還原出來的交易表寫在 `<名稱>.transactions.csv`。只讀 VCD；FST、FSDB 請先以 `fst2vcd`、`fsdb2vcd` 轉換。
+- **匯流排之間的寬度轉換與跨時脈延遲**（perf 1.13.0）：`at_bus` 的 `cdc_cycles`（存取來自時脈不同的匯流排時，請求多等這麼多個本匯流排的週期，回應多等同樣數目的來源匯流排週期）與 `width_cycles`（來自 `data_bytes` 不同的匯流排時同樣計算），預設 0。Performance 面板的 Buses 表下方多一行 Crossing：從哪條匯流排來、時脈與寬度怎麼變、幾筆、每筆多多少 ns。拍數本來就由每條匯流排依自己的寬度計算，不需要參數。
+- **替身裝置完整存檔**（sim agent 0.23.0、`stub_copy` 1.2.0）：存檔時連同替身「還在等的延遲動作」、它驅動的訊號電位、搬移器「進行到一半的複製」一起保存；從存檔啟動後延遲動作在原定的模擬時間發生，複製從中斷的地方接著做。以前只存暫存器，要在替身閒置時存檔。
+- **Arm PrimeCell 周邊：PL061 GPIO、PL022 SPI（含 SPI flash）、PL330 DMA**：QBox 分支新增 `qemu_pl061`、`qemu_pl022`、`qemu_spi_flash`、`qemu_pl330`（QEMU 的模型），Add Module 可以選。Linux 的驅動程式（`gpio-pl061`、`spi-pl022`、`spi-nor`、`pl330`）不必修改：VP Studio 產生 device tree 時自動寫出對應的節點，包含 SPI 控制器的 `cs-gpios`（flash 的 `cs` 接到哪一條 GPIO）與每顆 flash 的子節點。Peripheral Registers 檢視有 PL061 與 PL022 的暫存器描述。
+
+### 修正
+
+- `docs/features.md`「這一版沒有什麼」裡建模精靈與遠端模擬兩條過時的說明（建模精靈早已能產生計時、DMA 與主動存取；模型可以在遠端建置）。
+
 ## 0.2.61（2026-12-26）
 
 ### 變更

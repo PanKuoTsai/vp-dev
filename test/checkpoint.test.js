@@ -176,6 +176,13 @@ test('checkpoint: a model that hands out its own state is saved whole; a stub th
   assert.deepStrictEqual(now.partial.map((p) => p.instance), ['pwr']);
   assert.ok(/save while it is idle/.test(now.partial[0].why));
   assert.deepStrictEqual(now.registers.map((r) => r.name).sort(), ['id.scratch', 'pwr.ctrl', 'pwr.status']);
+  // from agent 0.23.0 the stubs have a state too: the delayed actions and the output levels, and the movers' copies
+  doc.modules.pwr.stub.movers = [{ name: 'mv', from: '0x40000000', to: '0x40001000', bytes: 64 }];
+  const newer = ck.plan(doc, { catalog, buses: ['router'], agentVersion: ck.STUB_STATE_AGENT });
+  assert.deepStrictEqual(newer.partial, []);
+  assert.deepStrictEqual(newer.states.map((s) => s.param), ['platform.timer.vp_state', 'platform.pwr.vp_state', 'platform.id.vp_state',
+    'platform.vp_stub_copy_pwr_mv.vp_state', 'platform.pwr.vp_state', 'platform.id.vp_state']);
+  delete doc.modules.pwr.stub.movers;
   // an older agent cannot read the state: the model is reported as not saved
   const old = ck.plan(doc, { catalog, buses: ['router'], agentVersion: '0.20.0' });
   assert.deepStrictEqual([old.states, old.unsaved], [[], [{ instance: 'timer', type: 'my_timer' }]]);

@@ -1118,6 +1118,12 @@
             "description": "An access of more bytes than this goes as several bursts, each granted, moved and answered on its own (AXI4: at most 256 beats); 0: an access is one burst whatever its length"
           },
           {
+            "name": "cdc_cycles",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Clock domain crossing: a request that comes from a bus with another clock_mhz takes this many cycles of this bus more (a synchroniser: 2 or 3), and its response this many cycles of the bus it goes back to; 0: crossings cost nothing"
+          },
+          {
             "name": "channels",
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "combined",
@@ -1188,6 +1194,12 @@
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "shared",
             "description": "shared (one request and one response channel) or crossbar (a request channel per target, a response channel per initiator port)"
+          },
+          {
+            "name": "width_cycles",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Width conversion: the same for a request that comes from a bus with another data_bytes (the register stage of an upsizer or downsizer); 0: it costs nothing. The beats themselves are always counted by each bus with its own data_bytes"
           }
         ],
         "subModules": []
@@ -13210,6 +13222,385 @@
         "subModules": [
           "run_on_sysc_0 (gs::runonsysc)"
         ]
+      }
+    },
+    "qemu_pl022": {
+      "library": "qemu_pl022.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_pl022/src/qemu_pl022.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_pl022",
+        "ports": [
+          {
+            "name": "mem",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_out",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)"
+        ]
+      }
+    },
+    "qemu_pl061": {
+      "library": "qemu_pl061.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_pl061/src/qemu_pl061.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_pl061",
+        "ports": [
+          {
+            "name": "mem",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_out",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_in",
+            "kind": "signal_in",
+            "vector": true,
+            "defaultSize": 8,
+            "cppType": "sc_core::sc_vector<QemuTargetSignalSocket>"
+          },
+          {
+            "name": "gpio_in_0",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_1",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_2",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_3",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_4",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_5",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_6",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_in_7",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          },
+          {
+            "name": "gpio_out",
+            "kind": "signal_out",
+            "vector": true,
+            "defaultSize": 8,
+            "cppType": "sc_core::sc_vector<QemuInitiatorSignalSocket>"
+          },
+          {
+            "name": "gpio_out_0",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_1",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_2",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_3",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_4",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_5",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_6",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "gpio_out_7",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [
+          {
+            "name": "pulldowns",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Lines with a pull-down, a bit each"
+          },
+          {
+            "name": "pullups",
+            "type": "unsigned int",
+            "default": 255,
+            "description": "Lines with a pull-up, a bit each: what an input reads when nothing drives it"
+          }
+        ],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)",
+          "run_on_sysc_1 (gs::runonsysc)",
+          "run_on_sysc_2 (gs::runonsysc)",
+          "run_on_sysc_3 (gs::runonsysc)",
+          "run_on_sysc_4 (gs::runonsysc)",
+          "run_on_sysc_5 (gs::runonsysc)",
+          "run_on_sysc_6 (gs::runonsysc)",
+          "run_on_sysc_7 (gs::runonsysc)",
+          "run_on_sysc_8 (gs::runonsysc)"
+        ]
+      }
+    },
+    "qemu_pl330": {
+      "library": "qemu_pl330.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_pl330/src/qemu_pl330.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_pl330",
+        "ports": [
+          {
+            "name": "mem",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_abort",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq",
+            "kind": "signal_out",
+            "vector": true,
+            "defaultSize": 16,
+            "cppType": "sc_core::sc_vector<QemuInitiatorSignalSocket>"
+          },
+          {
+            "name": "irq_0",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_1",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_2",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_3",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_4",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_5",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_6",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_7",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_8",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_9",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_10",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_11",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_12",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_13",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_14",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_15",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [
+          {
+            "name": "num_channels",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "DMA channels (1 to 8)"
+          },
+          {
+            "name": "num_events",
+            "type": "unsigned int",
+            "default": 16,
+            "description": "Events, each with an interrupt line irq_N (1 to 32)"
+          },
+          {
+            "name": "num_periph_req",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Peripheral request interfaces (0 to 32)"
+          }
+        ],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)",
+          "run_on_sysc_1 (gs::runonsysc)",
+          "run_on_sysc_2 (gs::runonsysc)",
+          "run_on_sysc_3 (gs::runonsysc)",
+          "run_on_sysc_4 (gs::runonsysc)",
+          "run_on_sysc_5 (gs::runonsysc)",
+          "run_on_sysc_6 (gs::runonsysc)",
+          "run_on_sysc_7 (gs::runonsysc)",
+          "run_on_sysc_8 (gs::runonsysc)",
+          "run_on_sysc_9 (gs::runonsysc)",
+          "run_on_sysc_10 (gs::runonsysc)",
+          "run_on_sysc_11 (gs::runonsysc)",
+          "run_on_sysc_12 (gs::runonsysc)",
+          "run_on_sysc_13 (gs::runonsysc)",
+          "run_on_sysc_14 (gs::runonsysc)",
+          "run_on_sysc_15 (gs::runonsysc)",
+          "run_on_sysc_16 (gs::runonsysc)"
+        ]
+      }
+    },
+    "qemu_spi_flash": {
+      "library": "qemu_spi_flash.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_spi_flash/src/qemu_spi_flash.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        },
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "qemu_pl022"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_spi_flash",
+        "ports": [
+          {
+            "name": "cs",
+            "kind": "signal_in",
+            "cppType": "QemuTargetSignalSocket"
+          }
+        ],
+        "params": [
+          {
+            "name": "blkdev_str",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "A drive that holds the content, as QEMU -drive takes it without id (file=...,format=raw,if=none); empty: erased flash in memory"
+          },
+          {
+            "name": "cs_index",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Which chip select of the controller it answers to (reg in the device tree)"
+          }
+        ],
+        "subModules": []
       }
     },
     "qemu_tablet": {
@@ -26033,6 +26424,12 @@
             "type": "unsigned long",
             "default": 18446744073709552000,
             "description": "Address of the 32-bit register that holds the source address"
+          },
+          {
+            "name": "vp_state",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "The state of the copier, for checkpoints: reading it gives whether a transfer is running and how far it is, writing it puts that back and the transfer goes on. Not a setting."
           }
         ],
         "subModules": []

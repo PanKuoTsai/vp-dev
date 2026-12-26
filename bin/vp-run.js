@@ -19,6 +19,7 @@ const registers = require('../lib/analysis/registers');
 const memtraffic = require('../lib/analysis/memtraffic');
 const coverage = require('../lib/analysis/coverage');
 const axitrace = require('../lib/analysis/axitrace');
+const vcdaxi = require('../lib/analysis/vcdaxi');
 const perflimit = require('../lib/analysis/perflimit');
 
 const ROOT = path.join(__dirname, '..');
@@ -45,7 +46,7 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --from-table TABLE.csv [--out FILE.platform.json]
        vp-run --to-table [--out TABLE.csv] <platform.json>
        vp-run --architecture [--out STEM] <platform.json>
-       vp-run --bus-trace TRACE.csv [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
+       vp-run --bus-trace TRACE.csv|WAVES.vcd [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
 
 Starts the platform, follows its console (UART) and stops it again.
 Steps run in the order given:
@@ -219,6 +220,10 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        length; AXI's len and size will do; an id or the master's name) into a replay
                        file for each master, <name>.<master>.replay.csv, and a summary
                        <name>.bus-trace.md, in --out DIR (default: next to the trace)
+                       FILE can also be a VCD waveform with the pins of AXI interfaces (awvalid, awready,
+                       awaddr, awlen, awsize, ... in one scope): the transactions are read out of the
+                       handshakes first and written to <name>.transactions.csv
+  --clock NAME         for a VCD: the name of the clock signal, when it is not found by itself
   --columns LIST       which column is which, when their names do not say: time=..,dir=..,address=..,
                        bytes=.. (or len=..,size=..), id=.., master=..; a name of the header or a number from 1
   --time-unit U        ps, ns, us, ms, s or cycles (default: what the column's name says, else ns)
@@ -252,7 +257,7 @@ function parseArgs(argv) {
     pairs: undefined,
     perfSensitivity: false, percent: undefined, sensParams: undefined, sensMetrics: undefined,
     perfFind: undefined, checks: [], perfCompare: undefined, perfReport: undefined,
-    busTrace: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
+    busTrace: undefined, clock: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
     exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, coverageProgram: undefined, probes: false, failOn: [],
   };
   const need = (i, name) => {
@@ -354,6 +359,7 @@ function parseArgs(argv) {
       case '--perf-sweep': o.perfSweep = need(i++, a); break;
       case '--out': o.out = need(i++, a); break;
       case '--bus-trace': o.busTrace = need(i++, a); break;
+      case '--clock': o.clock = need(i++, a); break;
       case '--perf-find':
         try { o.perfFind = perflimit.parseSpec(need(i++, a)); } catch (e) { throw new UsageError(`--perf-find: ${e.message}`); }
         break;
@@ -1897,9 +1903,12 @@ async function architectureCmd(o, log) {
 /** --bus-trace: resolves the exit code. */
 async function busTraceCmd(o, log) {
   const file = path.resolve(o.busTrace);
-  let trace;
+  let trace; let waveform;
   try {
-    trace = axitrace.parse(fs.readFileSync(file, 'utf8'), { columns: o.columns || {}, timeUnit: o.timeUnit, clockMhz: o.clockMhz, dataBytes: o.dataBytes, addressRadix: o.addressRadix });
+    const read = vcdaxi.traceText(file, { clock: o.clock, dataBytes: o.dataBytes });
+    waveform = read.waveform;
+    if (waveform) log(`waveform: ${vcdaxi.describe(waveform)}`);
+    trace = axitrace.parse(read.text, waveform ? {} : { columns: o.columns || {}, timeUnit: o.timeUnit, clockMhz: o.clockMhz, dataBytes: o.dataBytes, addressRadix: o.addressRadix });
   } catch (e) {
     log(`${o.busTrace}: ${e.message}${e.missing ? '; say which with --columns' : e.needs === 'dataBytes' ? ' (--data-bytes)' : /clock in MHz/.test(e.message) ? ' (--clock-mhz)' : ''}`);
     return EXIT.SETUP;
@@ -1918,7 +1927,14 @@ async function busTraceCmd(o, log) {
       written.push({ name: r.name, file: path.basename(f) });
       log(`${r.name}: ${r.replay.lines} accesses (${r.replay.reads} reads, ${r.replay.writes} writes), ${r.replay.mbps.toFixed(1)} MB/s -> ${f}`);
     }
-    fs.writeFileSync(`${stem}.bus-trace.md`, axitrace.markdown(trace, written, { name: path.basename(file) }));
+    let md = axitrace.markdown(trace, written, { name: path.basename(file) });
+    if (waveform) {
+      fs.writeFileSync(`${stem}.transactions.csv`, waveform.csv);
+      log(`transactions -> ${stem}.transactions.csv`);
+      for (const n of waveform.notes) log(`note: ${n}`);
+      md += '\n' + vcdaxi.markdown(waveform, { table: `${path.basename(stem)}.transactions.csv` });
+    }
+    fs.writeFileSync(`${stem}.bus-trace.md`, md);
     log(`summary -> ${stem}.bus-trace.md`);
   } catch (e) {
     log(`${o.busTrace}: ${e.message}`);

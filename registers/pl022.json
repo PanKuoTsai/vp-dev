@@ -1,0 +1,18 @@
+{
+  "registersVersion": 1,
+  "title": "Arm PrimeCell SSP (PL022)",
+  "types": ["qemu_pl022"],
+  "port": "mem",
+  "registers": [
+    {"name": "SSPCR0", "offset": "0x000", "access": "rw", "description": "Control 0: frame format and clock.", "fields": [{"name": "DSS", "bits": "3:0", "description": "Data size, minus 1"}, {"name": "FRF", "bits": "5:4", "description": "Frame format: 0 SPI, 1 TI, 2 Microwire"}, {"name": "SPO", "bits": "6", "description": "Clock polarity"}, {"name": "SPH", "bits": "7", "description": "Clock phase"}, {"name": "SCR", "bits": "15:8", "description": "Serial clock rate"}]},
+    {"name": "SSPCR1", "offset": "0x004", "access": "rw", "description": "Control 1.", "fields": [{"name": "LBM", "bits": "0", "description": "Loop back"}, {"name": "SSE", "bits": "1", "description": "Port enable"}, {"name": "MS", "bits": "2", "description": "1: slave"}, {"name": "SOD", "bits": "3", "description": "Slave output disable"}]},
+    {"name": "SSPDR", "offset": "0x008", "access": "rw", "description": "Data. Reading takes a word out of the receive FIFO; writing puts one in the transmit FIFO.", "readSideEffect": true, "fields": [{"name": "DATA", "bits": "15:0"}]},
+    {"name": "SSPSR", "offset": "0x00c", "access": "ro", "description": "Status.", "fields": [{"name": "TFE", "bits": "0", "description": "Transmit FIFO empty"}, {"name": "TNF", "bits": "1", "description": "Transmit FIFO not full"}, {"name": "RNE", "bits": "2", "description": "Receive FIFO not empty"}, {"name": "RFF", "bits": "3", "description": "Receive FIFO full"}, {"name": "BSY", "bits": "4", "description": "Busy"}]},
+    {"name": "SSPCPSR", "offset": "0x010", "access": "rw", "description": "Clock prescale divisor (even, 2 to 254).", "fields": [{"name": "CPSDVSR", "bits": "7:0"}]},
+    {"name": "SSPIMSC", "offset": "0x014", "access": "rw", "description": "Interrupt mask.", "fields": [{"name": "RORIM", "bits": "0", "description": "Receive overrun"}, {"name": "RTIM", "bits": "1", "description": "Receive timeout"}, {"name": "RXIM", "bits": "2", "description": "Receive FIFO half full"}, {"name": "TXIM", "bits": "3", "description": "Transmit FIFO half empty"}]},
+    {"name": "SSPRIS", "offset": "0x018", "access": "ro", "description": "Raw interrupt status.", "fields": [{"name": "RORRIS", "bits": "0"}, {"name": "RTRIS", "bits": "1"}, {"name": "RXRIS", "bits": "2"}, {"name": "TXRIS", "bits": "3"}]},
+    {"name": "SSPMIS", "offset": "0x01c", "access": "ro", "description": "Masked interrupt status.", "fields": [{"name": "RORMIS", "bits": "0"}, {"name": "RTMIS", "bits": "1"}, {"name": "RXMIS", "bits": "2"}, {"name": "TXMIS", "bits": "3"}]},
+    {"name": "SSPICR", "offset": "0x020", "access": "wo", "description": "Interrupt clear.", "fields": [{"name": "RORIC", "bits": "0"}, {"name": "RTIC", "bits": "1"}]},
+    {"name": "SSPDMACR", "offset": "0x024", "access": "rw", "description": "DMA control.", "fields": [{"name": "RXDMAE", "bits": "0"}, {"name": "TXDMAE", "bits": "1"}]}
+  ]
+}

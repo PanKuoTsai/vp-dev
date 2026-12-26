@@ -100,6 +100,31 @@ test('device tree: overrides, unknown devices, missing pieces', () => {
   assert.strictEqual(dt.cpuCompatible('cpu_riscv64'), null);
 });
 
+test('device tree: PL061, PL022 with a flash selected by a GPIO line, PL330', () => {
+  const dtree = require('../lib/generate/devicetree');
+  const doc = load('ubuntu-aarch64.platform.json');
+  const qi = { ref: 'qemu_inst' };
+  const at = (address) => ({ address, size: '0x1000', bind: 'router.initiator_socket' });
+  Object.assign(doc.modules, {
+    gpio0: { type: 'qemu_pl061', args: [qi], ports: { mem: at('0x10020000'), irq_out: { bind: 'gic_0.spi_in_100' } } },
+    spi0: { type: 'qemu_pl022', args: [qi], ports: { mem: at('0x10021000'), irq_out: { bind: 'gic_0.spi_in_101' } } },
+    flash0: { type: 'qemu_spi_flash', args: [qi, { ref: 'spi0' }], ports: { cs: { bind: 'gpio0.gpio_out_3' } } },
+    dma0: { type: 'qemu_pl330', args: [qi], ports: { mem: at('0x10022000'), irq_0: { bind: 'gic_0.spi_in_103' } } },
+  });
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  assert.deepStrictEqual(core.analyze(doc, { catalog: cat }).problems.filter((p) => p.severity !== 'info'), []);
+  const r = dtree.generate(doc, { topDir: '.', fileSize: () => 1 });
+  const flat = r.dts.replace(/\s+/g, ' ');
+  assert.ok(flat.includes('gpio0: gpio@10020000 { compatible = "arm,pl061", "arm,primecell"; reg = <0x0 0x10020000 0x0 0x1000>; interrupts = <0x0 0x64 0x4>; gpio-controller; #gpio-cells = <0x2>;'), flat);
+  assert.ok(flat.includes('clock-names = "sspclk", "apb_pclk"; #address-cells = <0x1>; #size-cells = <0x0>; num-cs = <0x1>; cs-gpios = <&gpio0 0x3 0x1>; flash0: flash@0 { compatible = "jedec,spi-nor"; reg = <0x0>;'));
+  assert.ok(flat.includes('dma0: dma-controller@10022000 { compatible = "arm,pl330", "arm,primecell"; reg = <0x0 0x10022000 0x0 0x1000>; interrupts = <0x0 0x67 0x4>; #dma-cells = <0x1>;'));
+  // a flash nothing selects is said
+  delete doc.modules.flash0.ports;
+  const loose = dtree.generate(doc, { topDir: '.', fileSize: () => 1 });
+  assert.ok(loose.notes.some((n) => n.level === 'warning' && /flash0: its cs is not bound/.test(n.text)));
+  assert.ok(!/cs-gpios/.test(loose.dts));
+});
+
 test('device tree compare: line diff, hunks, FDT files, the view tab', () => {
   const dtc = require('../lib/generate/dtcompare');
   const ops = dtc.diffLines('a\nb\nc\nd\n', 'a\nB\nc\nd\ne\n');

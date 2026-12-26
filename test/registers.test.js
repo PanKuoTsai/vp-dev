@@ -10,7 +10,7 @@ const registers = require('../lib/analysis/registers');
 test('registers: the bundled descriptions load and cover the example platform', () => {
   const { descs, problems } = registers.loadDir(path.join(__dirname, '..', 'registers'));
   assert.deepStrictEqual(problems, []);
-  assert.deepStrictEqual(descs.map((d) => path.basename(d.file)), ['gicv3-dist.json', 'pl011.json', 'virtio-mmio.json']);
+  assert.deepStrictEqual(descs.map((d) => path.basename(d.file)), ['gicv3-dist.json', 'pl011.json', 'pl022.json', 'pl061.json', 'virtio-mmio.json']);
   const pl011 = descs.find((d) => d.port === 'target_socket').registers;
   // Arrays and field sets expand; sorted by offset.
   assert.deepStrictEqual(pl011.filter((r) => r.name.startsWith('UARTPeriphID')).map((r) => [r.name, '0x' + r.offset.toString(16)]),

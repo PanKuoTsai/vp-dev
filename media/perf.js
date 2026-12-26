@@ -267,6 +267,7 @@
     const brows = [];
     const inter = [];
     const bursts = [];
+    const crossings = [];
     for (const b of s.buses) {
       // ... and with AXI channels each has a read and a write lane.
       const axi = b.channelMode === 'axi';
@@ -274,6 +275,16 @@
       brows.push({ cells: [b.label, (b.topology === 'crossbar' ? 'crossbar' : 'shared') + (axi ? ', AXI' : '') + (b.ordering === 'id' ? ', in order by id' : ''), pct(b.requestUtilization), pct(b.responseUtilization)] });
       if (b.interleave) inter.push(b.label + ': ' + b.interleave);
       if (b.bursts) bursts.push(b.label + ': ' + b.bursts);
+      // Crossing from a bus with another clock or width (perf 1.13.0), when the bus charges for it.
+      // Buses that cross alike share a line.
+      const alike = new Map();
+      for (const x of b.bridges || []) {
+        const what = [x.clockMhz !== b.clockMhz ? full(x.clockMhz) + ' \u2192 ' + full(b.clockMhz) + ' MHz' : '', x.dataBytes !== b.dataBytes ? x.dataBytes + ' \u2192 ' + b.dataBytes + ' bytes a beat' : ''].filter(Boolean).join(', ');
+        const k = what + '|' + full(x.meanNs);
+        if (!alike.has(k)) alike.set(k, { what, ns: x.meanNs, from: [], accesses: 0 });
+        alike.get(k).from.push(x.from); alike.get(k).accesses += x.accesses;
+      }
+      for (const g of alike.values()) crossings.push(g.from.join(', ') + ' \u2192 ' + b.label + ' (' + g.what + '): ' + full(g.accesses) + ' accesses, ' + full(g.ns) + ' ns more each');
       if (!xb) continue;
       const rq = Object.entries(b.channels.request), rs = Object.entries(b.channels.response);
       for (let i = 0; i < Math.max(rq.length, rs.length); i++) {
@@ -284,6 +295,7 @@
     right.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Bus' }, { t: 'Topology' }, { t: 'Request channel', num: 1 }, { t: 'Response channel', num: 1 }], brows, { label: 'Buses' }));
     for (const text of inter) right.appendChild(el('p', { class: 'note setup' }, 'Interleaved: ' + text));
     for (const text of bursts) right.appendChild(el('p', { class: 'note setup' }, 'Bursts: ' + text));
+    for (const text of crossings) right.appendChild(el('p', { class: 'note setup' }, 'Crossing: ' + text));
     body.appendChild(two);
 
     // Per master on each bus: the QoS settings (at_bus masters) and what they did.

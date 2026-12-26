@@ -7,6 +7,7 @@ const path = require('path');
 const shared = require('./shared');
 const common = require('./common');
 const axitrace = require('../lib/analysis/axitrace');
+const vcdaxi = require('../lib/analysis/vcdaxi');
 
 const KEY = 'vpStudio.axiTrace';
 const ROLE_LABEL = {
@@ -53,14 +54,23 @@ async function parseAsking(text, opts) {
 async function cmdConvert(arg) {
   let file = arg && arg.fsPath;
   if (!file) {
-    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'Bus trace to convert (one transaction a row)', filters: { 'Text traces': ['csv', 'tsv', 'txt', 'log', 'trace'], 'All files': ['*'] } });
+    const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: 'Bus trace to convert (one transaction a row, or a VCD waveform of AXI pins)', filters: { 'Traces and waveforms': ['csv', 'tsv', 'txt', 'log', 'trace', 'vcd'], 'All files': ['*'] } });
     if (!picked || !picked.length) return;
     file = picked[0].fsPath;
   }
   const state = shared.extContext.globalState;
   const last = state.get(KEY) || {};
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { vscode.window.showErrorMessage(`Bus trace: ${e.message}`); return; }
+  let text; let waveform;
+  try {
+    for (let dataBytes; ;) {
+      try { ({ text, waveform } = vcdaxi.traceText(file, { dataBytes })); break; } catch (e) {
+        if (e.needs !== 'dataBytes' || dataBytes) throw e;
+        const v = await vscode.window.showInputBox({ title: 'Waveform: bytes of a beat', prompt: `${e.message}. Bytes a beat (the data width in bytes), for example 16`, validateInput: (x) => (Number.isInteger(Number(x)) && Number(x) > 0 ? null : 'A whole number above 0') });
+        if (v === undefined) return;
+        dataBytes = Number(v);
+      }
+    }
+  } catch (e) { vscode.window.showErrorMessage(`Bus trace: ${e.message}`); return; }
   // What was said for a file with the same header is offered again.
   let head;
   try { head = (axitrace.rowsOf(text).header || []).join(','); } catch (e) { vscode.window.showErrorMessage(`Bus trace: ${e.message}`); return; }
@@ -139,7 +149,12 @@ async function cmdConvert(arg) {
       fs.writeFileSync(f, r.replay.text);
       written.push({ name: r.name, file: path.basename(f), path: f });
     }
-    fs.writeFileSync(mdFile, axitrace.markdown(trace, written, { name: path.basename(file) }));
+    let md = axitrace.markdown(trace, written, { name: path.basename(file) });
+    if (waveform) {
+      fs.writeFileSync(`${stem}.transactions.csv`, waveform.csv);
+      md += '\n' + vcdaxi.markdown(waveform, { table: `${path.basename(stem)}.transactions.csv` });
+    }
+    fs.writeFileSync(mdFile, md);
   } catch (e) {
     vscode.window.showErrorMessage(`Bus trace: ${e.message}`);
     return;

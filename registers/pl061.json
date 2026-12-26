@@ -1,0 +1,18 @@
+{
+  "registersVersion": 1,
+  "title": "Arm PrimeCell GPIO (PL061)",
+  "types": ["qemu_pl061"],
+  "port": "mem",
+  "registers": [
+    {"name": "GPIODATA", "offset": "0x3fc", "access": "rw", "description": "Data of the 8 lines. (Lower addresses reach the same register through a mask of address bits 9:2.)", "fields": [{"name": "DATA", "bits": "7:0"}]},
+    {"name": "GPIODIR", "offset": "0x400", "access": "rw", "description": "Direction, a bit a line: 1 output, 0 input.", "fields": [{"name": "DIR", "bits": "7:0"}]},
+    {"name": "GPIOIS", "offset": "0x404", "access": "rw", "description": "Interrupt sense: 1 level, 0 edge.", "fields": [{"name": "IS", "bits": "7:0"}]},
+    {"name": "GPIOIBE", "offset": "0x408", "access": "rw", "description": "Interrupt on both edges.", "fields": [{"name": "IBE", "bits": "7:0"}]},
+    {"name": "GPIOIEV", "offset": "0x40c", "access": "rw", "description": "Interrupt event: 1 rising edge or high level, 0 falling edge or low level.", "fields": [{"name": "IEV", "bits": "7:0"}]},
+    {"name": "GPIOIE", "offset": "0x410", "access": "rw", "description": "Interrupt enable.", "fields": [{"name": "IE", "bits": "7:0"}]},
+    {"name": "GPIORIS", "offset": "0x414", "access": "ro", "description": "Raw interrupt status.", "fields": [{"name": "RIS", "bits": "7:0"}]},
+    {"name": "GPIOMIS", "offset": "0x418", "access": "ro", "description": "Masked interrupt status.", "fields": [{"name": "MIS", "bits": "7:0"}]},
+    {"name": "GPIOIC", "offset": "0x41c", "access": "wo", "description": "Interrupt clear: write 1 to clear an edge interrupt.", "fields": [{"name": "IC", "bits": "7:0"}]},
+    {"name": "GPIOAFSEL", "offset": "0x420", "access": "rw", "description": "Alternate function select.", "fields": [{"name": "AFSEL", "bits": "7:0"}]}
+  ]
+}

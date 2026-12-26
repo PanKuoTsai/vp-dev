@@ -684,3 +684,21 @@ test('perf: bursts and responses in order on an at_bus (perf 1.11.0)', () => {
   assert.deepStrictEqual([s.buses[0].masters[0].split, s.buses[0].masters[0].pieces, s.buses[0].masters[0].orderHeld, s.buses[0].masters[0].orderWaitNs], [2, 8, 3, 12.5]);
   assert.deepStrictEqual([s.buses[1].ordering, s.buses[1].bursts, s.buses[1].masters[0].pieces], ['none', '', 0]);
 });
+
+test('perf: what crossing between buses of another clock or width cost reaches the summary (perf 1.13.0)', () => {
+  const perf = require('../lib/analysis/perf');
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  const names = cat.modules.at_bus.introspection.params.map((p) => p.name);
+  assert.ok(names.includes('cdc_cycles') && names.includes('width_cycles'));
+  const stats = {
+    format: 'vp-perf-stats', perfVersion: '1.13.0', simulatedNs: 1000, initiators: [], memories: [],
+    buses: [{ name: 'platform.mau0', topology: 'crossbar', clockMhz: 2000, dataBytes: 64, requestUtilization: 0.1, responseUtilization: 0.2,
+      channels: { request: {}, response: {} }, waitNs: {}, masters: {},
+      bridges: { 'platform.axi0': { clockMhz: 250, dataBytes: 16, accesses: 100, meanNs: 13.5 } } },
+    { name: 'platform.old', masters: {} }],
+  };
+  const s = perf.summary(perf.parseStats(JSON.stringify(stats)));
+  assert.deepStrictEqual(s.buses[0].bridges, [{ from: 'axi0', clockMhz: 250, dataBytes: 16, accesses: 100, meanNs: 13.5 }]);
+  assert.deepStrictEqual([s.buses[0].clockMhz, s.buses[0].dataBytes], [2000, 64]);
+  assert.deepStrictEqual([s.buses[1].bridges, s.buses[1].clockMhz], [[], 0]);
+});
