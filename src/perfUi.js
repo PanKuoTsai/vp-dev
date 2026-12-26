@@ -22,6 +22,7 @@ const perfcalibrate = require('../lib/analysis/perfcalibrate');
 const perfsensitivity = require('../lib/analysis/perfsensitivity');
 const perfuncertainty = require('../lib/analysis/perfuncertainty');
 const perfminimize = require('../lib/analysis/perfminimize');
+const perfsvg = require('../lib/analysis/perfsvg');
 const perfoverlay = require('../lib/analysis/perfoverlay');
 const params = require('../lib/platform/params');
 const platformEdit = require('./platformEdit');
@@ -180,6 +181,10 @@ async function cmdPerfRun(arg) {
   if (r.stats) {
     shared.perfShown = { type: 'run', summary: perf.summary(r.stats), stats: r.stats, platform: path.basename(uri.fsPath), file: outFile };
     postPerf(shared.perfShown);
+    // The run goes into the platform's history (its figures and the platform as it was).
+    if (common.cfg().get('perf.history') !== false) {
+      try { require('../lib/analysis/perfhistory').record(uri.fsPath, r.stats, loaded.data, core.modulesOf); } catch (e) { ch.appendLine(`The run was not added to the history: ${e.message}`); }
+    }
     // The platform view of this platform, when it is open, shows the new results over its diagram.
     const shownIn = common.panels.get(uri.toString());
     if (shownIn) require('./platformView').renderPanel(uri, shownIn).catch(() => undefined);
@@ -395,13 +400,16 @@ async function cmdPerfReport() {
     const dir = shown.dir || shared.perfDir;
     if (!dir) return;
     const name = path.basename(dir);
-    files = perfcompare.write(path.join(dir, 'report'), perfcompare.sweepMarkdown(shown.results, { name }), name);
+    const c = perfsvg.withCharts('sweep', perfcompare.sweepMarkdown(shown.results, { name }), shown.results, 'report');
+    files = perfcompare.write(path.join(dir, 'report'), c.md, name, c.images);
   } else {
     if (!shown.file) return;
     const name = path.basename(shown.file).replace(/\.perf\.json$|\.json$/, '');
     let created;
     try { created = fs.statSync(shown.file).mtime.toISOString().replace(/\..*/, 'Z'); } catch (e) { created = undefined; }
-    files = perfcompare.write(shown.file.replace(/\.perf\.json$|\.json$/, '') + '.report', perfcompare.runMarkdown(shown.stats, { name, platform: shown.platform, created }), name);
+    const stem = shown.file.replace(/\.perf\.json$|\.json$/, '') + '.report';
+    const c = perfsvg.withCharts('run', perfcompare.runMarkdown(shown.stats, { name, platform: shown.platform, created }), shown.stats, path.basename(stem));
+    files = perfcompare.write(stem, c.md, name, c.images);
   }
   await showWritten(files, 'Report');
 }
@@ -676,7 +684,8 @@ async function cmdPerfSensitivity(arg) {
   }, S.signal));
   const a = perfsensitivity.analyze(planned, results, undefined, percent);
   shared.perfDir = S.outDir;
-  const files = perfcompare.write(path.join(S.outDir, 'sensitivity'), perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }), `Sensitivity of ${R.name}`);
+  const c1 = perfsvg.withCharts('sensitivity', perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }), a, 'sensitivity');
+  const files = perfcompare.write(path.join(S.outDir, 'sensitivity'), c1.md, `Sensitivity of ${R.name}`, c1.images);
   fs.writeFileSync(path.join(S.outDir, 'sensitivity.csv'), perfsensitivity.csv(a));
   common.showMarkdown(files.md);
   const top = a.params[0];
@@ -697,7 +706,8 @@ async function cmdPerfSensitivity(arg) {
     progress.report({ message: `${++n} of ${pairs.runs.length} runs`, increment: 100 / pairs.runs.length });
   }, S2.signal));
   const pa = perfsensitivity.analyzePairs(planned, results, pairs, pr);
-  const both = perfcompare.write(path.join(S2.outDir, 'sensitivity'), perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }) + '\n' + perfsensitivity.pairsMarkdown(pa, { percent }), `Sensitivity of ${R.name}`);
+  const c2 = perfsvg.withCharts('sensitivity', perfsensitivity.markdown(a, { name: path.basename(R.uri.fsPath) }) + '\n' + perfsensitivity.pairsMarkdown(pa, { percent }), a, 'sensitivity');
+  const both = perfcompare.write(path.join(S2.outDir, 'sensitivity'), c2.md, `Sensitivity of ${R.name}`, c2.images);
   common.showMarkdown(both.md);
   vscode.window.showInformationMessage(pa.surprises.length ? `${pa.surprises.length} pair(s) change who gets what it needs in a way the single changes do not show: see "Parameters together".` : 'No pair changes who gets what it needs beyond what the single changes show; the report lists where two together do more or less than their sum.');
 }
@@ -746,7 +756,8 @@ async function cmdPerfUncertainty(arg) {
   const a = perfuncertainty.analyze(planned, results);
   S.ch.appendLine(perfuncertainty.describe(a));
   shared.perfDir = S.outDir;
-  const files = perfcompare.write(path.join(S.outDir, 'uncertainty'), perfuncertainty.markdown(a, { name: path.basename(R.uri.fsPath) }), `Uncertainty of ${R.name}`);
+  const cu = perfsvg.withCharts('uncertainty', perfuncertainty.markdown(a, { name: path.basename(R.uri.fsPath) }), a, 'uncertainty');
+  const files = perfcompare.write(path.join(S.outDir, 'uncertainty'), cu.md, `Uncertainty of ${R.name}`, cu.images);
   fs.writeFileSync(path.join(S.outDir, 'uncertainty.csv'), perfuncertainty.csv(a));
   common.showMarkdown(files.md);
   vscode.window.showInformationMessage(perfuncertainty.describe(a), 'Open the HTML').then((x) => x && vscode.env.openExternal(vscode.Uri.file(files.html)));
@@ -814,6 +825,51 @@ async function cmdPerfMinimize(arg) {
   }
 }
 
+/** Performance History: how a platform's figures moved from run to run, and what changed in it each time. */
+async function cmdPerfHistory(arg) {
+  const hist = require('../lib/analysis/perfhistory');
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const entries = hist.read(hist.fileFor(uri.fsPath));
+  if (!entries.length) { vscode.window.showInformationMessage(`No run of ${path.basename(uri.fsPath)} has been recorded yet. Every Run Performance Experiment adds one${common.cfg().get('perf.history') === false ? ' when "vpStudio.perf.history" is on' : ''}.`); return; }
+  const name = path.basename(uri.fsPath, common.SUFFIX);
+  const stem = path.join(path.dirname(uri.fsPath), 'perf-results', `${name}.history`);
+  const rep = hist.report(entries, { name, prefix: path.basename(stem) });
+  const files = perfcompare.write(stem, rep.md, `Performance history of ${name}`, rep.images);
+  shared.perfDir = path.dirname(stem);
+  await showWritten(files, `${entries.length} runs. History`);
+}
+
+/** Compare Two Platforms…: what differs between two platform files, and what that does to the figures. */
+async function cmdPerfComparePlatforms(arg) {
+  const platformdiff = require('../lib/analysis/platformdiff');
+  const RB = await perfRunner(arg, 'compare');
+  if (!RB) return;
+  const picked = await vscode.window.showOpenDialog({ canSelectMany: false, title: `The platform to compare ${path.basename(RB.uri.fsPath)} with (the one before, or the other option)`,
+    defaultUri: vscode.Uri.file(path.dirname(RB.uri.fsPath)), filters: { 'Platforms': ['json'] } });
+  if (!picked || !picked.length) return;
+  if (picked[0].fsPath === RB.uri.fsPath) { vscode.window.showWarningMessage('That is the same file: choose the other platform.'); return; }
+  const RA = await perfRunner(picked[0], 'compare');
+  if (!RA) return;
+  const names = RA.name === RB.name ? [`${RA.name} (first)`, `${RB.name} (second)`] : [RA.name, RB.name];
+  const d = platformdiff.diff(RA.loaded.data, RB.loaded.data, core.modulesOf);
+  const SB = await perfRunnerStart(RB, '', `${names[0]} and ${names[1]}`);
+  if (!SB) return;
+  if (SB.host) throw new Error('two platforms are compared on this machine only: clear "vpStudio.remote.host" for it');
+  const stem = path.join(path.dirname(RB.uri.fsPath), 'perf-results', `${perfcompare.slug(RA.name)}-vs-${perfcompare.slug(RB.name)}.platforms`);
+  const dir = `${stem}.runs`;
+  const [ra, rb] = await perfRunnerWork(`${names[0]} and ${names[1]}`, () => Promise.all([
+    perf.runExperiment({ doc: RA.loaded.data, platformFile: RA.uri.fsPath, exe: SB.sim.exePath, cwd: SB.sim.cwd, outFile: path.join(dir, 'a.json'), overrides: [], generateOptions: SB.generateOptions, timeoutMs: perfTimeoutMs(), signal: SB.signal, tag: 'cmp-a', onOutput: undefined }),
+    SB.run([], path.join(dir, 'b.json'), 'cmp-b')]));
+  if (!ra.stats) throw new Error(`the run of ${names[0]} failed: ${ra.error}`);
+  if (!rb.stats) throw new Error(`the run of ${names[1]} failed: ${rb.error}`);
+  const cmp = perfcompare.compare(ra.stats, rb.stats, { nameA: names[0], nameB: names[1] });
+  const md = perfcompare.compareMarkdown(cmp).replace(/^(# .*\n\n)/, `$1${platformdiff.markdown(d, names)}\n## The figures\n\n`);
+  shared.perfDir = path.dirname(stem);
+  const files = perfcompare.write(stem, md, `${names[0]} and ${names[1]}`);
+  await showWritten(files, `${platformdiff.describe(d, names)} ${cmp.regressions.length ? `${cmp.regressions.join(', ')} ${cmp.regressions.length === 1 ? 'gets what it needs' : 'get what they need'} in ${names[0]} and not in ${names[1]}. ` : ''}Comparison`);
+}
+
 /** The study file to run: the argument, the active editor, or one chosen. */
 async function pickStudy(arg) {
   const perfstudy = require('../lib/analysis/perfstudy');
@@ -864,8 +920,7 @@ async function cmdPerfStudy(arg) {
       else S.ch.appendLine(`[${s.index + 1}/${s.total}] ${s.name}: ${s.state === 'ok' ? 'ok' : 'DOES NOT HOLD'}; ${s.headline}`);
     },
   }));
-  fs.writeFileSync(path.join(outDir, 'study.md'), result.markdown);
-  fs.writeFileSync(path.join(outDir, 'study.html'), perfcompare.html(result.markdown, result.title, { images: result.images }));
+  perfcompare.write(path.join(outDir, 'study'), result.markdown, result.title, result.images);
   shared.perfDir = outDir;
   common.showMarkdown(path.join(outDir, 'study.md'));
   const bad = result.steps.filter((s) => !s.ok && !s.optional);
@@ -1007,10 +1062,32 @@ async function cmdPerfToTable(arg) {
   vscode.window.showInformationMessage(`${path.basename(out)}: ${t.rows} rows${t.left.length ? `; not in it (other kinds of modules): ${t.left.join(', ')}` : ''}. Change it (a spreadsheet opens it too) and make the platform again with "New Performance Platform from a Table…".`);
 }
 
+/** A sweep file or an evaluation study. */
+const isPerfFile = (textDoc) => !!(textDoc && textDoc.uri && textDoc.uri.scheme === 'file' && require('../lib/analysis/perffiles').kindOf(textDoc.fileName));
+
+/** The Problems panel for a sweep file or a study: names that its platform does not have, files that are not there. */
+function refreshPerfFileDiagnostics(textDoc) {
+  if (!isPerfFile(textDoc)) return;
+  const perffiles = require('../lib/analysis/perffiles');
+  const text = textDoc.getText();
+  let found;
+  try { found = perffiles.problems(textDoc.fileName, text, { catalog: catalogUi.catalog() }); } catch (e) { found = [{ message: e.message, severity: 'error', find: undefined }]; }
+  shared.diagnostics.set(textDoc.uri, found.map((p) => {
+    const at = perffiles.locate(text, p.find);
+    const d = new vscode.Diagnostic(new vscode.Range(at.line, at.start, at.line, at.end), p.message, p.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error);
+    d.source = 'VP Studio';
+    return d;
+  }));
+}
+
 const guarded = (fn, what) => (arg) => fn(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`${what}: ${e.message}`); });
 exports.cmdPerfSaveBaseline = guarded(cmdPerfSaveBaseline, 'Performance baseline');
 exports.cmdPerfCalibrate = guarded(cmdPerfCalibrate, 'Calibrate');
 exports.cmdPerfSensitivity = guarded(cmdPerfSensitivity, 'Sensitivity');
+exports.cmdPerfHistory = guarded(cmdPerfHistory, 'Performance history');
+exports.isPerfFile = isPerfFile;
+exports.refreshPerfFileDiagnostics = refreshPerfFileDiagnostics;
+exports.cmdPerfComparePlatforms = guarded(cmdPerfComparePlatforms, 'Compare two platforms');
 exports.cmdPerfStudy = guarded(cmdPerfStudy, 'Evaluation study');
 exports.cmdPerfNewStudy = guarded(cmdPerfNewStudy, 'Evaluation study');
 exports.cmdPerfWithTraffic = guarded(cmdPerfWithTraffic, 'Recorded traffic');

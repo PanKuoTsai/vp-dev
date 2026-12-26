@@ -2,6 +2,15 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.60（2026-12-26）
+
+### 新增
+
+- **兩個架構方案的比較**：`VP Studio: Compare Two Platforms…` 與 `vp-run --perf-compare-platforms A B`。選兩個平台檔（兩塊板子、兩種匯流排拓撲…），先列出結構上的差異：只有一邊有的模組、設定不同的參數與接線（同樣的修改合併成一列，匯流排的 QoS 逐項比），再各跑一次並列出結果的差異，寫成一份「A 與 B」的報告。
+- **報告裡的圖**：一次實驗、掃描、敏感度、不確定性、歷史與評估流程的報告現在帶圖：一筆存取的時間分段、掃描的折線、影響最大的參數、各 master 合格的比例、各指標相對現況的分布。圖是獨立的 SVG 檔（Markdown 預覽看得到），也內嵌進 HTML；HTML 仍是自足的一頁、沒有 script。
+- **執行歷史**：每次 Run Performance Experiment 把數字、誰合格、當時的平台記進平台旁的 `<名稱>.perf-history.jsonl`（設定 `vpStudio.perf.history`；命令列是 `vp-run --perf --history`，`--note` 加一句說明）。`VP Studio: Performance History`（`vp-run --perf-history`）寫出報告：各 master 頻寬與延遲的趨勢圖，以及每一次平台改了什麼、哪些數字跟著動。
+- 掃描檔與評估流程檔在編輯時即時檢查：模組、參數與指標的名稱對照它的平台，流程檔引用的掃描檔與基準線是否存在；寫錯就在「問題」面板指出位置，不必等到執行。評估流程檔有 JSON schema，編輯時有自動完成與欄位說明。
+
 ## 0.2.59（2026-12-26）
 
 ### 變更

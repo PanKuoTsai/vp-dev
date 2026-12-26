@@ -13,7 +13,7 @@ const DRAFT = 'http://json-schema.org/draft-07/schema#';
 test('schemas: all are JSON Schema draft-07, and package.json names each of them', () => {
   // One draft for all four: VS Code's JSON support and every validator read draft-07, and a tool
   // that checks platforms and sweeps together needs one validator, not two.
-  assert.deepStrictEqual(SCHEMAS, ['qbox-model.schema.json', 'qbox-platform.schema.json', 'qbox-registers.schema.json', 'vp-faults.schema.json', 'vp-perfsweep.schema.json']);
+  assert.deepStrictEqual(SCHEMAS, ['qbox-model.schema.json', 'qbox-platform.schema.json', 'qbox-registers.schema.json', 'vp-faults.schema.json', 'vp-perfstudy.schema.json', 'vp-perfsweep.schema.json']);
   const later = ['$defs', 'dependentRequired', 'dependentSchemas', 'prefixItems', 'unevaluatedProperties', 'unevaluatedItems', '$anchor', '$dynamicRef', '$recursiveRef', 'minContains', 'maxContains'];
   for (const f of SCHEMAS) {
     const s = read('schemas/' + f);

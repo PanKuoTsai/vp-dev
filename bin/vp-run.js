@@ -36,7 +36,9 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --perf-sensitivity [--percent N] [--params LIST] [--metrics LIST] [--out DIR] <platform.json>
        vp-run --perf-uncertainty [--runs N] [--percent P] [--range MODULE.PARAM=LOW..HIGH]... [--seed S] <platform.json>
        vp-run --perf-minimize MODULE.PARAM=LOW..HIGH[:STEP] [--perf-minimize ...] [--check COND] <platform.json>
+       vp-run --perf-history [--out STEM] <platform.json>
        vp-run --perf-compare BEFORE.json AFTER.json [--out STEM]
+       vp-run --perf-compare-platforms A.platform.json B.platform.json [--out STEM]
        vp-run --perf-report STATS.json|results.json [--out STEM]
        vp-run --perf-study STUDY.perfstudy.json [--out DIR] [--jobs N] [--junit FILE]
        vp-run --perf-with-traffic RECORDING --master NAME [--mips N] [--out DIR] <platform.json>
@@ -146,6 +148,12 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        with 1 when nothing in the range holds
   --check COND         for --perf-find, also required: METRIC>=NUMBER or METRIC<=NUMBER, e.g.
                        initiators.cpu.bandwidthMBps>=8000; repeatable
+  --history            with --perf: add the run to the platform's history (<name>.perf-history.jsonl
+                       next to it): its figures, who got what it needs, and the platform as it was;
+                       --note TEXT says what the run was for
+  --perf-history       write a platform's history as a report: how the figures moved from run to run
+                       and what changed in the platform each time: --out STEM.md, STEM.html (default:
+                       perf-results/<name>.history next to the platform)
   --baseline FILE      with --perf: check the run against a baseline; a figure that is worse than the
                        baseline by more than its tolerance, or a master that no longer gets what it
                        needs, exits with 1. With --strict a figure that is better fails too
@@ -179,6 +187,10 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
   --perf-compare A B   two statistics files side by side (B against A): what changed for every master,
                        bus and memory, as --out STEM.md and STEM.html (default: <A>-vs-<B>.compare
                        next to B). Exits with 1 when a master that met its needs in A does not in B
+  --perf-compare-platforms A B  two platforms side by side: what one has that the other has not, which
+                       parameters and connections differ, then both are run and their figures
+                       compared: --out STEM.md and STEM.html (default: perf-results/<A>-vs-<B>.platforms
+                       next to B). Exits with 1 when a master that gets what it needs in A does not in B
   --perf-report FILE   a run's statistics, or a sweep's results.json, as a report to pass on:
                        --out STEM.md and STEM.html (default: next to FILE)
   --perf-study FILE    run an evaluation study: a file that names a platform and the steps of its
@@ -229,6 +241,8 @@ function parseArgs(argv) {
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
     baseline: undefined, saveBaseline: undefined, strict: false, perfCalibrate: undefined, target: undefined, tolerance: undefined,
+    history: false, note: undefined, perfHistory: false,
+    comparePlatforms: undefined,
     perfStudy: undefined,
     withTraffic: undefined, master: undefined, mips: undefined, part: undefined,
     fromTable: undefined, toTable: false,
@@ -347,6 +361,9 @@ function parseArgs(argv) {
         try { o.checks.push(perflimit.parseCheck(need(i++, a))); } catch (e) { throw new UsageError(`--check: ${e.message}`); }
         break;
       case '--baseline': o.baseline = need(i++, a); break;
+      case '--history': o.history = true; break;
+      case '--note': o.note = need(i++, a); break;
+      case '--perf-history': o.perfHistory = true; break;
       case '--save-baseline': o.saveBaseline = need(i++, a); break;
       case '--strict': o.strict = true; break;
       case '--perf-calibrate':
@@ -371,6 +388,11 @@ function parseArgs(argv) {
       case '--from-table': o.fromTable = need(i++, a); break;
       case '--perf-with-traffic': o.withTraffic = need(i++, a); break;
       case '--perf-study': o.perfStudy = need(i++, a); break;
+      case '--perf-compare-platforms': {
+        const first = need(i++, a);
+        o.comparePlatforms = [first, need(i++, a)];
+        break;
+      }
       case '--master': o.master = need(i++, a); break;
       case '--part': {
         o.part = need(i++, a);
@@ -471,12 +493,17 @@ function parseArgs(argv) {
     if (o.platform) throw new UsageError('--perf-study takes the platform from the study file; give no platform file');
     return o;
   }
+  if (o.comparePlatforms) {
+    if (o.platform) throw new UsageError('--perf-compare-platforms takes its two platform files only');
+    return o;
+  }
   if (o.perfCompare || o.perfReport) {
     if (o.platform) throw new UsageError(`${o.perfCompare ? '--perf-compare' : '--perf-report'} takes no platform file`);
     return o;
   }
   if (o.checks.length && !o.perfFind && !o.perfMinimize.length) throw new UsageError('--check goes with --perf-find or --perf-minimize');
   if ((o.baseline || o.saveBaseline) && !o.perf) throw new UsageError('--baseline and --save-baseline go with --perf');
+  if ((o.history || o.note !== undefined) && !o.perf) throw new UsageError('--history and --note go with --perf');
   if (o.perfCalibrate && !o.target) throw new UsageError('--perf-calibrate needs --target METRIC=NUMBER, what was measured');
   if (o.target && !o.perfCalibrate) throw new UsageError('--target goes with --perf-calibrate');
   if (o.perfSweep) {
@@ -697,6 +724,10 @@ async function perfCmd(o, log) {
   const watts = perf.totalPower(r.stats);
   for (const mem of perf.summary(r.stats).memories) if (mem.powerNote) log(`${mem.label}: no power, ${mem.powerNote}`);
   if (watts) log(`DRAM power ${watts.mW.toFixed(0)} mW${watts.pJPerBit !== null ? `, ${watts.pJPerBit.toFixed(1)} pJ a bit moved` : ''}${watts.memories > 1 ? ` (${watts.memories} memories)` : ''}`);
+  if (o.history || o.note !== undefined) {
+    const rec = require('../lib/analysis/perfhistory').record(platformFile, r.stats, set.doc, core.modulesOf, { note: o.note });
+    log(rec.added ? `history: run ${rec.entries} added to ${rec.file}` : `history: the same platform and figures as run ${rec.entries}, not added again`);
+  }
   let off = false;
   if (o.saveBaseline || o.baseline) {
     const perfbaseline = require('../lib/analysis/perfbaseline');
@@ -809,7 +840,8 @@ async function perfSensitivityCmd(o, log) {
     for (const s of pa.surprises) log(`${s.pair.join(' with ')}: ${s.failed.join(', ')} ${s.verdict === 'together' ? 'fail only when both move' : 'hold again when both move'}`);
     text += '\n' + sens.pairsMarkdown(pa, { percent });
   }
-  const files = R.perfcompare.write(path.join(R.outDir, 'sensitivity'), text, 'Sensitivity');
+  const charted = require('../lib/analysis/perfsvg').withCharts('sensitivity', text, a, 'sensitivity');
+  const files = R.perfcompare.write(path.join(R.outDir, 'sensitivity'), charted.md, 'Sensitivity', charted.images);
   fs.writeFileSync(path.join(R.outDir, 'sensitivity.csv'), sens.csv(a));
   for (const f of a.flips) log(`${f.param}=${f.value}: ${f.failed.length ? `${f.failed.join(', ')} no longer pass` : ''}${f.failed.length && f.fixed.length ? '; ' : ''}${f.fixed.length ? `${f.fixed.join(', ')} now pass` : ''}`);
   for (const p of a.params.slice(0, 8)) log(`${p.param}: up to ${p.swing.toFixed(1)}%${p.metric ? ` of ${p.metric}` : ''}`);
@@ -829,6 +861,51 @@ function chosenParams(o, R, log, also = []) {
     chosen.push(c);
   }
   return chosen;
+}
+
+/** --perf-history: a platform's recorded runs as a report. */
+async function perfHistoryCmd(o, log) {
+  const hist = require('../lib/analysis/perfhistory');
+  const perfcompare = require('../lib/analysis/perfcompare');
+  const file = path.resolve(o.platform);
+  const entries = hist.read(hist.fileFor(file));
+  if (!entries.length) { log(`${path.basename(hist.fileFor(file))}: no run recorded yet (vp-run --perf --history, or Run Performance Experiment in VP Studio)`); return EXIT.SETUP; }
+  const name = path.basename(file, launch.SUFFIX);
+  const stem = o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : path.join(path.dirname(file), 'perf-results', `${name}.history`);
+  const rep = hist.report(entries, { name, prefix: path.basename(stem) });
+  const files = perfcompare.write(stem, rep.md, `Performance history of ${name}`, rep.images);
+  log(`${entries.length} runs; report: ${files.md}`);
+  return EXIT.PASS;
+}
+
+/** --perf-compare-platforms: two platforms, their differences and their figures. */
+async function comparePlatformsCmd(o, log) {
+  const pd = require('../lib/analysis/platformdiff');
+  const perfcompare = require('../lib/analysis/perfcompare');
+  const out = o.out;
+  const sides = [];
+  for (const f of o.comparePlatforms) {
+    // Each platform is set up as for --perf, its statistics going into the comparison's folder.
+    const side = Object.assign({}, o, { platform: f, out: undefined });
+    const R = perfRunner(side, log, 'compare', '');
+    if (typeof R === 'number') return R;
+    sides.push(R);
+  }
+  const [A, B] = sides;
+  const names = A.name === B.name ? [`${A.name} (first)`, `${B.name} (second)`] : [A.name, B.name];
+  const stem = out ? path.resolve(out).replace(/\.(md|html)$/, '') : path.join(path.dirname(B.platformFile), 'perf-results', `${perfcompare.slug(A.name)}-vs-${perfcompare.slug(B.name)}.platforms`);
+  const dir = `${stem}.runs`;
+  const d = pd.diff(A.set.doc, B.set.doc, core.modulesOf);
+  log(pd.describe(d, names));
+  const [ra, rb] = await Promise.all([A.run([], path.join(dir, 'a.json'), 'cmp-a'), B.run([], path.join(dir, 'b.json'), 'cmp-b')]);
+  if (!ra.stats) { log(`the run of ${names[0]} failed: ${ra.error}`); return EXIT.SIM; }
+  if (!rb.stats) { log(`the run of ${names[1]} failed: ${rb.error}`); return EXIT.SIM; }
+  const cmp = perfcompare.compare(ra.stats, rb.stats, { nameA: names[0], nameB: names[1] });
+  const md = perfcompare.compareMarkdown(cmp).replace(/^(# .*\n\n)/, `$1${pd.markdown(d, names)}\n## The figures\n\n`);
+  const files = perfcompare.write(stem, md, `${names[0]} and ${names[1]}`);
+  for (const h of cmp.highlights.slice(0, 8)) log(h);
+  log(`comparison: ${files.md}`);
+  return cmp.regressions.length ? EXIT.FAIL : EXIT.PASS;
 }
 
 /** --perf-study: the steps of an evaluation into one report. */
@@ -863,8 +940,7 @@ async function perfStudyCmd(o, log) {
     },
     onStep: (s) => { if (s.state !== 'running') log(`[${s.index + 1}/${s.total}] ${s.name}: ${s.state === 'ok' ? 'ok' : 'DOES NOT HOLD'}; ${s.headline}`); },
   });
-  fs.writeFileSync(path.join(R.outDir, 'study.md'), result.markdown);
-  fs.writeFileSync(path.join(R.outDir, 'study.html'), R.perfcompare.html(result.markdown, result.title, { images: result.images }));
+  R.perfcompare.write(path.join(R.outDir, 'study'), result.markdown, result.title, result.images);
   if (o.junit) {
     const cases = result.steps.map((s) => ({ name: s.name, ok: s.ok || s.optional, message: s.headline, seconds: s.seconds }));
     const x = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -951,7 +1027,8 @@ async function perfUncertaintyCmd(o, log) {
   }, R.sig);
   let a;
   try { a = unc.analyze(planned, results, o.sensMetrics); } catch (e) { log(e.message); return EXIT.SIM; }
-  const files = R.perfcompare.write(path.join(R.outDir, 'uncertainty'), unc.markdown(a, { name: path.basename(R.platformFile) }), 'Uncertainty');
+  const charted = require('../lib/analysis/perfsvg').withCharts('uncertainty', unc.markdown(a, { name: path.basename(R.platformFile) }), a, 'uncertainty');
+  const files = R.perfcompare.write(path.join(R.outDir, 'uncertainty'), charted.md, 'Uncertainty', charted.images);
   fs.writeFileSync(path.join(R.outDir, 'uncertainty.csv'), unc.csv(a));
   log(unc.describe(a));
   for (const b of a.blame.slice(0, 5)) log(`fails when ${b.param} is ${b.side} (on average at ${b.failing.toFixed(2)} of its range, ${b.passing.toFixed(2)} when it passes)`);
@@ -1654,7 +1731,7 @@ if (require.main === module) {
     process.exit(0);
   }
   const log = (s) => process.stderr.write(`vp-run: ${s}\n`);
-  const main = o.perfStudy ? perfStudyCmd(o, log) : o.fromTable ? fromTableCmd(o, log) : o.toTable ? toTableCmd(o, log) : o.architecture ? architectureCmd(o, log) : o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.perfUncertainty ? perfUncertaintyCmd(o, log) : o.perfMinimize.length ? perfMinimizeCmd(o, log) : o.withTraffic ? perfWithTrafficCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
+  const main = o.perfHistory ? perfHistoryCmd(o, log) : o.comparePlatforms ? comparePlatformsCmd(o, log) : o.perfStudy ? perfStudyCmd(o, log) : o.fromTable ? fromTableCmd(o, log) : o.toTable ? toTableCmd(o, log) : o.architecture ? architectureCmd(o, log) : o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.perfUncertainty ? perfUncertaintyCmd(o, log) : o.perfMinimize.length ? perfMinimizeCmd(o, log) : o.withTraffic ? perfWithTrafficCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
   main.then((code) => process.exit(code), (e) => {
     process.stderr.write(`vp-run: ${e.stack || e.message}\n`);
     process.exit(EXIT.SETUP);
@@ -1731,11 +1808,15 @@ async function perfReportCmd(o, log) {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (j && j.format === 'vp-perf-sweep') {
       const name = path.basename(path.dirname(file));
-      files = perfcompare.write(o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : path.join(path.dirname(file), 'report'), perfcompare.sweepMarkdown(j, { name }), name);
+      const stem = o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : path.join(path.dirname(file), 'report');
+      const c = require('../lib/analysis/perfsvg').withCharts('sweep', perfcompare.sweepMarkdown(j, { name }), j, path.basename(stem));
+      files = perfcompare.write(stem, c.md, name, c.images);
     } else {
       const one = perfcompare.load(file);
-      files = perfcompare.write(o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : file.replace(/\.perf\.json$|\.json$/, '') + '.report',
-        perfcompare.runMarkdown(perf.parseStats(JSON.stringify(j)), { name: one.name, created: fs.statSync(file).mtime.toISOString().replace(/\..*/, 'Z') }), one.name);
+      const stem = o.out ? path.resolve(o.out).replace(/\.(md|html)$/, '') : file.replace(/\.perf\.json$|\.json$/, '') + '.report';
+      const stats = perf.parseStats(JSON.stringify(j));
+      const c = require('../lib/analysis/perfsvg').withCharts('run', perfcompare.runMarkdown(stats, { name: one.name, created: fs.statSync(file).mtime.toISOString().replace(/\..*/, 'Z') }), stats, path.basename(stem));
+      files = perfcompare.write(stem, c.md, one.name, c.images);
     }
   } catch (e) {
     log(`${o.perfReport}: ${e.message}`);
@@ -1846,4 +1927,4 @@ async function busTraceCmd(o, log) {
   return EXIT.PASS;
 }
 
-module.exports = { perfStudyCmd, perfWithTrafficCmd, fromTableCmd, toTableCmd, architectureCmd, perfMinimizeCmd, perfUncertaintyCmd, perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+module.exports = { perfHistoryCmd, comparePlatformsCmd, perfStudyCmd, perfWithTrafficCmd, fromTableCmd, toTableCmd, architectureCmd, perfMinimizeCmd, perfUncertaintyCmd, perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };

@@ -63,6 +63,10 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   perfminimize.js            最省的合格組合：幾個參數依序降到仍然合格的最低值
   perfstudy.js               評估流程檔：依序執行各步驟，合併成一份報告
   perftraffic.js             錄到的軟體流量取代某個 master 的假設流量：準備重播檔、兩次執行的比較
+  platformdiff.js            兩個平台結構上的差異（模組、參數、接線、QoS）
+  perfsvg.js                 報告用的圖（獨立的 SVG：長條、分段長條、分布、折線），以及把圖放進報告的位置
+  perfhistory.js             平台的執行歷史：記錄、讀回、每次改了什麼與哪些數字動了
+  perffiles.js               掃描檔與評估流程檔的即時檢查：名稱對照平台
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境、兩個參數的格子）；函式的文字會嵌進頁面
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回

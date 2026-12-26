@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.59",
+  "version": "0.2.60",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
       { "fileMatch": "*.model.json", "url": "./schemas/qbox-model.schema.json" },
       { "fileMatch": "*.registers.json", "url": "./schemas/qbox-registers.schema.json" },
       { "fileMatch": "*.perfsweep.json", "url": "./schemas/vp-perfsweep.schema.json" },
+      { "fileMatch": "*.perfstudy.json", "url": "./schemas/vp-perfstudy.schema.json" },
       { "fileMatch": "*.faults.json", "url": "./schemas/vp-faults.schema.json" }
     ],
     "commands": [
@@ -53,6 +54,8 @@
       { "command": "vpStudio.perf.calibrate", "title": "Calibrate to a Measured Value…", "category": "VP Studio", "icon": "$(compass)" },
       { "command": "vpStudio.perf.saveBaseline", "title": "Save Performance Baseline", "category": "VP Studio", "icon": "$(pinned)" },
       { "command": "vpStudio.perf.compare", "title": "Compare Performance Results…", "category": "VP Studio", "icon": "$(diff)" },
+      { "command": "vpStudio.perf.comparePlatforms", "title": "Compare Two Platforms…", "category": "VP Studio", "icon": "$(git-compare)" },
+      { "command": "vpStudio.perf.history", "title": "Performance History", "category": "VP Studio", "icon": "$(history)" },
       { "command": "vpStudio.perf.report", "title": "Performance Report", "category": "VP Studio", "icon": "$(file-text)" },
       { "command": "vpStudio.perf.createExample", "title": "Create Performance Example", "category": "VP Studio", "icon": "$(beaker)" },
       { "command": "vpStudio.perf.study", "title": "Run Evaluation Study…", "category": "VP Studio", "icon": "$(checklist)" },
@@ -162,11 +165,13 @@
         { "command": "vpStudio.perf.newStudy", "group": "3_section@2" },
         { "command": "vpStudio.perf.open", "group": "3_section@3" },
         { "command": "vpStudio.perf.compare", "group": "3_section@4" },
-        { "command": "vpStudio.perf.report", "group": "3_section@5" },
-        { "command": "vpStudio.perf.saveBaseline", "group": "3_section@6" },
-        { "command": "vpStudio.perf.createExample", "group": "3_section@7" },
-        { "command": "vpStudio.perf.fromTable", "group": "3_section@8" },
-        { "command": "vpStudio.perf.toTable", "group": "3_section@9" },
+        { "command": "vpStudio.perf.comparePlatforms", "group": "3_section@5" },
+        { "command": "vpStudio.perf.history", "group": "3_section@6" },
+        { "command": "vpStudio.perf.report", "group": "3_section@7" },
+        { "command": "vpStudio.perf.saveBaseline", "group": "3_section@8" },
+        { "command": "vpStudio.perf.createExample", "group": "3_section@9" },
+        { "command": "vpStudio.perf.fromTable", "group": "3_section@10" },
+        { "command": "vpStudio.perf.toTable", "group": "3_section@11" },
         { "command": "vpStudio.axiTrace.convert", "group": "4_section@1" },
         { "command": "vpStudio.perf.withTraffic", "group": "4_section@2" }
       ],
@@ -459,6 +464,11 @@
           "default": 0,
           "minimum": 0,
           "description": "Runs of a performance sweep at the same time. 0: the sweep file's jobs, else half the CPUs (each run uses one)."
+        },
+        "vpStudio.perf.history": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add every Run Performance Experiment to the platform's history (<name>.perf-history.jsonl next to it): its figures, who got what it needs, and the platform as it was. A run with the same platform and figures as the one before is not added again."
         },
         "vpStudio.perf.baselineStrict": {
           "type": "boolean",

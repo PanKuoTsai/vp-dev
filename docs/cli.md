@@ -139,6 +139,21 @@ bin/vp-run --qbox ~/qbox --perf-sensitivity --pairs 4 soc.platform.json
 
 `--perf-sensitivity --pairs N` 在敏感度之後把影響最大的 N 個參數兩個一組一起調（每組四次執行），報告多一節「Parameters together」。
 
+方案比較與歷史：
+
+```sh
+bin/vp-run --qbox ~/qbox --perf-compare-platforms soc-ddr4.platform.json soc-lpddr4.platform.json
+bin/vp-run --qbox ~/qbox --perf --history --note "wider system bus" soc.platform.json
+bin/vp-run --perf-history soc.platform.json
+```
+
+`--perf-compare-platforms A B` 列出兩個平台結構上的差異，兩者各跑一次，再列出結果的差異（`--out STEM`，預設 B 旁的 `perf-results/<A>-vs-<B>.platforms.md`、`.html`）；A 合格而 B 不合格的 master 讓結束碼為 1。
+
+`--perf --history` 把這次執行記進平台旁的 `<名稱>.perf-history.jsonl`（數字、合格與否、當時的平台）；平台與數字都和上一筆相同時不重複記，除非給了 `--note`。`--perf-history` 把歷史寫成報告（預設 `perf-results/<名稱>.history.md`、`.html` 與兩張趨勢圖）。
+
+`--perf-report`、`--perf-sensitivity`、`--perf-uncertainty`、`--perf-study` 的報告現在都帶圖：SVG 檔寫在 Markdown 旁邊，HTML 把它們內嵌進去。
+
+
 
 
 

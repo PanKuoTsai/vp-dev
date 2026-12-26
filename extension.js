@@ -145,6 +145,8 @@ function activate(context) {
   reg('vpStudio.perf.fromTable', perfUi.cmdPerfFromTable);
   reg('vpStudio.perf.withTraffic', perfUi.cmdPerfWithTraffic);
   reg('vpStudio.perf.study', perfUi.cmdPerfStudy);
+  reg('vpStudio.perf.comparePlatforms', perfUi.cmdPerfComparePlatforms);
+  reg('vpStudio.perf.history', perfUi.cmdPerfHistory);
   reg('vpStudio.perf.newStudy', perfUi.cmdPerfNewStudy);
   reg('vpStudio.perf.toTable', perfUi.cmdPerfToTable);
   reg('vpStudio.perf.minimize', perfUi.cmdPerfMinimize);
@@ -177,7 +179,12 @@ function activate(context) {
   reg('vpStudio.addModule', (arg) => platformEdit.cmdAddModule(arg).catch((e) => vscode.window.showErrorMessage(`Could not add the module: ${e.message}`)));
 
   let timer;
+  let perfFileTimer;
   const changed = (textDoc) => {
+    // A sweep file or an evaluation study: its names are checked against its platform as it is written.
+    if (perfUi.isPerfFile(textDoc)) { clearTimeout(perfFileTimer); perfFileTimer = setTimeout(() => perfUi.refreshPerfFileDiagnostics(textDoc), 300); return; }
+    // A platform that sweeps or studies name may have just changed: check those that are open again.
+    if (common.isPlatform(textDoc)) setTimeout(() => vscode.workspace.textDocuments.filter(perfUi.isPerfFile).forEach(perfUi.refreshPerfFileDiagnostics), 600);
     if (!common.isPlatform(textDoc)) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -214,6 +221,7 @@ function activate(context) {
     }),
   );
   vscode.workspace.textDocuments.forEach(platformFiles.refreshDiagnostics);
+  vscode.workspace.textDocuments.forEach(perfUi.refreshPerfFileDiagnostics);
 }
 
 /** The Guest Processes view and the debug hooks it needs (G-06). */
