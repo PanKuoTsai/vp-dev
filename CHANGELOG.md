@@ -2,6 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.38（2026-12-26）
+
+### 變更
+
+- 釘選的 QBox 改為 `v7.4.5-vp11`（perf 1.10.0：接在記憶體前面的快取 `at_cache`、隨機流量的常用資料 `hot_bytes`／`hot_ratio`、範例 `platforms/perf/cache.platform.json`），元件目錄由它重新產生。0.2.37 的快取模型從這一版起不必另外建置 QBox 的開發分支。
+
 ## 0.2.37（2026-12-26）
 
 ### 新增

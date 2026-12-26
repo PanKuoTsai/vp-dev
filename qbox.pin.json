@@ -4,11 +4,11 @@
     "upstream": "https://github.com/qualcomm/qbox.git",
     "base": "v7.4.5",
     "branch": "vp-studio",
-    "tag": "v7.4.5-vp10",
-    "commit": "ccdaa42dda40d0ce9c14f7ecdfe41ce3ad40329d",
+    "tag": "v7.4.5-vp11",
+    "commit": "079c76ae77f1dd48a3a3a647484ca1fd5cadf99b",
     "repository": null,
     "note": "The VP Studio branch of QBox (upstream v7.4.5 plus VP Studio's commits: the MTTCG wake-up fix, the probes, debug_dap, perf, dramsys_ctrl and sim_agent components, the libqemu vmstate patch, the modeling guide and the example platforms) is not published yet. Set repository to its clone URL when the fork exists.",
-    "date": "2026-12-25"
+    "date": "2026-12-26"
   },
   "libqemu": {
     "tag": "libqemu-v11.0-v0.21",
