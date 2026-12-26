@@ -104,3 +104,23 @@ test('faults: the schema of the faults file takes the examples and refuses a wro
   assert.ok(!validate({ faults: [{ action: 'burn' }] }));
   assert.ok(!validate({ faults: [{ action: 'error', when: 1 }] }));
 });
+
+test('faults: a record carries the fault injected into it, into the CSV too, and both tables can show it', () => {
+  const recs = trace.decodeRecords({ points: ['uart_0.target_socket', 'uart_0.irq'], records: [
+    [1, 0.5, 0, 'W', '0x10000000', 4, '41000000', 1, 'cpu_0.mem', 3],
+    [2, 0.6, 0, 'R', '0x10000018', 4, '90000000', 1, 'cpu_0.mem', 0],
+    [3, 0.7, 1, 'S', '0x0', 1, '00', 1, '', 4],
+    [4, 0.8, 0, 'R', '0x10000018', 4, '90000000', 1, 'cpu_0.mem'], // an agent before 0.17.0: no tenth element
+  ] });
+  assert.deepStrictEqual(recs.map((r) => r.fault), [3, 0, 4, 0]);
+  const csv = trace.toCsv(recs).split('\n');
+  assert.ok(csv[0].endsWith(',initiator,fault'));
+  assert.ok(csv[1].endsWith(',cpu_0.mem,3'));
+  assert.ok(csv[2].endsWith(',cpu_0.mem,'));
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  // The panel and the Transactions tab: the tag, the filter and the count.
+  assert.ok(/pill fault/.test(read('media/trace.js')) && /pill fault/.test(read('media/platform.js')));
+  assert.ok(/<option value="F">with a fault<\/option>/.test(read('lib/webview/traceview.js')));
+  assert.ok(/id="st-f"/.test(read('lib/webview/traceview.js')));
+  assert.ok(/<option value="F">With a fault<\/option>/.test(read('lib/webview/view.js')));
+});

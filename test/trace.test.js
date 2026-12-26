@@ -43,13 +43,13 @@ test('trace records: decoded with point names, little-endian values, CSV', () =>
   // Agent 0.12.0 adds the initiator as a ninth element; older agents send eight.
   const res = { points: ['uart.target_socket'], records: [[7, 1.5, 0, 'R', '0x10000fe0', 4, '11000000', 1, 'cpu_3.mem'], [8, 1.6, 0, 'W', '0x10000000', 1, '41', -2]] };
   const r = trace.decodeRecords(res);
-  assert.deepStrictEqual(r[0], { seq: 7, time: 1.5, point: 'uart.target_socket', dir: 'R', address: '0x10000fe0', length: 4, data: '11000000', value: '0x11', status: 'OK', initiator: 'cpu_3.mem' });
+  assert.deepStrictEqual(r[0], { seq: 7, time: 1.5, point: 'uart.target_socket', dir: 'R', address: '0x10000fe0', length: 4, data: '11000000', value: '0x11', status: 'OK', initiator: 'cpu_3.mem', fault: 0 });
   assert.strictEqual(r[1].initiator, '');
   assert.deepStrictEqual([r[1].value, r[1].status], ['0x41', 'ADDRESS_ERROR']);
   assert.strictEqual(trace.leValue('00000000', 4), '0x0');
   assert.strictEqual(trace.leValue('0102030405060708090a', 10), null);
-  assert.strictEqual(trace.toCsv(r).split('\n')[0], 'seq,time_s,point,dir,address,length,value,data,status,initiator');
-  assert.strictEqual(trace.toCsv(r).split('\n')[1], '7,1.5,uart.target_socket,R,0x10000fe0,4,0x11,11000000,OK,cpu_3.mem');
+  assert.strictEqual(trace.toCsv(r).split('\n')[0], 'seq,time_s,point,dir,address,length,value,data,status,initiator,fault');
+  assert.strictEqual(trace.toCsv(r).split('\n')[1], '7,1.5,uart.target_socket,R,0x10000fe0,4,0x11,11000000,OK,cpu_3.mem,');
 });
 
 test('trace view renders with a nonce and escapes the title', () => {

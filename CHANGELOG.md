@@ -2,6 +2,12 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.44（2026-12-26）
+
+### 新增
+
+- 交易追蹤標出被注入故障的記錄：Transaction Trace 面板與平台檢視的 Transactions 分頁中，被故障作用到的存取（或訊號變化）在 Access 欄多一個「fault N」的標籤（N 是 Faults… 清單裡的故障編號），那一列左緣有一條色帶。Access 篩選多一個「with a fault」只看這些記錄；有這種記錄時，面板的摘要列多一格「With a fault」的筆數。匯出的 CSV 多一欄 `fault`。需要 sim agent 0.17.0。
+
 ## 0.2.43（2026-12-26）
 
 ### 變更

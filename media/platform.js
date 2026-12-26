@@ -162,7 +162,7 @@ function txDraw(arrived){const body=document.querySelector('.tx-rows');if(!body)
   else if(st&&st.connected&&!TX.all.length){empty.append('No accesses yet.');}
   const sel=document.querySelector('.tx-sel').checked&&S.module;const dir=document.querySelector('.tx-dir').value;
   const src=TX.frozen||TX.all;const rows=[];
-  for(let i=src.length-1;i>=0&&rows.length<TXSHOW;i--){const r=src[i];if(dir&&r.dir!==dir)continue;
+  for(let i=src.length-1;i>=0&&rows.length<TXSHOW;i--){const r=src[i];if(dir&&(dir==='F'?!r.fault:r.dir!==dir))continue;
     if(sel&&!under(txModule(r.point),S.module)&&!(r.initiator&&under(txIniBase(r.initiator),S.module)))continue;rows.push(r);}
   rows.reverse();
   document.querySelector('.tx-shown').textContent=src.length?(rows.length===TXSHOW?'newest '+TXSHOW+' shown':rows.length+' shown')+' of '+src.length+(TX.frozen?' · Follow off':''):'';
@@ -171,7 +171,8 @@ function txDraw(arrived){const body=document.querySelector('.tx-rows');if(!body)
     if(r.dir!=='S'){tr.tabIndex=0;tr.title='Hover to see the route, click to keep it';}
     const cell=(t,c)=>{const td=document.createElement('td');if(c)td.className=c;td.textContent=t;tr.append(td);return td;};
     cell(Number(r.time).toFixed(9),'num');cell(r.dir==='S'?'':r.initiator||'–','ini');cell(r.point,'');
-    const pill=document.createElement('span');pill.className='pill '+r.dir;pill.textContent=r.dir==='S'?(r.value==='1'?'signal ↑':'signal ↓'):r.dir==='W'?'write':'read';cell('','').append(pill);
+    const pill=document.createElement('span');pill.className='pill '+r.dir;pill.textContent=r.dir==='S'?(r.value==='1'?'signal ↑':'signal ↓'):r.dir==='W'?'write':'read';const ac=cell('','');ac.append(pill);
+    if(r.fault){const f=document.createElement('span');f.className='pill fault';f.textContent='fault '+r.fault;f.title='Fault '+r.fault+' was injected here (VP Studio: Faults…)';ac.append(f);tr.classList.add('faulted');}
     cell(r.address,'');cell(r.value||'','');frag.append(tr);}
   body.append(frag);
   if(arrived&&TX.follow&&!TX.frozen){const sc=document.querySelector('.tx-scroll');sc.scrollTop=sc.scrollHeight;}}

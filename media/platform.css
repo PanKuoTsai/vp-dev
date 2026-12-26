@@ -202,6 +202,8 @@ table.tx td{white-space:nowrap}table.tx td.ini{color:var(--vp-muted)}table.tx tr
 .pill.R{color:var(--vp-bus);background:color-mix(in srgb,var(--vp-bus) 14%,transparent)}
 .pill.W{color:var(--vp-memory);background:color-mix(in srgb,var(--vp-memory) 16%,transparent)}
 .pill.S{color:var(--vp-irq);background:color-mix(in srgb,var(--vp-irq) 15%,transparent)}
+.pill.fault{margin-left:5px;color:var(--vscode-editorWarning-foreground,#cca700);border:1px solid currentColor;padding:0 6px}
+table.tx tr.faulted td:first-child{box-shadow:inset 3px 0 0 var(--vscode-editorWarning-foreground,#cca700)}
 .tx-note{font-size:11.5px;margin:6px 0 0}
 .node rect.core{cursor:pointer}.node rect.core:hover,.node rect.core.on{fill:var(--rc)}
 .dock-h{font-size:12px;color:var(--vp-muted);font-weight:600;margin:4px 0 8px;letter-spacing:.02em}

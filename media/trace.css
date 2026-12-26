@@ -19,6 +19,9 @@ td.seq,td.bytes,td.st{color:var(--vp-muted)}
 .pill.R{color:var(--vp-bus);background:color-mix(in srgb,var(--vp-bus) 14%,transparent)}
 .pill.W{color:var(--vp-memory);background:color-mix(in srgb,var(--vp-memory) 16%,transparent)}
 .pill.S{color:var(--vp-irq);background:color-mix(in srgb,var(--vp-irq) 15%,transparent)}
+.pill.fault{margin-left:5px;color:var(--vscode-editorWarning-foreground,#cca700);border:1px solid currentColor;padding:0 6px}
+#rows tr.faulted td:first-child{box-shadow:inset 3px 0 0 var(--vscode-editorWarning-foreground,#cca700)}
+.stat-value.F{color:var(--vscode-editorWarning-foreground,#cca700)}.stat[hidden]{display:none}
 tr.err td{color:var(--vscode-errorForeground)}
 #rows tr.routable{cursor:pointer}#rows tr.routable:hover td{background:var(--vscode-list-hoverBackground)}#rows tr.sel td{background:color-mix(in srgb,var(--vp-route) 16%,transparent)}td.ini{color:var(--vp-muted)}
 tr.since td{background:color-mix(in srgb,var(--vp-memory) 12%,transparent)}tr.since td.seq{box-shadow:inset 3px 0 0 var(--vp-memory)}

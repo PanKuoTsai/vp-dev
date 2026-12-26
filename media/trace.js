@@ -15,7 +15,7 @@ function parseAddr(s) {
 }
 function matches(r, f) {
   if (f.point && r.point !== f.point) return false;
-  if (f.dir && r.dir !== f.dir) return false;
+  if (f.dir && (f.dir === 'F' ? !r.fault : r.dir !== f.dir)) return false; // F: only what a fault was injected into
   if (f.range) { if (r.dir === 'S') return false; const a = BigInt(r.address); const end = a + BigInt(Math.max(r.length, 1) - 1); if (end < f.range[0] || a > f.range[1]) return false; }
   return true;
 }
@@ -42,7 +42,7 @@ function draw() {
   const frag = document.createDocumentFragment();
   for (const r of hits) {
     const tr = document.createElement('tr');
-    tr.className = r.dir + (r.status !== 'OK' ? ' err' : '') + (hitSeq && r.seq === hitSeq ? ' hitrow' : '') + (r.dir !== 'S' ? ' routable' : '') + (r.seq === routeSeq ? ' sel' : '') + (r.seq > mark.from && r.seq <= mark.to ? ' since' : '');
+    tr.className = r.dir + (r.status !== 'OK' ? ' err' : '') + (r.fault ? ' faulted' : '') + (hitSeq && r.seq === hitSeq ? ' hitrow' : '') + (r.dir !== 'S' ? ' routable' : '') + (r.seq === routeSeq ? ' sel' : '') + (r.seq > mark.from && r.seq <= mark.to ? ' since' : '');
     if (r.seq > mark.from && r.seq <= mark.to) tr.title = 'Made since the previous stop';
     tr.dataset.seq = r.seq;
     if (r.dir !== 'S') { tr.tabIndex = 0; tr.title = 'Click to show the route of this access in the platform view'; }
@@ -50,7 +50,11 @@ function draw() {
     const cells = [[r.seq, 'num seq'], [r.time.toFixed(9), 'num'], [r.point, ''], [r.dir === 'S' ? '' : r.initiator || '–', 'ini'], [null, 'dir'], [r.address, ''], [r.dir === 'S' ? '' : r.length, 'num'], [r.value || '', ''], [r.dir === 'S' ? '' : r.data, 'bytes'], [r.status, r.status === 'OK' ? 'st' : '']];
     for (const [t, c] of cells) {
       const td = document.createElement('td'); if (c) td.className = c;
-      if (t === null) { const p = document.createElement('span'); p.className = 'pill ' + r.dir; p.textContent = access; td.appendChild(p); } else td.textContent = t;
+      if (t === null) {
+        const p = document.createElement('span'); p.className = 'pill ' + r.dir; p.textContent = access; td.appendChild(p);
+        // A fault was injected into this access (Faults…): its number, as the faults list has it.
+        if (r.fault) { const f = document.createElement('span'); f.className = 'pill fault'; f.textContent = 'fault ' + r.fault; f.title = 'Fault ' + r.fault + ' was injected into this ' + (r.dir === 'S' ? 'signal change' : 'access') + ' (VP Studio: Faults…)'; td.appendChild(f); }
+      } else td.textContent = t;
       tr.appendChild(td);
     }
     frag.appendChild(tr);
@@ -59,7 +63,9 @@ function draw() {
   $('empty').hidden = hits.length > 0;
   $('empty').textContent = src.length ? 'No access matches the filter.' : probesKnown && !probesOn ? 'No probe is recording. Choose… on the left turns probes on.' : 'No accesses yet.';
   let nr = 0, nw = 0, ns = 0;
-  for (const r of all) { if (r.dir === 'R') nr++; else if (r.dir === 'W') nw++; else ns++; }
+  let nf = 0;
+  for (const r of all) { if (r.dir === 'R') nr++; else if (r.dir === 'W') nw++; else ns++; if (r.fault) nf++; }
+  $('st-f').textContent = fmt(nf); $('st-f-cell').hidden = !nf;
   $('st-total').textContent = fmt(total);
   $('st-total-s').textContent = dropped ? fmt(dropped) + ' oldest dropped' : 'accesses';
   $('st-shown').textContent = fmt(hits.length);
