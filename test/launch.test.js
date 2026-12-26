@@ -179,7 +179,7 @@ test('launch: the agent\'s plugin options (profile, function trace, exceptions) 
   assert.strictEqual(all.exceptions, true);
   assert.strictEqual(all.error, null);
   // Nothing asked: nothing added.
-  assert.deepStrictEqual(plug('0.16.0', {}), { params: {}, overrides: [], exceptions: false, memtrace: false, error: null });
+  assert.deepStrictEqual(plug('0.16.0', {}), { params: {}, overrides: [], exceptions: false, memtrace: false, coverage: false, error: null });
   // Exceptions need agent 0.15.0; before 0.16.0 there is no plugin_qemu.
   assert.deepStrictEqual(plug('0.14.0', { exceptions: true }).params, {});
   assert.deepStrictEqual(plug('0.15.0', { exceptions: true }).params, { exceptions: true });

@@ -30,10 +30,15 @@ async function status() {
   return st;
 }
 
+/** A first level of that size for data and for code (sim agent 0.19.0; an older agent has no cache for code), and the shared last level. */
+function both(st, l1, llc) {
+  return st.l1iBytes !== undefined ? { l1Bytes: l1, l1iBytes: l1, llcBytes: llc } : { l1Bytes: l1, llcBytes: llc };
+}
+
 /** The caches to model: the ones in use, a preset or sizes typed in. Returns the geometry to set, {} to keep, undefined when cancelled. */
 async function pickCaches(st) {
   const now = `${memtraffic.size(st.l1Bytes)} + ${memtraffic.size(st.llcBytes)}`;
-  const preset = (l1, llc) => ({ custom: false, label: `${memtraffic.size(l1)} for each CPU, ${llc ? `${memtraffic.size(llc)} shared` : 'no shared cache'}`, geometry: { l1Bytes: l1, llcBytes: llc } });
+  const preset = (l1, llc) => ({ custom: false, label: `${memtraffic.size(l1)} for each CPU, ${llc ? `${memtraffic.size(llc)} shared` : 'no shared cache'}`, geometry: both(st, l1, llc) });
   const pick = await vscode.window.showQuickPick([
     { custom: false, label: `As now: ${memtraffic.describeGeometry(st)}`, geometry: {} },
     preset(32768, 524288), preset(32768, 1048576), preset(65536, 2097152), preset(65536, 4194304), preset(65536, 8388608), preset(32768, 0),
@@ -42,7 +47,7 @@ async function pickCaches(st) {
   if (!pick) return undefined;
   if (!pick.custom) return pick.geometry;
   const text = await vscode.window.showInputBox({
-    title: 'Memory traffic: cache sizes', prompt: 'First-level cache of each CPU, shared last-level cache; 0 for none. For example 64k,2M', value: now.replace(/ \+ /, ',').replace(/ /g, '').replace(/iB/g, ''),
+    title: 'Memory traffic: cache sizes', prompt: 'First-level cache of each CPU (for data, and as much for code), shared last-level cache; 0 for none. For example 64k,2M', value: now.replace(/ \+ /, ',').replace(/ /g, '').replace(/iB/g, ''),
     validateInput: (v) => {
       const p = v.split(',');
       if (p.length !== 2) return 'Two sizes, separated by a comma';
@@ -51,7 +56,7 @@ async function pickCaches(st) {
   });
   if (text === undefined) return undefined;
   const p = text.split(',');
-  return { l1Bytes: memtraffic.parseSize(p[0]), llcBytes: memtraffic.parseSize(p[1]) };
+  return both(st, memtraffic.parseSize(p[0]), memtraffic.parseSize(p[1]));
 }
 
 async function cmdRecord() {

@@ -1106,6 +1106,18 @@
             "description": "round_robin, priority (masters priority or traffic_gen qos, then round robin) or fcfs"
           },
           {
+            "name": "burst_boundary_bytes",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "An access is cut where it crosses a multiple of this (AXI: a burst does not cross 4096); 0: not cut"
+          },
+          {
+            "name": "burst_max_bytes",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "An access of more bytes than this goes as several bursts, each granted, moved and answered on its own (AXI4: at most 256 beats); 0: an access is one burst whatever its length"
+          },
+          {
             "name": "channels",
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "combined",
@@ -1142,6 +1154,12 @@
             "description": "Bytes that go to one target before the next takes over (interleave)"
           },
           {
+            "name": "interleave_split",
+            "type": "bool",
+            "default": false,
+            "description": "An access that runs past its interleave_bytes is cut there, and each part goes to the target that owns it; false: it goes whole to the target of its first byte"
+          },
+          {
             "name": "latency_cycles",
             "type": "unsigned int",
             "default": 2,
@@ -1152,6 +1170,12 @@
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "",
             "description": "QoS per master, e.g. \"display: priority=3 min_mbps=6000; cpu: max_mbps=8000 outstanding=8\" (keys priority, max_mbps, min_mbps, outstanding, window_ns; a master is a traffic_gen's module name or label)"
+          },
+          {
+            "name": "ordering",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "none",
+            "description": "none (a response leaves as soon as its channel is free) or id (the responses of one master, and with masters ids=N of each of its N ids, leave in the order of their requests, as AXI asks for one ID: a later response that is ready waits for the earlier one)"
           },
           {
             "name": "target_queue",
@@ -13715,6 +13739,18 @@
             "description": "Ways of the first-level cache"
           },
           {
+            "name": "memtrace_l1i_bytes",
+            "type": "unsigned long",
+            "default": 32768,
+            "description": "First-level instruction cache of each vCPU; 0: the instructions the guest executes are not modelled"
+          },
+          {
+            "name": "memtrace_l1i_ways",
+            "type": "unsigned int",
+            "default": 4,
+            "description": "Ways of the instruction cache"
+          },
+          {
             "name": "memtrace_line_bytes",
             "type": "unsigned int",
             "default": 64,
@@ -25760,6 +25796,114 @@
             "type": "unsigned int",
             "default": 0,
             "description": ""
+          }
+        ],
+        "subModules": []
+      }
+    },
+    "stub_copy": {
+      "library": "stub_copy.so",
+      "isContainer": false,
+      "source": "systemc-components/stub_copy/src/stub_copy.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "stub_copy",
+        "ports": [
+          {
+            "name": "initiator_socket",
+            "kind": "tlm_initiator",
+            "busWidth": 32,
+            "cppType": "tlm_utils::simple_initiator_socket<stub_copy, 32u, tlm::tlm_base_protocol_types>"
+          },
+          {
+            "name": "start",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "done",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "error",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          }
+        ],
+        "params": [
+          {
+            "name": "bytes",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Number of bytes, when bytes_reg is not given"
+          },
+          {
+            "name": "bytes_reg",
+            "type": "unsigned long",
+            "default": 18446744073709552000,
+            "description": "Address of the 32-bit register that holds the number of bytes"
+          },
+          {
+            "name": "chunk_bytes",
+            "type": "unsigned int",
+            "default": 4096,
+            "description": "Bytes moved by one read and one write"
+          },
+          {
+            "name": "dst",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Destination address, when dst_reg is not given"
+          },
+          {
+            "name": "dst_hi_reg",
+            "type": "unsigned long",
+            "default": 18446744073709552000,
+            "description": "Address of the register with the upper 32 bits of the destination address"
+          },
+          {
+            "name": "dst_reg",
+            "type": "unsigned long",
+            "default": 18446744073709552000,
+            "description": "Address of the 32-bit register that holds the destination address"
+          },
+          {
+            "name": "max_bytes",
+            "type": "unsigned long",
+            "default": 1073741824,
+            "description": "A transfer of more bytes than this is refused (an error)"
+          },
+          {
+            "name": "mbps",
+            "type": "double",
+            "default": 0,
+            "description": "Speed of the transfer in MB/s (10^6 bytes a second); 0: it takes no time"
+          },
+          {
+            "name": "setup_ns",
+            "type": "double",
+            "default": 0,
+            "description": "Time from the start to the first byte"
+          },
+          {
+            "name": "src",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Source address, when src_reg is not given"
+          },
+          {
+            "name": "src_hi_reg",
+            "type": "unsigned long",
+            "default": 18446744073709552000,
+            "description": "Address of the register with the upper 32 bits of the source address"
+          },
+          {
+            "name": "src_reg",
+            "type": "unsigned long",
+            "default": 18446744073709552000,
+            "description": "Address of the 32-bit register that holds the source address"
           }
         ],
         "subModules": []

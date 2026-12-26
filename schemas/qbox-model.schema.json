@@ -196,6 +196,36 @@
           }
         }
       }
+    },
+    "bus": {
+      "type": "boolean",
+      "description": "Give the model an initiator socket named bus, for accesses of its own (a DMA engine): bus_read, bus_write and bus_copy in the generated class. Bind it to a router in the platform."
+    },
+    "timers": {
+      "type": "array",
+      "description": "Delays the behaviour can start: start_<name>(delay) or start_<name>_ns(ns) has on_<name>() called that much simulated time later; cancel_<name>() stops it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/definitions/ident"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "starter": {
+      "enum": [
+        "dma",
+        "timer"
+      ],
+      "description": "Set by New Model…: the behaviour written into <name>.h the first time the code is generated (a DMA engine or a countdown timer). No effect once that file exists."
     }
   }
 }

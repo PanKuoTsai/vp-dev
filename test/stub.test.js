@@ -102,7 +102,7 @@ test('stub: what is wrong with a stub is said before the simulator starts', () =
   has((m) => { m.stub.registers[2].reactions[0].on = 'read'; }, /"on" must be one of pre_read, pre_write, post_read, post_write/);
   has((m) => { m.stub.registers[1].reactions[1].if = '0x1'; }, /same "on" and "if"/);
   has((m) => { m.stub.atStart[0] = { write: '0x0' }; }, /atStart\[0\]: "data" must be a 32-bit number/);
-  has((m) => { m.stub.atStart[0] = { write: '0x0', data: 1, signal: 'x', level: true }; }, /an action is either \{write, data\} or \{signal, level\}/);
+  has((m) => { m.stub.atStart[0] = { write: '0x0', data: 1, signal: 'x', level: true }; }, /an action is one of \{write, data\}, \{signal, level\} and \{copy\}/);
   has((m) => { delete m.ports.initiator_socket; }, /writes to memory, but the stub's initiator_socket is not bound/);
   has((m) => { delete m.ports.kick; }, /drives the signal kick, but no port kick binds it/);
   has((m) => { m.ports.irq = { bind: 'listener.go' }; }, /port irq is not a port of the stub/);
@@ -162,4 +162,71 @@ test('stub: the platform schema takes a stub', () => {
   const bad2 = doc();
   bad2.modules.dev.stub.atStart[0].value = 1;
   assert.ok(!validate(bad2));
+});
+
+// ---- movers: a stub that copies memory (stub_copy)
+const dmaDoc = () => ({
+  schemaVersion: '0.2',
+  name: 'dma',
+  modules: {
+    router: { type: 'router' },
+    ddr: { type: 'gs_memory', ports: { target_socket: { address: '0x40000000', size: '0x10000000', bind: 'router.initiator_socket' } } },
+    dma: {
+      type: 'generic_lua_model',
+      ports: { target_socket: { address: '0x09040000', size: '0x1000', bind: 'router.initiator_socket' }, initiator_socket: { bind: 'router.target_socket' } },
+      stub: {
+        registers: [
+          { name: 'src', address: '0x0' }, { name: 'src_hi', address: '0x14' }, { name: 'dst', address: '0x4' }, { name: 'len', address: '0x8' },
+          { name: 'ctrl', address: '0xc', reactions: [{ on: 'post_write', if: '0x1', then: [{ copy: 'xfer', afterNs: 5 }] }] },
+          { name: 'status', address: '0x10' },
+        ],
+        movers: [{ name: 'xfer', from: 'src', fromHigh: 'src_hi', to: 'dst', bytes: 'len', mbps: 100, onDone: [{ write: '0x09040010', data: '0x1' }] }],
+      },
+    },
+  },
+});
+
+test('stub: a mover becomes a stub_copy module wired to the stub with signals', () => {
+  const d = dmaDoc();
+  assert.deepStrictEqual(core.analyze(d).problems, []);
+  const lua = core.generate(d);
+  // the action raises the start signal, and lowers it again
+  assert.ok(lua.includes('{ name = "vp_copy_xfer", output = true, after_ns = 5 }, { name = "vp_copy_xfer", output = false, after_ns = 6 }'), lua);
+  assert.ok(lua.includes('vp_copy_xfer = {bind = "&platform.vp_stub_copy_dma_xfer.start"};'));
+  // onDone hangs on the mover's done signal; no onError, so no error signal
+  assert.ok(lua.includes('{ name = "vp_copied_xfer", on_true = { { address = 0x09040010, data = 0x1 } } };'));
+  assert.ok(!lua.includes('vp_copy_failed_xfer'));
+  // the mover reads the stub's registers at their addresses on the bus
+  assert.ok(lua.includes('platform["vp_stub_copy_dma_xfer"] = { moduletype = "stub_copy"; src_reg = 0x9040000; src_hi_reg = 0x9040014; dst_reg = 0x9040004; bytes_reg = 0x9040008; mbps = 100; '
+    + 'initiator_socket = {bind = "&router.target_socket"}; done = {bind = "&dma.vp_copied_xfer"} }'), lua.split('\n').filter((l) => /stub_copy/.test(l)).join('\n'));
+  assert.strictEqual(stub.hasMovers(core.modulesOf(d)), true);
+  assert.ok(stub.summary(d.modules.dma).some((r) => r.kind === 'mover' && /copies len bytes from src to dst at 100 MB\/s\. when done: write 0x1 to 0x09040010/.test(r.text)));
+  // numbers instead of registers, and a stub inside a subsystem
+  const s = { schemaVersion: '0.2', name: 's', modules: { router: d.modules.router, io: { type: 'Container', modules: { dma: d.modules.dma } } } };
+  s.modules.io.modules.dma.stub.movers[0] = { name: 'xfer', from: '0x40000000', to: '0x40100000', bytes: 4096 };
+  s.modules.io.modules.dma.ports.initiator_socket.bind = 'router.target_socket';
+  const l2 = core.generate(s);
+  assert.ok(l2.includes('platform["vp_stub_copy_io_dma_xfer"] = { moduletype = "stub_copy"; src = 0x40000000; dst = 0x40100000; bytes = 0x1000; initiator_socket = {bind = "&router.target_socket"} }'), l2.split('\n').filter((l) => /stub_copy/.test(l)).join('\n'));
+  assert.ok(l2.includes('vp_copy_xfer = {bind = "&platform.vp_stub_copy_io_dma_xfer.start"};'));
+});
+
+test('stub: mistakes in movers are reported', () => {
+  const problems = (change) => { const d = dmaDoc(); change(d.modules.dma); return core.analyze(d).problems.map((p) => p.message); };
+  const has = (list, re) => assert.ok(list.some((m) => re.test(m)), `${re} not in\n${list.join('\n')}`);
+  has(problems((m) => { m.stub.movers[0].from = 'nothing'; }), /"from" is neither a number nor a register/);
+  has(problems((m) => { m.stub.movers[0].toHigh = 'len'; m.stub.movers[0].to = '0x1000'; }), /"toHigh" only makes sense when "to" is a register/);
+  has(problems((m) => { m.stub.registers[4].reactions[0].then[0].copy = 'other'; }), /the stub has no mover "other"/);
+  has(problems((m) => { m.stub.registers[4].reactions[0].then[0].copy = 'other'; }), /mover xfer is never started/);
+  has(problems((m) => { delete m.ports.initiator_socket; }), /initiator_socket is not bound to a router/);
+  has(problems((m) => { delete m.stub.movers[0].onDone; }), /has no onDone/);
+  has(problems((m) => { m.stub.movers[0].mbps = -1; }), /mbps must be a number, 0 or more/);
+  has(problems((m) => { m.stub.movers.push({ name: 'xfer', from: 0, to: 0, bytes: 0 }); }), /two movers are named xfer/);
+  has(problems((m) => { m.stub.signals = [{ name: 'vp_copied_x', onTrue: [{ write: '0x0', data: 0 }] }]; }), /names that begin with vp_copy_ and vp_copied_ are the mover's/);
+});
+
+test('stub: a platform with movers needs stub_copy.so in the QBox build', () => {
+  const launch = require('../lib/sim/launch');
+  assert.ok(/stub_copy\.so/.test(launch.missingQboxLibrary(dmaDoc(), '/q/build', () => false)));
+  assert.strictEqual(launch.missingQboxLibrary(dmaDoc(), '/q/build', (f) => f === '/q/build/stub_copy.so'), '');
+  assert.strictEqual(launch.missingQboxLibrary(doc(), '/q/build', () => false), '');
 });

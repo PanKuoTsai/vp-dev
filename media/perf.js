@@ -264,12 +264,14 @@
     // A crossbar has a channel per target and per initiator: its row shows the busiest, the channels follow.
     const brows = [];
     const inter = [];
+    const bursts = [];
     for (const b of s.buses) {
       // ... and with AXI channels each has a read and a write lane.
       const axi = b.channelMode === 'axi';
       const xb = b.topology === 'crossbar' || axi;
-      brows.push({ cells: [b.label, (b.topology === 'crossbar' ? 'crossbar' : 'shared') + (axi ? ', AXI' : ''), pct(b.requestUtilization), pct(b.responseUtilization)] });
+      brows.push({ cells: [b.label, (b.topology === 'crossbar' ? 'crossbar' : 'shared') + (axi ? ', AXI' : '') + (b.ordering === 'id' ? ', in order by id' : ''), pct(b.requestUtilization), pct(b.responseUtilization)] });
       if (b.interleave) inter.push(b.label + ': ' + b.interleave);
+      if (b.bursts) bursts.push(b.label + ': ' + b.bursts);
       if (!xb) continue;
       const rq = Object.entries(b.channels.request), rs = Object.entries(b.channels.response);
       for (let i = 0; i < Math.max(rq.length, rs.length); i++) {
@@ -279,12 +281,17 @@
     }
     right.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Bus' }, { t: 'Topology' }, { t: 'Request channel', num: 1 }, { t: 'Response channel', num: 1 }], brows, { label: 'Buses' }));
     for (const text of inter) right.appendChild(el('p', { class: 'note setup' }, 'Interleaved: ' + text));
+    for (const text of bursts) right.appendChild(el('p', { class: 'note setup' }, 'Bursts: ' + text));
     body.appendChild(two);
 
     // Per master on each bus: the QoS settings (at_bus masters) and what they did.
     // Accesses answered with an error (perf 1.3.0 counts them apart) moved no data: a column only when there are some.
     const anyMasterFailed = s.buses.some((b) => (b.masters || []).some((m) => m.failed > 0));
     const mf = (v) => (anyMasterFailed ? [v] : []);
+    // Accesses cut into bursts, and responses held for their order (perf 1.11.0): columns only when a bus does that.
+    const anyCut = s.buses.some((b) => (b.masters || []).some((m) => m.pieces > 0));
+    const anyOrder = s.buses.some((b) => b.ordering === 'id');
+    const extra = (m) => [...(anyCut ? [m && m.split ? (m.pieces / m.split).toFixed(1) : '–'] : []), ...(anyOrder ? [m ? full(m.orderHeld) : '–', m && m.orderHeld ? full(m.orderWaitNs) : '–'] : [])];
     const mrows = [];
     let anyQos = false;
     for (const b of s.buses) {
@@ -292,11 +299,11 @@
         for (const m of b.masters) {
           anyQos = anyQos || !!m.qos;
           mrows.push({ cls: m.failed > 0 ? 'fail' : '', cells: [b.label, m.label, m.qos || '–', ...mf(full(m.failed || 0)), full(m.bandwidthMBps), full(m.waitP99), full(m.responseWaitP99),
-            m.grants ? pct(m.urgentGrants / m.grants) : '–', full(m.limitedGrants)] });
+            m.grants ? pct(m.urgentGrants / m.grants) : '–', full(m.limitedGrants), ...extra(m)] });
         }
       } else {
         // Statistics from perf 1.0.0: only the arbitration wait.
-        for (const [who, w] of Object.entries(b.waitNs)) mrows.push({ cells: [b.label, who, '–', ...mf('–'), '–', full(w.p99), '–', '–', '–'] });
+        for (const [who, w] of Object.entries(b.waitNs)) mrows.push({ cells: [b.label, who, '–', ...mf('–'), '–', full(w.p99), '–', '–', '–', ...extra(null)] });
       }
     }
     body.appendChild(el('h2', {}, 'Masters on each bus'));
@@ -306,7 +313,8 @@
     // A long table: it scrolls in its own box, so its header can stay in view without covering a row.
     const wrap = body.appendChild(el('div', { class: 'hscroll vscroll', tabindex: '0' }));
     wrap.appendChild(table([{ t: 'Bus' }, { t: 'Master' }, { t: 'QoS' }, ...(anyMasterFailed ? [{ t: 'Failed', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Req. wait p99 ns', num: 1 },
-      { t: 'Resp. wait p99 ns', num: 1 }, { t: 'Reserved share', num: 1 }, { t: 'Held by limit', num: 1 }], mrows, { label: 'Masters on each bus' }));
+      { t: 'Resp. wait p99 ns', num: 1 }, { t: 'Reserved share', num: 1 }, { t: 'Held by limit', num: 1 },
+      ...(anyCut ? [{ t: 'Bursts an access', num: 1 }] : []), ...(anyOrder ? [{ t: 'Held for order', num: 1 }, { t: 'Order wait ns', num: 1 }] : [])], mrows, { label: 'Masters on each bus' }));
   }
 
   /** Columns per latency bucket (1-2-5 edges), one hue: the count is a magnitude. */

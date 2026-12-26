@@ -78,6 +78,12 @@ async function cmdNewModel() {
   });
   if (!name) return;
   const n = name.trim();
+  const kind = await vscode.window.showQuickPick([
+    { label: 'Registers only', description: 'a register map to add behaviour to', starter: '' },
+    { label: 'DMA engine', description: 'copies memory through its own bus socket; works as generated', starter: 'dma' },
+    { label: 'Timer', description: 'counts down and raises an interrupt; works as generated', starter: 'timer' },
+  ], { title: `New Model ${n}: what to start from` });
+  if (!kind) return;
   const cat = catalogUi.catalog();
   if (cat && cat.modules && cat.modules[n] && !cat.modules[n].model) {
     vscode.window.showErrorMessage(`${n} is already a QBox module type; choose another name.`);
@@ -92,8 +98,8 @@ async function cmdNewModel() {
   const spec = path.join(dir.fsPath, n + MODEL_SUFFIX);
   if (fs.existsSync(spec)) { vscode.window.showErrorMessage(`${vscode.workspace.asRelativePath(spec)} already exists.`); return; }
   await fs.promises.mkdir(dir.fsPath, { recursive: true });
-  await fs.promises.writeFile(spec, JSON.stringify(modelgen.template(n), null, 2) + '\n', 'utf8');
-  models.writeFiles(spec, modelgen.template(n));
+  await fs.promises.writeFile(spec, JSON.stringify(modelgen.template(n, kind.starter || undefined), null, 2) + '\n', 'utf8');
+  models.writeFiles(spec, modelgen.template(n, kind.starter || undefined));
   await vscode.window.showTextDocument(vscode.Uri.file(spec), { preview: false });
   vscode.window.showTextDocument(vscode.Uri.file(path.join(dir.fsPath, 'include', n + '.h')), { preview: false, viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
   vscode.window.showInformationMessage(`Created model ${n}. Edit the registers, parameters and ports in ${n}.model.json (saving regenerates ${n}_regs.h), add behaviour in ${n}.h, then run "Build Model".`, 'Build Model')

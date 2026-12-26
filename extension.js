@@ -28,6 +28,7 @@ const traceUi = require('./src/traceUi');
 const faultsUi = require('./src/faultsUi');
 const ftraceUi = require('./src/ftraceUi');
 const memTrafficUi = require('./src/memTrafficUi');
+const coverageUi = require('./src/coverageUi');
 const profileUi = require('./src/profileUi');
 const registersUi = require('./src/registersUi');
 const linuxUi = require('./src/linuxUi');
@@ -93,6 +94,9 @@ function activate(context) {
   reg('vpStudio.memTraffic.record', memTrafficUi.cmdRecord);
   reg('vpStudio.memTraffic.save', memTrafficUi.cmdSave);
   reg('vpStudio.memTraffic.convert', memTrafficUi.cmdConvert);
+  reg('vpStudio.coverage.record', coverageUi.cmdRecord);
+  reg('vpStudio.coverage.save', coverageUi.cmdSave);
+  reg('vpStudio.coverage.report', coverageUi.cmdReport);
   reg('vpStudio.showProfile', () => { profileUi.showProfilePanel(shared.profileState.uri || shared.runningPlatform, false); profileUi.profileConnected(); });
   reg('vpStudio.setRegister', registersUi.cmdSetRegister);
   reg('vpStudio.readRegister', registersUi.cmdReadRegister);

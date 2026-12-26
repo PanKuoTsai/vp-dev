@@ -34,6 +34,7 @@ const traceUi = require('./traceUi');
 const crossUi = require('./crossUi');
 const ftraceUi = require('./ftraceUi');
 const memTrafficUi = require('./memTrafficUi');
+const coverageUi = require('./coverageUi');
 const profileUi = require('./profileUi');
 const menuUi = require('./menuUi');
 
@@ -89,7 +90,8 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   // exception recording (launch.pluginOptions).
   const plug = launch.pluginOptions(platform.data, agentVersion,
     { profile: !!opts.profile, ftrace: !!opts.ftrace, exceptions: excUi.wanted(agentVersion, pin.versionAtLeast), ftraceBuffer: c.get('ftrace.bufferPerCpu'),
-      memtrace: c.get('memTraffic.model') === false ? null : memtraffic.agentParams({}, c.get('memTraffic.buffer')) },
+      memtrace: c.get('memTraffic.model') === false ? null : memtraffic.agentParams({}, c.get('memTraffic.buffer')),
+      coverage: c.get('coverage.ready') !== false },
     pin.versionAtLeast);
   if (plug.error) {
     if (/0\.16\.0/.test(plug.error)) agentUi.rebuildAgent(`${plug.error}.`);
@@ -401,6 +403,8 @@ async function startOnce(arg, debug, traceIds, opts) {
   } catch (e) {
     vscode.window.showWarningMessage(`VP Studio: could not check the UART console ports (${e.message}).`);
   }
+  const lacking = launch.missingQboxLibrary(platform.data, path.dirname(exePath));
+  if (lacking) { vscode.window.showErrorMessage(`${lacking}.`); return; }
   const agentLib = agentUi.simAgentLibrary({ exePath });
   let agentPort;
   if ((opts.profile || opts.ftrace || opts.openocd) && !agentLib) {
@@ -518,7 +522,7 @@ function onShellExecutionEnd(e) {
 function setRunning(running, detail) {
   shared.simRunning = !!running;
   menuUi.setCtx('vpStudio.running', running);
-  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); memTrafficUi.simulationStopped(); }
+  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); memTrafficUi.simulationStopped(); coverageUi.simulationStopped(); }
   shared.statusItem.text = running ? `$(debug-stop) VP running${detail ? ' (' + detail + ')' : ''}` : '$(play) VP';
   shared.statusItem.tooltip = running ? 'Stop the simulation' : 'Start the simulation';
   shared.statusItem.command = running ? 'vpStudio.stop' : 'vpStudio.start';

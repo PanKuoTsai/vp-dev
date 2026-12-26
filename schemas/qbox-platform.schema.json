@@ -357,8 +357,27 @@
       }
     },
     "stubAction": {
-      "description": "What a stub does: write a 32-bit word to an address (through its initiator_socket), or drive one of its signals.",
+      "description": "What a stub does: write a 32-bit word to an address (through its initiator_socket), drive one of its signals, or start one of its movers.",
       "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "copy"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "copy": {
+              "description": "The name of the mover to start (see \"movers\").",
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "afterNs": {
+              "description": "Nanoseconds to wait first. Default 0.",
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
         {
           "type": "object",
           "required": [
@@ -578,6 +597,75 @@
                     }
                   },
                   "onFalse": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/stubAction"
+                    }
+                  }
+                }
+              }
+            },
+            "movers": {
+              "description": "Block movers: each copies a block of memory when an action {\"copy\": name} starts it, as a DMA engine does. Needs stub_copy of QBox's VP Studio branch, and the stub's initiator_socket bound to a router.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "from",
+                  "to",
+                  "bytes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  },
+                  "from": {
+                    "description": "Where the bytes come from: an address, or the name of a register of the stub that holds it when the copy starts.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "to": {
+                    "description": "Where the bytes go: an address, or the name of a register of the stub.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "bytes": {
+                    "description": "How many bytes: a number, or the name of a register of the stub.",
+                    "$ref": "#/definitions/integer"
+                  },
+                  "fromHigh": {
+                    "description": "The register with the upper 32 bits of the source address, when \"from\" is a register.",
+                    "type": "string"
+                  },
+                  "toHigh": {
+                    "description": "The register with the upper 32 bits of the destination address, when \"to\" is a register.",
+                    "type": "string"
+                  },
+                  "mbps": {
+                    "description": "Speed in MB/s (10^6 bytes a second). Default 0: the copy takes no simulated time.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "setupNs": {
+                    "description": "Nanoseconds from the start to the first byte. Default 0.",
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "chunkBytes": {
+                    "description": "Bytes moved by one read and one write. Default 4096.",
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "onDone": {
+                    "description": "Actions when the copy has finished.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/stubAction"
+                    }
+                  },
+                  "onError": {
+                    "description": "Actions when the copy could not be made (an access failed).",
                     "type": "array",
                     "items": {
                       "$ref": "#/definitions/stubAction"

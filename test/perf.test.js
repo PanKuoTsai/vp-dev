@@ -153,7 +153,7 @@ test('perf: at_bus QoS per master (masters): parsing, checks, sweeps and statist
     { name: 'cpu@ddr0', settings: { max_mbps: 8000, outstanding: 8 } }]);
   assert.strictEqual(qos.formatMasters(p.entries), 'display: priority=3 min_mbps=6000; cpu@ddr0: max_mbps=8000 outstanding=8');
   assert.deepStrictEqual(qos.parseMasters('a: speed=1; b min=2; c: max_mbps=x; d: outstanding=-1').errors, [
-    'a: unknown key speed (priority, max_mbps, min_mbps, outstanding, window_ns)', '"b min=2" is not <master>: key=value ...',
+    'a: unknown key speed (priority, max_mbps, min_mbps, outstanding, window_ns, ids)', '"b min=2" is not <master>: key=value ...',
     'c: max_mbps needs a number, got "x"', 'd: outstanding cannot be negative']);
   assert.strictEqual(qos.setMaster('display: priority=3', 'display', 'min_mbps', 6000), 'display: priority=3 min_mbps=6000');
   assert.strictEqual(qos.setMaster('display: priority=3', 'cpu', 'max_mbps', '7000'), 'display: priority=3; cpu: max_mbps=7000');
@@ -178,7 +178,7 @@ test('perf: at_bus QoS per master (masters): parsing, checks, sweeps and statist
   const bad = JSON.parse(JSON.stringify(doc));
   bad.modules.mau0.params = { masters: 'display: priority=2 bogus=1; dma: max_mbps=1; cpu_ddr0: outstanding=4; cpu@ddr0: priority=1' };
   assert.deepStrictEqual(core.analyze(bad).problems.map((x) => `${x.severity} ${x.module}: ${x.message}`), [
-    'error mau0: mau0.masters: display: unknown key bogus (priority, max_mbps, min_mbps, outstanding, window_ns)',
+    'error mau0: mau0.masters: display: unknown key bogus (priority, max_mbps, min_mbps, outstanding, window_ns, ids)',
     'warning mau0: mau0.masters: display has a priority, which is used only with "arbitration": "priority"',
     'warning mau0: mau0.masters: dma is not a traffic_gen whose accesses reach mau0 (display, cpu_ddr0); its settings are not used',
     'warning mau0: mau0.masters: cpu@ddr0 has a priority, which is used only with "arbitration": "priority"',
@@ -202,7 +202,7 @@ test('perf: at_bus QoS per master (masters): parsing, checks, sweeps and statist
   const stats = { format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 1000, initiators: [], memories: [], buses: [{
     name: 'platform.mau0', requestUtilization: 0.4, responseUtilization: 0.97, waitNs: { display: { count: 2, mean: 1, p99: 3 } },
     masters: { display: { bytes: 128, bandwidthMBps: 6000, grants: 2, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, responseWaitNs: { count: 2, mean: 5, p99: 53.75 }, qos: 'min_mbps=6000' } } }] };
-  assert.deepStrictEqual(perf.summary(stats).buses[0].masters, [{ label: 'display', qos: 'min_mbps=6000', bandwidthMBps: 6000, grants: 2, failed: 0, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, waitP99: 3, responseWaitP99: 53.75 }]);
+  assert.deepStrictEqual(perf.summary(stats).buses[0].masters, [{ label: 'display', qos: 'min_mbps=6000', bandwidthMBps: 6000, grants: 2, failed: 0, urgentGrants: 2, limitedGrants: 0, limitWaitNs: 0, waitP99: 3, responseWaitP99: 53.75, split: 0, pieces: 0, orderHeld: 0, orderWaitNs: 0 }]);
   assert.strictEqual(perf.metric(stats, 'buses.mau0.masters.display.urgentGrants'), 2);
   assert.strictEqual(perf.metric(stats, 'buses.mau0.masters.display.responseWaitNs.p99'), 53.75);
   assert.ok(perf.listMetrics(stats).includes('buses.mau0.masters.display.bandwidthMBps'));
@@ -659,4 +659,28 @@ test('perf: the power a memory model works out is a number of the memory, a metr
   const noted = mem('n', 5, null); noted.detail = { memspec: 'JEDEC', powerNote: 'the memory specification gives no currents' };
   const ns = perf.summary(perf.parseStats(JSON.stringify({ format: 'vp-perf-stats', version: 1, complete: true, simTimeNs: 1, initiators: [], buses: [], memories: [noted] })));
   assert.deepStrictEqual([ns.power, ns.memories[0].power, ns.memories[0].powerNote], [null, null, 'the memory specification gives no currents']);
+});
+
+test('perf: bursts and responses in order on an at_bus (perf 1.11.0)', () => {
+  const core = require('../lib/platform/core');
+  const perf = require('../lib/analysis/perf');
+  const qos = require('../lib/analysis/qos');
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  const fresh = () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'perf', 'ddr-2ch.platform.json'), 'utf8'));
+  const problems = (change) => { const d = fresh(); change(d.modules.bus.params); return core.analyze(d, { catalog: cat }).problems.map((p) => p.severity + ': ' + p.message); };
+  assert.deepStrictEqual(problems((p) => Object.assign(p, { ordering: 'id', burst_max_bytes: 4096, burst_boundary_bytes: 4096, interleave: 'ddr0 ddr1', interleave_split: true, masters: 'cpu: ids=4' })), []);
+  assert.ok(/ordering must be "none" or "id"/.test(problems((p) => { p.ordering = 'strict'; })[0]));
+  assert.ok(/interleave_split has no effect/.test(problems((p) => { p.interleave_split = true; })[0]));
+  assert.deepStrictEqual(qos.parseMasters('cpu: ids=4'), { entries: [{ name: 'cpu', settings: { ids: 4 } }], errors: [] });
+  // What the statistics say reaches the summary; statistics of an older perf.so read as "nothing cut, no order".
+  const stats = {
+    format: 'vp-perf-stats', perfVersion: '1.11.0', simulatedNs: 1000, initiators: [], memories: [],
+    buses: [{ name: 'platform.bus', topology: 'shared', channelMode: 'axi', ordering: 'id', bursts: 'at most 4096 bytes a burst', requestUtilization: 0.1, responseUtilization: 0.2,
+      channels: { request: {}, response: {} }, waitNs: {}, masters: { cpu: { bytes: 1, bandwidthMBps: 1, grants: 8, split: 2, pieces: 8, orderHeld: 3, orderWaitNs: 12.5 } } },
+    { name: 'platform.old', masters: { cpu: { bytes: 1, bandwidthMBps: 1, grants: 1 } } }],
+  };
+  const s = perf.summary(perf.parseStats(JSON.stringify(stats)));
+  assert.deepStrictEqual([s.buses[0].ordering, s.buses[0].bursts], ['id', 'at most 4096 bytes a burst']);
+  assert.deepStrictEqual([s.buses[0].masters[0].split, s.buses[0].masters[0].pieces, s.buses[0].masters[0].orderHeld, s.buses[0].masters[0].orderWaitNs], [2, 8, 3, 12.5]);
+  assert.deepStrictEqual([s.buses[1].ordering, s.buses[1].bursts, s.buses[1].masters[0].pieces], ['none', '', 0]);
 });

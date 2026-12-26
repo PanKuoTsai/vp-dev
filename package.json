@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.47",
+  "version": "0.2.48",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -55,6 +55,9 @@
       { "command": "vpStudio.memTraffic.record", "title": "Memory Traffic: Start Recording…", "category": "VP Studio", "icon": "$(record)" },
       { "command": "vpStudio.memTraffic.save", "title": "Memory Traffic: Stop and Save", "category": "VP Studio", "icon": "$(debug-stop)" },
       { "command": "vpStudio.memTraffic.convert", "title": "Memory Traffic: Convert to a Replay File…", "category": "VP Studio", "icon": "$(arrow-swap)" },
+      { "command": "vpStudio.coverage.record", "title": "Code Coverage: Start Recording", "category": "VP Studio", "icon": "$(record)" },
+      { "command": "vpStudio.coverage.save", "title": "Code Coverage: Stop and Save", "category": "VP Studio", "icon": "$(debug-stop)" },
+      { "command": "vpStudio.coverage.report", "title": "Code Coverage: Report from a Recording…", "category": "VP Studio", "icon": "$(checklist)" },
       { "command": "vpStudio.stop", "title": "Stop Simulation", "category": "VP Studio", "icon": "$(debug-stop)" },
       { "command": "vpStudio.showPlatform", "title": "Show Platform View", "category": "VP Studio", "icon": "$(type-hierarchy)" },
       { "command": "vpStudio.addDebugConfigurations", "title": "Add Debug Configurations", "category": "VP Studio", "icon": "$(debug-configure)" },
@@ -161,7 +164,10 @@
         { "command": "vpStudio.memTraffic.record", "when": "vpStudio.agentConnected", "group": "4_section@1" },
         { "command": "vpStudio.memTraffic.save", "when": "vpStudio.agentConnected", "group": "4_section@2" },
         { "command": "vpStudio.memTraffic.convert", "group": "4_section@3" },
-        { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug", "group": "5_section@1" }
+        { "command": "vpStudio.coverage.record", "when": "vpStudio.agentConnected", "group": "5_section@1" },
+        { "command": "vpStudio.coverage.save", "when": "vpStudio.agentConnected", "group": "5_section@2" },
+        { "command": "vpStudio.coverage.report", "group": "5_section@3" },
+        { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug", "group": "6_section@1" }
       ],
       "vpStudio.menu.debug": [
         { "command": "vpStudio.addDebugConfigurations", "group": "1_section@1" },
@@ -260,7 +266,8 @@
         { "command": "vpStudio.buildModel", "when": "resourceFilename =~ /\\.model\\.json$/", "group": "vpStudio@1" },
         { "command": "vpStudio.importIpxact", "when": "resourceExtname == .xml && vpStudio.experimental", "group": "vpStudio@1" },
         { "command": "vpStudio.ftrace.convert", "when": "resourceExtname == .vpft", "group": "vpStudio@1" },
-        { "command": "vpStudio.memTraffic.convert", "when": "resourceExtname == .memtraffic", "group": "vpStudio@1" }
+        { "command": "vpStudio.memTraffic.convert", "when": "resourceExtname == .memtraffic", "group": "vpStudio@1" },
+        { "command": "vpStudio.coverage.report", "when": "resourceExtname == .vpcov", "group": "vpStudio@1" }
       ],
       "editor/context": [
         { "command": "vpStudio.jumpToCursor", "when": "debugType == 'gdbtarget' && debugState == 'stopped' && resourceScheme == 'file'", "group": "debug@3" }
@@ -278,6 +285,8 @@
         { "command": "vpStudio.ftrace.save", "when": "vpStudio.agentConnected" },
         { "command": "vpStudio.memTraffic.record", "when": "vpStudio.agentConnected" },
         { "command": "vpStudio.memTraffic.save", "when": "vpStudio.agentConnected" },
+        { "command": "vpStudio.coverage.record", "when": "vpStudio.agentConnected" },
+        { "command": "vpStudio.coverage.save", "when": "vpStudio.agentConnected" },
         { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug" },
         { "command": "vpStudio.startWith", "when": "!vpStudio.running" },
         { "command": "vpStudio.startOpenOcd", "when": "vpStudio.experimental" },
@@ -365,6 +374,17 @@
           "default": 262144,
           "minimum": 1024,
           "description": "Calls and returns the function trace keeps per CPU (32 bytes each; the newest are kept). The default, 8 MiB per CPU, holds about half a second to a few seconds of a busy kernel. Takes effect at the next Start Simulation with Function Trace."
+        },
+        "vpStudio.coverage.ready": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start every simulation ready to record code coverage (sim agent 0.20.0), so that Code Coverage: Start Recording can be used at any time. It costs nothing until it records. Takes effect at the next Start Simulation."
+        },
+        "vpStudio.coverage.readelf": {
+          "type": "string",
+          "default": "readelf",
+          "scope": "machine-overridable",
+          "description": "The readelf command (binutils) that prints the line table of the program a coverage report is made against, for the source lines and the LCOV file. Without it the report has functions only."
         },
         "vpStudio.memTraffic.model": {
           "type": "boolean",

@@ -17,6 +17,7 @@ const pin = require('../lib/setup/pin');
 const checkpoint = require('../lib/sim/checkpoint');
 const registers = require('../lib/analysis/registers');
 const memtraffic = require('../lib/analysis/memtraffic');
+const coverage = require('../lib/analysis/coverage');
 
 const ROOT = path.join(__dirname, '..');
 /** "module: message", unless the message already starts with the module. */
@@ -67,12 +68,22 @@ Options:
   --mem-traffic[=L1,LLC]  have the sim agent's cache model ready (memtrace.* for --exec): while it
                        records, the guest's loads and stores go through it and what reaches the
                        memory is kept. L1 and LLC are the sizes of each CPU's first-level cache
-                       and of the shared last level (32k,1M when left out; 0: none). It costs
+                       and of the shared last level (32k,1M when left out; 0: none); L1 is the size
+                       of both its data cache and its instruction cache. It costs
                        nothing until it records; recording is several times slower. Sim agent 0.18.0
   --mem-record         a step, like --expect and --send: start recording the memory traffic here
   --save-mem-traffic FILE  when the steps are done, stop recording and write what reached the
                        memory to FILE, a replay file for a traffic_gen to FILE.replay.csv and a
                        summary to FILE.md. Without a --mem-record step it records from the start
+  --coverage           have the sim agent ready to record which guest code runs (cov.* for --exec).
+                       It costs nothing until it records. Sim agent 0.20.0
+  --cov-record         a step, like --expect and --send: start recording the coverage here
+  --save-coverage FILE when the steps are done, stop recording and write the ranges of code that ran
+                       to FILE, a report to FILE.md and FILE.csv (which functions ran, and how much
+                       of each), and, when readelf finds a line table, FILE.info (LCOV: which source
+                       lines). Without a --cov-record step it records from the start
+  --coverage-elf FILE  the ELF file to report against (default: the platform's first debug.symbols).
+                       FILE+0xOFFSET moves its addresses (a kernel with KASLR)
   --faults FILE        inject the faults of FILE (*.faults.json: accesses that fail, data with bits
                        flipped, lost writes, signals held at a level) as soon as the sim agent
                        answers; puts the probes in (as --probes) and reports at the end how often
@@ -122,7 +133,7 @@ function parseArgs(argv) {
     exportKit: undefined, omit: [], omitLarger: undefined, urls: {}, allowMissing: false,
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
-    exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, probes: false, failOn: [],
+    exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, coverage: false, saveCoverage: undefined, coverageElf: undefined, probes: false, failOn: [],
   };
   const need = (i, name) => {
     if (i + 1 >= argv.length) throw new UsageError(`${name} needs a value`);
@@ -144,6 +155,10 @@ function parseArgs(argv) {
       }
       case '--send': o.steps.push({ send: need(i++, a) }); break;
       case '--mem-record': o.steps.push({ memRecord: true }); if (!o.memTraffic) o.memTraffic = {}; break;
+      case '--coverage': o.coverage = true; break;
+      case '--cov-record': o.steps.push({ covRecord: true }); o.coverage = true; break;
+      case '--save-coverage': o.saveCoverage = need(i++, a); o.coverage = true; break;
+      case '--coverage-elf': o.coverageElf = need(i++, a); break;
       case '--fail-on': {
         const v = need(i++, a);
         try { o.failOn.push({ re: new RegExp(v, 'm'), source: v }); } catch (e) { throw new UsageError(`--fail-on ${v}: ${e.message}`); }
@@ -229,6 +244,7 @@ function parseArgs(argv) {
           if (parts.length !== 2) throw new UsageError('--mem-traffic=L1,LLC takes two sizes, for example --mem-traffic=32k,1M');
           try {
             o.memTraffic = { l1Bytes: memtraffic.parseSize(parts[0]), llcBytes: memtraffic.parseSize(parts[1]) };
+            o.memTraffic.l1iBytes = o.memTraffic.l1Bytes; // the instruction cache as large as the data cache
           } catch (e) { throw new UsageError(`--mem-traffic: ${e.message}`); }
           const bad = memtraffic.geometryProblem(o.memTraffic);
           if (bad) throw new UsageError(`--mem-traffic: ${bad}`);
@@ -584,6 +600,8 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     }
   }
   // From a checkpoint, the simulation runs on copies of the disk images.
+  const lacking = launch.missingQboxLibrary(doc, path.dirname(exe));
+  if (lacking) { log(lacking); return EXIT.SETUP; }
   const pre = o.restore ? Object.assign(launch.preflight(doc, topDir), { locked: [], low: [] }) : launch.preflight(doc, topDir);
   if (pre.missing.length) {
     for (const m of pre.missing) log(`error: ${m.module}[${m.index}]: ${m.file} does not exist`);
@@ -606,7 +624,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     return EXIT.SETUP;
   }
   const needs = o.simTimeout ? '--sim-timeout' : o.exec ? '--exec' : o.saveCheckpoint ? '--save-checkpoint' : o.restore ? '--restore'
-    : o.exceptions ? '--exceptions' : o.profile ? '--profile' : o.ftrace ? '--ftrace' : o.memTraffic ? '--mem-traffic' : o.probes ? '--probes' : null;
+    : o.exceptions ? '--exceptions' : o.profile ? '--profile' : o.ftrace ? '--ftrace' : o.memTraffic ? '--mem-traffic' : o.coverage ? '--coverage' : o.probes ? '--probes' : null;
   if (!agent.lib && needs) {
     log(`the sim agent is needed for ${needs}, but it is ${agent.why}`);
     return EXIT.SETUP;
@@ -652,7 +670,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   const agentPort = agent.lib ? (o.agentPort || await simagent.freePort()) : undefined;
   const buses = analysis.routers;
   if (agent.lib) options.extraModules = [launch.agentModule(agent.lib, agentPort, buses, restorePlan ? restorePlan.agentParams : {})];
-  if (agent.lib && (o.exceptions || o.profile || o.ftrace || o.memTraffic)) {
+  if (agent.lib && (o.exceptions || o.profile || o.ftrace || o.memTraffic || o.coverage)) {
     const version = pin.agentVersion(agent.lib + '.so');
     if (o.exceptions && !pin.versionAtLeast(version, '0.15.0')) {
       log(`--exceptions needs sim agent 0.15.0 or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
@@ -662,7 +680,13 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       log(`--mem-traffic needs sim agent ${memtraffic.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
-    const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions, memtrace: o.memTraffic ? memtraffic.agentParams(o.memTraffic) : null }, pin.versionAtLeast);
+    if (o.coverage && !pin.versionAtLeast(version, coverage.MIN_AGENT)) {
+      log(`--coverage needs sim agent ${coverage.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
+      return EXIT.SETUP;
+    }
+    const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions, memtrace: o.memTraffic ? memtraffic.agentParams(o.memTraffic) : null,
+      // A program that ends the simulation itself leaves no time to ask for the file: the agent writes it at the end too.
+      coverage: o.coverage ? { record: !!o.saveCoverage && !o.steps.some((s) => s.covRecord), file: o.saveCoverage ? path.resolve(o.saveCoverage) : '' } : false }, pin.versionAtLeast);
     if (plug.error) {
       log(plug.error);
       return EXIT.SETUP;
@@ -869,6 +893,19 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   }
 
   for (const step of o.steps) {
+    if (step.covRecord) {
+      try {
+        if (!client) throw new Error('no connection to the sim agent');
+        await client.request('cov.clear');
+        await client.request('cov.setEnabled', { enabled: true });
+        cases.push({ name: 'record the code coverage', seconds: 0 });
+      } catch (e) {
+        log(`--cov-record: ${e.message}`);
+        result = EXIT.SETUP;
+        break;
+      }
+      continue;
+    }
     if (step.memRecord) {
       try {
         if (!client) throw new Error('no connection to the sim agent');
@@ -914,6 +951,46 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     try {
       for (const f of (await client.request('fault.list')).faults) log(`fault ${f.id}: ${faultsLib.hits(f)} (${faultsLib.describe(f)})`);
     } catch (e) { /* the simulation has ended */ }
+  }
+
+  if (o.saveCoverage) {
+    const file = path.resolve(o.saveCoverage);
+    // The simulation may have ended already (a bare-metal program that stops it): the agent saved the file then.
+    for (let k = 0; !client && k < 30 && !fs.existsSync(file); k++) await new Promise((r) => setTimeout(r, 100));
+    if (!client && !fs.existsSync(file)) {
+      log('cannot save the coverage: the simulation has ended and left no file');
+      if (result === EXIT.PASS) result = EXIT.SETUP;
+    } else {
+      try {
+        if (client) {
+          await client.request('cov.setEnabled', { enabled: false });
+          await client.request('cov.save', { path: file });
+        }
+        const head = coverage.parse(fs.readFileSync(file)).header;
+        log(`coverage: ${head.ranges} stretches of code, ${head.bytes} bytes, to ${o.saveCoverage}${client ? '' : ' (written when the simulation ended)'}`);
+        // The ELF file to report against: the one given, or the platform's first symbol file.
+        let elf = o.coverageElf;
+        let offset = 0n;
+        const plus = elf && /^(.*)\+(0x[0-9a-fA-F]+)$/.exec(elf);
+        if (plus) { elf = plus[1]; offset = BigInt(plus[2]); }
+        if (!elf) {
+          const sym = ((doc.debug || {}).symbols || [])[0];
+          const f = sym && (typeof sym === 'string' ? sym : sym.file);
+          if (f) elf = path.resolve(topDir, f.replace(/^\$\{TOP\}/, ''));
+        }
+        if (!elf) {
+          log('coverage: no ELF file to report against (give --coverage-elf FILE, or debug.symbols in the platform); only the ranges were saved');
+        } else {
+          const r = await coverage.writeReport(file, elf, { offset });
+          const t = r.result.total;
+          log(`coverage: ${t.entered} of ${t.functions} functions of ${path.basename(elf)} ran, ${(t.ratio * 100).toFixed(1)}% of their code${r.lines ? `; ${r.lines.covered} of ${r.lines.total} source lines` : ''}`);
+          log(`coverage: report ${o.saveCoverage}.md, ${o.saveCoverage}.csv${r.lines ? ` and ${o.saveCoverage}.info (LCOV)` : ' (no line table: readelf found none, or is not installed)'}`);
+        }
+      } catch (e) {
+        log(`saving the coverage failed: ${e.message}`);
+        if (result === EXIT.PASS) result = EXIT.SETUP;
+      }
+    }
   }
 
   if (o.saveMemTraffic) {

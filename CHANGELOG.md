@@ -2,6 +2,18 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.48（2026-12-26）
+
+### 新增
+
+- **替身裝置可以搬資料（DMA）**：`"stub"` 多了 `movers`（搬移器）與動作 `{"copy": "<名稱>"}`。搬移器的 `from`、`to`、`bytes` 可以是數字，或替身自己的暫存器名稱（開始搬的那一刻才讀），`fromHigh`／`toHigh` 是位址高 32 位元的暫存器；`mbps` 是速度（0 表示不花時間）、`setupNs` 是開始前的延遲；搬完做 `onDone` 的動作、存取失敗做 `onError` 的動作。所以不寫 C++ 就能做出「驅動程式寫入來源、目的、長度後啟動，完成時設狀態位元」的 DMA 裝置。需要 QBox VP Studio 分支的 `stub_copy`（`v7.4.5-vp15` 起）；範例 `platforms/example-soc/dma.platform.json`。平台檢視的 Behavior 分頁會列出搬移器。
+- **建模精靈的模型可以自己存取匯流排、可以計時**：模型描述多了 `"bus": true`（產生的類別有一個名為 `bus` 的 initiator socket，以及 `bus_read`、`bus_write`、`bus_copy`）與 `"timers"`（每個計時器有 `start_<名稱>()`／`start_<名稱>_ns()`、`cancel_<名稱>()`，時間到時呼叫 `on_<名稱>()`）。自我測試會檢查 bus socket 的讀、寫、複製。
+- **記憶體流量包含指令擷取**（sim agent 0.19.0）：快取模型多了每顆 CPU 的指令快取（預設 32 KiB，和資料快取一樣大；選快取大小時兩者一起設），客體執行的程式碼沒有命中時也算一次對記憶體的讀取。摘要多一欄 Instruction-cache misses。用舊的 agent（0.18.0）錄的檔照樣能讀，摘要會註明不含指令擷取。line 大小下限改為 64 bytes。
+- **匯流排更接近 AXI**（perf 1.11.0，`at_bus`）：`burst_max_bytes`（超過就拆成多個 burst）、`burst_boundary_bytes`（跨過這個數的倍數就切開，AXI 是 4096）、`interleave_split`（跨過交錯邊界就切開，各段送到所屬的目標）、`ordering: "id"`（同一個 master 的回應依請求順序送出；`masters` 的 `ids=N` 讓它輪流用 N 個 ID）。每個 burst 各自仲裁、各自占用位址週期與資料拍。預設都關閉，原有平台的數字不變。Performance 面板：Buses 表標出「in order by id」與 burst 的切法，Masters on each bus 表多 Bursts an access、Held for order、Order wait ns 三欄（有用到才出現）。存檔時會檢查 `ordering` 的值。
+- **程式碼覆蓋率（Code Coverage）**（sim agent 0.20.0）：不必重新編譯客體軟體，也不拖慢模擬。模擬執行中選「Code Coverage: Start Recording」，跑完要看的部分後「Code Coverage: Stop and Save」：記錄存到平台旁的 `traces/`（`.vpcov`），並對照 ELF 檔（平台的 `debug.symbols`、上次用的，或自選）寫出報告 `.md`（執行過的函式數與程式碼比例、只跑了一部分的函式與第一段沒跑到的位址、完全沒跑的函式）、每個函式一列的 `.csv`，以及在 `readelf` 找得到行號表時的 `.info`（LCOV：每一行原始碼有沒有執行，`genhtml` 與編輯器的覆蓋率擴充都能讀）。核心開了 KASLR 時位移由執行中的核心取得。「Code Coverage: Report from a Recording…」可對既有的 `.vpcov` 重做報告。設定 `vpStudio.coverage.ready`（預設開；沒有在錄製時不花時間）、`vpStudio.coverage.readelf`。
+- `vp-run --coverage`、步驟 `--cov-record`、`--save-coverage FILE`、`--coverage-elf FILE[+0x位移]`：在命令列錄製並產生報告。沒有 `--cov-record` 時從第一道指令開始錄；會自己結束模擬的裸機程式，記錄在模擬結束時寫出。
+- **New Model… 可以選起點**：Registers only（原本的）、DMA engine、Timer。後兩者產生出來就能用：DMA engine 依 `mbps` 計時後複製並設 STATUS、發中斷；Timer 倒數到 0 設 STATUS.EXPIRED，可週期重複。
+
 ## 0.2.47（2026-12-26）
 
 ### 變更

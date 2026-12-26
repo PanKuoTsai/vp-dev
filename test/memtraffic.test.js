@@ -90,6 +90,9 @@ test('memtraffic: sizes, geometry and the agent\'s parameters', () => {
   assert.ok(/power of two/.test(memtraffic.geometryProblem({ lineBytes: 48 })));
   assert.ok(/smaller than one set/.test(memtraffic.geometryProblem({ l1Bytes: 64 })));
   assert.deepStrictEqual(memtraffic.agentParams({ l1Bytes: 65536, llcBytes: 0 }, 1000), { memtrace: true, memtrace_l1_bytes: 65536, memtrace_llc_bytes: 0, memtrace_buffer: 1000 });
+  assert.strictEqual(memtraffic.agentParams({ l1iBytes: 0 }).memtrace_l1i_bytes, 0);
+  assert.ok(/instruction cache is smaller than one set/.test(memtraffic.geometryProblem({ l1iBytes: 64 })));
+  assert.ok(/from 64 to 4096/.test(memtraffic.geometryProblem({ lineBytes: 32 })));
 });
 
 test('memtraffic: the RAM of the Ubuntu platform is its gs_memory, not the background memory', () => {
@@ -109,4 +112,20 @@ test('memtraffic: the model comes along with an agent that has it, and is left o
   assert.strictEqual(old.error, null);
   const alone = launch.pluginOptions(ubuntu(), '0.18.0', { memtrace: memtraffic.agentParams({ llcBytes: 0 }) }, pin.versionAtLeast);
   assert.deepStrictEqual([alone.params.memtrace, alone.params.memtrace_llc_bytes, alone.params.plugin_qemu !== undefined], [true, 0, true]);
+});
+
+test('memtraffic: a recording with an instruction cache shows its misses; one without says code is not counted', () => {
+  const h = JSON.parse(JSON.stringify(HEADER));
+  Object.assign(h, { l1iBytes: 32768, l1iWays: 4 });
+  h.cpus[0].fetches = 1000; h.cpus[0].l1iMisses = 5;
+  const s = memtraffic.summary(memtraffic.parse(file(h, RECORDS)));
+  assert.strictEqual(s.code, true);
+  assert.strictEqual(s.cpus[0].l1iMissRate, 0.005);
+  const md = memtraffic.markdown(s);
+  assert.ok(/Instruction-cache misses/.test(md) && /5 \(0\.50%\)/.test(md) && !/instruction fetches, the accesses/.test(md));
+  assert.ok(/and 32 KiB 4-way for its code/.test(s.geometry));
+  const old = memtraffic.summary(memtraffic.parse(file(HEADER, RECORDS)));
+  assert.strictEqual(old.code, false);
+  assert.ok(/Not in these numbers: instruction fetches/.test(memtraffic.markdown(old)) && !/for its code/.test(old.geometry));
+  assert.ok(/code not modelled/.test(memtraffic.describeGeometry(Object.assign({}, h, { l1iBytes: 0 }))));
 });

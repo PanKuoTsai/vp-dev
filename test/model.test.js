@@ -121,3 +121,35 @@ test('model: exact 64-bit defaults, and a debug transport that follows TLM-2', (
   assert.match(regs, /transport_dbg\(tlm::tlm_generic_payload& txn\) \{ access\(txn, true\); return txn.is_response_ok\(\) \? txn.get_data_length\(\) : 0; \}/);
   assert.match(regs, /if \(!debug && \(txn.get_byte_enable_ptr\(\) \|\| txn.get_streaming_width\(\) < len\)\)/);
 });
+
+test('model: a bus socket and timers, and the two starters that work as generated', () => {
+  const modelgen = require('../lib/generate/modelgen');
+  const dma = modelgen.template('my_dma', 'dma');
+  assert.deepStrictEqual(modelgen.check(dma).problems, []);
+  const files = Object.fromEntries(modelgen.files(dma).map((f) => [f.path, f.text]));
+  const regs = files['include/my_dma_regs.h'];
+  assert.ok(regs.includes('tlm_utils::simple_initiator_socket<my_dma_regs, DEFAULT_TLM_BUSWIDTH> bus;') && regs.includes(', bus("bus")'));
+  assert.ok(regs.includes('bool bus_copy(uint64_t from, uint64_t to, uint64_t len, unsigned chunk = 4096)'));
+  assert.ok(regs.includes('void start_transfer_ns(double ns)') && regs.includes('virtual void on_transfer() {}') && regs.includes('SC_THREAD(run_transfer);'));
+  assert.ok(!regs.includes('SC_HAS_PROCESS'));
+  const user = files['include/my_dma.h'];
+  assert.ok(user.includes('void on_transfer() override') && user.includes('bus_copy(r_SRC, r_DST, r_LEN)') && !/^\s*\/\/ void after_write/m.test(user));
+  assert.ok(files['test/my_dma_selftest.cc'].includes('dut.bus.bind(t.ram_socket);') && files['test/my_dma_selftest.cc'].includes('sc_core::sc_stop();'));
+  const timer = modelgen.template('my_timer', 'timer');
+  assert.deepStrictEqual(modelgen.check(timer).problems, []);
+  const tfiles = Object.fromEntries(modelgen.files(timer).map((f) => [f.path, f.text]));
+  assert.ok(tfiles['include/my_timer.h'].includes('void on_expire() override') && !tfiles['include/my_timer_regs.h'].includes('simple_initiator_socket'));
+  // a starter whose registers were renamed falls back to the commented example
+  const renamed = modelgen.template('my_dma', 'dma');
+  renamed.registers[0].name = 'SOURCE';
+  const fallback = Object.fromEntries(modelgen.files(renamed).map((f) => [f.path, f.text]))['include/my_dma.h'];
+  assert.ok(!fallback.includes('bus_copy(r_SRC') && fallback.includes('// void after_write_') && fallback.includes('bus_copy(from, to, len)'));
+  // the plain template is unchanged: no bus, no timers
+  const plain = Object.fromEntries(modelgen.files(modelgen.template('p')).map((f) => [f.path, f.text]));
+  assert.ok(!plain['include/p_regs.h'].includes('bus_copy') && !plain['test/p_selftest.cc'].includes('ram_socket'));
+  // mistakes
+  const bad = (change) => { const s = modelgen.template('x', 'dma'); change(s); return modelgen.check(s).problems.map((p) => p.message).join('\n'); };
+  assert.ok(/bus must be true or false/.test(bad((s) => { s.bus = 'yes'; })));
+  assert.ok(/already used/.test(bad((s) => { s.timers.push({ name: 'irq' }); })));
+  assert.ok(/starter must be one of/.test(bad((s) => { s.starter = 'uart'; })));
+});
