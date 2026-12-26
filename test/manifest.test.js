@@ -99,7 +99,8 @@ test('menu: every command is in a group, package.json matches, when clauses foll
   assert.deepStrictEqual(sim.items.filter((i) => i.separatorBefore).map((i) => i.command), ['vpStudio.connectAgent']);
   const ana = menu.visible({}, titles).find((g) => g.id === 'analysis');
   assert.deepStrictEqual(ana.items.map((i) => [i.command, i.separatorBefore]), [
-    ['vpStudio.showTrace', false], ['vpStudio.trace.exportReplay', false], ['vpStudio.showProfile', true], ['vpStudio.ftrace.convert', true]]);
+    ['vpStudio.showTrace', false], ['vpStudio.trace.exportReplay', false], ['vpStudio.showProfile', true], ['vpStudio.ftrace.convert', true],
+    ['vpStudio.memTraffic.convert', true]]);
   // Performance experiments have a group of their own, the first one; they also run on a simulation host.
   assert.strictEqual(menu.visible({}, titles)[0].id, 'performance');
   assert.strictEqual(ana.items[2].icon, 'flame');

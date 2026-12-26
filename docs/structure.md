@@ -10,7 +10,7 @@ src/                         VS Code 整合：指令、診斷、樹狀檢視、w
   platformFiles.js           平台檔：選取、載入、診斷、產生 Lua
   platformView.js            平台檢視面板；platformEdit.js 是面板送回的編輯（映像檔、模組、連線、重整）
   simUi.js                   啟動與停止模擬；agentUi.js 是 sim agent 連線、暫停與繼續；remoteUi.js、askpassUi.js 是遠端模擬
-  traceUi.js、profileUi.js、ftraceUi.js、perfUi.js、registersUi.js、paramsUi.js   各分析面板與檢視
+  traceUi.js、profileUi.js、ftraceUi.js、memTrafficUi.js、perfUi.js、registersUi.js、paramsUi.js   各分析面板與檢視
   debugUi.js、linuxUi.js     除錯設定、OpenOCD 埠、CPU 暫存器、Linux 感知
   memoryUi.js                Show Memory…：以 Memory Inspector 開記憶體、詢問安裝、中途安裝時重新附加
   excUi.js                   Exceptions & Interrupts 面板、攔截規則、停下時的提示
@@ -47,6 +47,7 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   elfsym.js                  ELF64 函式符號表（vmlinux 等）與位址查詢
   profile.js                 效能剖析：依函式彙總、arm64 KASLR 位移、符號檔警告
   ftrace.js                  函式進出追蹤：讀取記錄、配對呼叫與返回、Perfetto 時間軸、摘要
+  memtraffic.js              記憶體流量：讀取快取模型的記錄、轉成 traffic_gen 的重播檔、摘要
   registers.js               周邊暫存器：描述檔載入與展開、平台中的周邊、欄位解碼與寫入值
   trace.js                   交易追蹤：可追蹤的埠、插入追蹤模組的產生器選項、記錄解碼與 CSV
   perf.js                    效能分析：執行一次或參數掃描、讀取統計、挑指標、CI 門檻（擴充套件與 vp-run 共用）

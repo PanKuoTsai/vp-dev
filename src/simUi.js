@@ -14,6 +14,7 @@ const pin = require('../lib/setup/pin');
 const diskspace = require('../lib/sim/diskspace');
 const launch = require('../lib/sim/launch');
 const ftrace = require('../lib/analysis/ftrace');
+const memtraffic = require('../lib/analysis/memtraffic');
 const gdbtargets = require('../lib/debug/gdbtargets');
 const consoles = require('../lib/sim/consoles');
 const consoleUi = require('./consoleUi');
@@ -32,6 +33,7 @@ const excUi = require('./excUi');
 const traceUi = require('./traceUi');
 const crossUi = require('./crossUi');
 const ftraceUi = require('./ftraceUi');
+const memTrafficUi = require('./memTrafficUi');
 const profileUi = require('./profileUi');
 const menuUi = require('./menuUi');
 
@@ -86,7 +88,8 @@ function addAgentOptions(options, platform, { agentLib, agentVersion, agentPort,
   // QBox's libidlinker plugin gives the agent a QEMU plugin id for profiling, the function trace and
   // exception recording (launch.pluginOptions).
   const plug = launch.pluginOptions(platform.data, agentVersion,
-    { profile: !!opts.profile, ftrace: !!opts.ftrace, exceptions: excUi.wanted(agentVersion, pin.versionAtLeast), ftraceBuffer: c.get('ftrace.bufferPerCpu') },
+    { profile: !!opts.profile, ftrace: !!opts.ftrace, exceptions: excUi.wanted(agentVersion, pin.versionAtLeast), ftraceBuffer: c.get('ftrace.bufferPerCpu'),
+      memtrace: c.get('memTraffic.model') === false ? null : memtraffic.agentParams({}, c.get('memTraffic.buffer')) },
     pin.versionAtLeast);
   if (plug.error) {
     if (/0\.16\.0/.test(plug.error)) agentUi.rebuildAgent(`${plug.error}.`);
@@ -515,7 +518,7 @@ function onShellExecutionEnd(e) {
 function setRunning(running, detail) {
   shared.simRunning = !!running;
   menuUi.setCtx('vpStudio.running', running);
-  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); }
+  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); memTrafficUi.simulationStopped(); }
   shared.statusItem.text = running ? `$(debug-stop) VP running${detail ? ' (' + detail + ')' : ''}` : '$(play) VP';
   shared.statusItem.tooltip = running ? 'Stop the simulation' : 'Start the simulation';
   shared.statusItem.command = running ? 'vpStudio.stop' : 'vpStudio.start';

@@ -2,6 +2,14 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.46（2026-12-26）
+
+### 新增
+
+- **記憶體流量（Memory Traffic）**：把真實軟體對記憶體的存取變成效能平台的流量。模擬執行中選「Memory Traffic: Start Recording…」，sim agent（0.18.0）把客體每一次讀寫送進一個快取模型（每顆 CPU 一個第一級快取、全部 CPU 共用一個末級快取，大小在開始錄製時選，可在執行中更換），快取接不住而落到記憶體的讀取與寫回就是記錄。「Memory Traffic: Stop and Save」把記錄存到平台旁的 `traces/`，並轉成 `traffic_gen` 的重播檔（`.replay.csv`）與一份摘要（每顆 CPU 的指令數、第一級 miss 率、每千個指令的讀取次數、頻寬）；重播檔的時間以每顆 CPU 執行的指令數換算（可設每秒幾百萬個指令），位址由客體的 RAM 搬到效能平台的範圍。「Memory Traffic: Convert to a Replay File…」可用別的速度或位址重新轉換。
+- 快取模型隨每次啟動備妥（設定 `vpStudio.memTraffic.model`，預設開）：沒有在錄製時不花任何時間，錄製期間模擬會慢好幾倍。`vpStudio.memTraffic.buffer` 是保留的記錄數（預設 4,000,000，保留最新的）。
+- `vp-run --mem-traffic[=L1,LLC]`、步驟 `--mem-record`、`--save-mem-traffic FILE`：在命令列錄製並存檔。
+
 ## 0.2.45（2026-12-26）
 
 ### 變更

@@ -73,6 +73,8 @@ module.exports = {
 
   // ftraceUi
   ftraceStatusMessage: undefined, // the status bar message while recording
+  // memTrafficUi
+  memTrafficStatusMessage: undefined, // the status bar message while recording
 
   // profileUi
   profilePanel: undefined,

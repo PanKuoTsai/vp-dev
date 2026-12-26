@@ -16,6 +16,7 @@ const kit = require('../lib/setup/kit');
 const pin = require('../lib/setup/pin');
 const checkpoint = require('../lib/sim/checkpoint');
 const registers = require('../lib/analysis/registers');
+const memtraffic = require('../lib/analysis/memtraffic');
 
 const ROOT = path.join(__dirname, '..');
 /** "module: message", unless the message already starts with the module. */
@@ -63,6 +64,15 @@ Options:
   --profile            turn on the sim agent's sampling profiler (profile.* for --exec)
   --ftrace             turn on the sim agent's function trace (ftrace.* for --exec; recording
                        starts with ftrace.setEnabled)
+  --mem-traffic[=L1,LLC]  have the sim agent's cache model ready (memtrace.* for --exec): while it
+                       records, the guest's loads and stores go through it and what reaches the
+                       memory is kept. L1 and LLC are the sizes of each CPU's first-level cache
+                       and of the shared last level (32k,1M when left out; 0: none). It costs
+                       nothing until it records; recording is several times slower. Sim agent 0.18.0
+  --mem-record         a step, like --expect and --send: start recording the memory traffic here
+  --save-mem-traffic FILE  when the steps are done, stop recording and write what reached the
+                       memory to FILE, a replay file for a traffic_gen to FILE.replay.csv and a
+                       summary to FILE.md. Without a --mem-record step it records from the start
   --faults FILE        inject the faults of FILE (*.faults.json: accesses that fail, data with bits
                        flipped, lost writes, signals held at a level) as soon as the sim agent
                        answers; puts the probes in (as --probes) and reports at the end how often
@@ -112,7 +122,7 @@ function parseArgs(argv) {
     exportKit: undefined, omit: [], omitLarger: undefined, urls: {}, allowMissing: false,
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
-    exceptions: false, profile: false, ftrace: false, probes: false, failOn: [],
+    exceptions: false, profile: false, ftrace: false, memTraffic: null, saveMemTraffic: undefined, probes: false, failOn: [],
   };
   const need = (i, name) => {
     if (i + 1 >= argv.length) throw new UsageError(`${name} needs a value`);
@@ -133,6 +143,7 @@ function parseArgs(argv) {
         break;
       }
       case '--send': o.steps.push({ send: need(i++, a) }); break;
+      case '--mem-record': o.steps.push({ memRecord: true }); if (!o.memTraffic) o.memTraffic = {}; break;
       case '--fail-on': {
         const v = need(i++, a);
         try { o.failOn.push({ re: new RegExp(v, 'm'), source: v }); } catch (e) { throw new UsageError(`--fail-on ${v}: ${e.message}`); }
@@ -157,6 +168,8 @@ function parseArgs(argv) {
       case '--exceptions': o.exceptions = true; break;
       case '--profile': o.profile = true; break;
       case '--ftrace': o.ftrace = true; break;
+      case '--mem-traffic': o.memTraffic = {}; break;
+      case '--save-mem-traffic': o.saveMemTraffic = need(i++, a); break;
       case '--probes': o.probes = true; break;
       case '--faults': o.faults = need(i++, a); o.probes = true; break;
       case '--repeatable': o.repeatable = true; break;
@@ -211,6 +224,16 @@ function parseArgs(argv) {
         break;
       }
       default:
+        if (a.startsWith('--mem-traffic=')) {
+          const parts = a.slice('--mem-traffic='.length).split(',');
+          if (parts.length !== 2) throw new UsageError('--mem-traffic=L1,LLC takes two sizes, for example --mem-traffic=32k,1M');
+          try {
+            o.memTraffic = { l1Bytes: memtraffic.parseSize(parts[0]), llcBytes: memtraffic.parseSize(parts[1]) };
+          } catch (e) { throw new UsageError(`--mem-traffic: ${e.message}`); }
+          const bad = memtraffic.geometryProblem(o.memTraffic);
+          if (bad) throw new UsageError(`--mem-traffic: ${bad}`);
+          break;
+        }
         if (a.startsWith('-')) throw new UsageError(`unknown option ${a}`);
         if (o.platform) throw new UsageError(`only one platform file, not also ${a}`);
         o.platform = a;
@@ -232,6 +255,7 @@ function parseArgs(argv) {
     if (st.sendEnv !== undefined && process.env[st.sendEnv] === undefined) throw new UsageError(`--send-env ${st.sendEnv}: the variable is not set`);
   }
   if (o.waitExit && o.exec) throw new UsageError('--wait-exit and --exec cannot be used together');
+  if (o.saveMemTraffic && !o.memTraffic) o.memTraffic = {};
   if (o.saveCheckpoint && o.restore && path.resolve(o.saveCheckpoint) === path.resolve(o.restore)) throw new UsageError('--save-checkpoint must not overwrite the checkpoint given to --restore');
   return o;
 }
@@ -582,7 +606,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     return EXIT.SETUP;
   }
   const needs = o.simTimeout ? '--sim-timeout' : o.exec ? '--exec' : o.saveCheckpoint ? '--save-checkpoint' : o.restore ? '--restore'
-    : o.exceptions ? '--exceptions' : o.profile ? '--profile' : o.ftrace ? '--ftrace' : o.probes ? '--probes' : null;
+    : o.exceptions ? '--exceptions' : o.profile ? '--profile' : o.ftrace ? '--ftrace' : o.memTraffic ? '--mem-traffic' : o.probes ? '--probes' : null;
   if (!agent.lib && needs) {
     log(`the sim agent is needed for ${needs}, but it is ${agent.why}`);
     return EXIT.SETUP;
@@ -628,13 +652,17 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   const agentPort = agent.lib ? (o.agentPort || await simagent.freePort()) : undefined;
   const buses = analysis.routers;
   if (agent.lib) options.extraModules = [launch.agentModule(agent.lib, agentPort, buses, restorePlan ? restorePlan.agentParams : {})];
-  if (agent.lib && (o.exceptions || o.profile || o.ftrace)) {
+  if (agent.lib && (o.exceptions || o.profile || o.ftrace || o.memTraffic)) {
     const version = pin.agentVersion(agent.lib + '.so');
     if (o.exceptions && !pin.versionAtLeast(version, '0.15.0')) {
       log(`--exceptions needs sim agent 0.15.0 or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
-    const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions }, pin.versionAtLeast);
+    if (o.memTraffic && !pin.versionAtLeast(version, memtraffic.MIN_AGENT)) {
+      log(`--mem-traffic needs sim agent ${memtraffic.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
+      return EXIT.SETUP;
+    }
+    const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions, memtrace: o.memTraffic ? memtraffic.agentParams(o.memTraffic) : null }, pin.versionAtLeast);
     if (plug.error) {
       log(plug.error);
       return EXIT.SETUP;
@@ -804,6 +832,16 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
           return EXIT.SETUP;
         }
       }
+      if (o.saveMemTraffic && !o.steps.some((s) => s.memRecord)) {
+        try {
+          await client.request('memtrace.setEnabled', { enabled: true });
+        } catch (e) {
+          log(`--save-mem-traffic: ${e.message}`);
+          if (client) client.close();
+          await stopSim();
+          return EXIT.SETUP;
+        }
+      }
       if (o.simTimeout) {
         try {
           await client.request('sim.runUntil', { time: o.simTimeout.text });
@@ -831,6 +869,19 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   }
 
   for (const step of o.steps) {
+    if (step.memRecord) {
+      try {
+        if (!client) throw new Error('no connection to the sim agent');
+        await client.request('memtrace.clear');
+        await client.request('memtrace.setEnabled', { enabled: true });
+        cases.push({ name: 'record the memory traffic', seconds: 0 });
+      } catch (e) {
+        log(`--mem-record: ${e.message}`);
+        result = EXIT.SETUP;
+        break;
+      }
+      continue;
+    }
     const t0 = Date.now();
     if (step.send !== undefined || step.sendEnv !== undefined) {
       const text = step.send !== undefined ? step.send : process.env[step.sendEnv];
@@ -863,6 +914,33 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
     try {
       for (const f of (await client.request('fault.list')).faults) log(`fault ${f.id}: ${faultsLib.hits(f)} (${faultsLib.describe(f)})`);
     } catch (e) { /* the simulation has ended */ }
+  }
+
+  if (o.saveMemTraffic) {
+    const file = path.resolve(o.saveMemTraffic);
+    if (!client) {
+      log('cannot save the memory traffic: no connection to the sim agent (the simulation has ended; save before the guest powers off)');
+      if (result === EXIT.PASS) result = EXIT.SETUP;
+    } else {
+      try {
+        await client.request('memtrace.setEnabled', { enabled: false });
+        const saved = await client.request('memtrace.save', { path: file });
+        const trace = memtraffic.parse(fs.readFileSync(file));
+        const s = memtraffic.summary(trace);
+        let replay = null;
+        if (trace.count) {
+          replay = memtraffic.toReplay(trace, { title: path.basename(platformFile), regions: memtraffic.ramRegions(analysis) });
+          fs.writeFileSync(`${file}.replay.csv`, replay.text);
+        }
+        fs.writeFileSync(`${file}.md`, memtraffic.markdown(s, replay, { replay: `${path.basename(file)}.replay.csv` }));
+        log(`memory traffic: ${saved.records} records to ${o.saveMemTraffic}${s.lost ? ` (${s.lost} older ones dropped)` : ''}; ${s.geometry}`);
+        log(`memory traffic: ${s.total.reads} line reads and ${s.total.writes} line writes in ${s.total.insns} instructions (${s.total.mpki.toFixed(2)} reads per 1000); first-level miss rate ${(s.total.l1MissRate * 100).toFixed(1)}%`);
+        if (replay) log(`memory traffic: replay file ${o.saveMemTraffic}.replay.csv, ${replay.lines} accesses, ${replay.mbps.toFixed(1)} MB/s on average at 1000 million instructions a second`);
+      } catch (e) {
+        log(`saving the memory traffic failed: ${e.message}`);
+        if (result === EXIT.PASS) result = EXIT.SETUP;
+      }
+    }
   }
 
   if (result === EXIT.PASS && o.saveCheckpoint) {
