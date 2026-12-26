@@ -20,6 +20,8 @@ const perflimit = require('../lib/analysis/perflimit');
 const perfbaseline = require('../lib/analysis/perfbaseline');
 const perfcalibrate = require('../lib/analysis/perfcalibrate');
 const perfsensitivity = require('../lib/analysis/perfsensitivity');
+const perfuncertainty = require('../lib/analysis/perfuncertainty');
+const perfminimize = require('../lib/analysis/perfminimize');
 const perfoverlay = require('../lib/analysis/perfoverlay');
 const params = require('../lib/platform/params');
 const platformEdit = require('./platformEdit');
@@ -681,10 +683,124 @@ async function cmdPerfSensitivity(arg) {
   vscode.window.showInformationMessage(`Sensitivity of ${R.name}: ${a.flips.length ? `${[...new Set(a.flips.map((f) => f.param))].length} parameter(s) change who gets what it needs. ` : ''}${top ? `${top.param} matters most (up to ${top.swing.toFixed(0)}% of ${top.metric}).` : ''}`, 'Open the HTML').then((x) => x && vscode.env.openExternal(vscode.Uri.file(files.html)));
 }
 
+/** Uncertainty Analysis…: many combinations of the parameters, each drawn from its range. */
+async function cmdPerfUncertainty(arg) {
+  const R = await perfRunner(arg, 'uncertainty');
+  if (!R) return;
+  if (!R.cands.length) { vscode.window.showWarningMessage('The performance models of this platform have no numeric parameter set in the platform file.'); return; }
+  const state = shared.extContext.workspaceState;
+  const last = (state.get('vpStudio.perfUncertainty') || {})[R.name] || {};
+  const picked = (c) => (last.params ? last.params.includes(c.param) : c.type !== 'traffic_gen');
+  const chosen = await common.pickMany(R.cands.map((c) => ({ label: c.param, description: `${c.value} now`, detail: c.type, picked: picked(c), c })),
+    { title: `Uncertainty of ${R.name} (1/3): the parameters that are not certain`, placeHolder: 'All of them are varied together', matchOnDescription: true, matchOnDetail: true });
+  if (!chosen || !chosen.length) return;
+  const cands = chosen.map((x) => x.c);
+  const how = await vscode.window.showInputBox({
+    title: `Uncertainty of ${R.name} (2/3): how far off each may be`,
+    prompt: 'Percent of its value either way; then, after commas, ranges of their own for some: 20, bus.clock_mhz=800..1200',
+    value: last.how || '20',
+    validateInput: (v) => {
+      try {
+        const parts = v.split(',').map((x) => x.trim()).filter(Boolean);
+        if (!parts.length || !(Number(parts[0]) > 0 && Number(parts[0]) < 100)) return 'Start with a percentage between 0 and 100';
+        perfuncertainty.rangesFor(cands, Number(parts[0]), parts.slice(1).map(perfuncertainty.parseRange));
+        return null;
+      } catch (e) { return e.message; }
+    },
+  });
+  if (how === undefined) return;
+  const count = await vscode.window.showInputBox({ title: `Uncertainty of ${R.name} (3/3): how many combinations to run`, prompt: 'More runs make the shares steadier: 100 is good to about 10 points, 400 to about 5', value: String(last.runs || 100), validateInput: (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 5000 ? null : 'A whole number from 2 to 5000') });
+  if (count === undefined) return;
+  await state.update('vpStudio.perfUncertainty', Object.assign({}, state.get('vpStudio.perfUncertainty'), { [R.name]: { params: cands.map((c) => c.param), how, runs: Number(count) } }));
+  const parts = how.split(',').map((x) => x.trim()).filter(Boolean);
+  const planned = perfuncertainty.plan(perfuncertainty.rangesFor(cands, Number(parts[0]), parts.slice(1).map(perfuncertainty.parseRange)).ranges, Number(count), 1);
+  const S = await perfRunnerStart(R, '', `Uncertainty (${planned.runs.length} runs)`);
+  if (!S) return;
+  const results = new Map();
+  let done = 0;
+  await perfRunnerWork(`Uncertainty of ${R.name}`, (progress) => perfsensitivity.pool(planned.runs, S.jobs, async (run) => {
+    const f = perfuncertainty.runFiles(run, S.outDir);
+    results.set(run.index, await S.run(f.overrides, f.outFile, `unc${run.index}`));
+    done++;
+    progress.report({ message: `${done} of ${planned.runs.length} runs`, increment: 100 / planned.runs.length });
+  }, S.signal));
+  const a = perfuncertainty.analyze(planned, results);
+  S.ch.appendLine(perfuncertainty.describe(a));
+  shared.perfDir = S.outDir;
+  const files = perfcompare.write(path.join(S.outDir, 'uncertainty'), perfuncertainty.markdown(a, { name: path.basename(R.uri.fsPath) }), `Uncertainty of ${R.name}`);
+  fs.writeFileSync(path.join(S.outDir, 'uncertainty.csv'), perfuncertainty.csv(a));
+  common.showMarkdown(files.md);
+  vscode.window.showInformationMessage(perfuncertainty.describe(a), 'Open the HTML').then((x) => x && vscode.env.openExternal(vscode.Uri.file(files.html)));
+}
+
+/** Find the Least That Works…: several parameters where less is cheaper, each taken down as far as the platform still holds. */
+async function cmdPerfMinimize(arg) {
+  const R = await perfRunner(arg, 'minimum');
+  if (!R) return;
+  const state = shared.extContext.workspaceState;
+  const last = (state.get('vpStudio.perfMinimize') || {})[R.name] || {};
+  const able = R.cands.filter((c) => c.value > 0);
+  if (!able.length) { vscode.window.showWarningMessage('The performance models of this platform have no numeric parameter set in the platform file.'); return; }
+  const chosen = await common.pickMany(able.map((c) => ({ label: c.param, description: `${c.value} now`, detail: c.type, picked: !!(last.params && last.params.includes(c.param)), c })),
+    { title: `The least that works in ${R.name} (1/3): the parameters where less is cheaper`, placeHolder: 'A clock, a width, the size of a cache, the pages of a TLB… They are taken down in this order', matchOnDescription: true, matchOnDetail: true });
+  if (!chosen || !chosen.length) return;
+  const cands = chosen.map((x) => x.c);
+  const guess = cands.map((c) => `${c.param}=${Number.isInteger(c.value) ? Math.max(1, Math.floor(c.value / 4)) : c.value / 4}..${c.value}`).join(', ');
+  const parse = (v) => {
+    const specs = v.split(',').map((x) => x.trim()).filter(Boolean).map(perflimit.parseSpec);
+    for (const s of specs) if (!cands.some((c) => c.param === s.param)) throw new Error(`${s.param} is not one of the chosen parameters`);
+    if (new Set(specs.map((s) => s.param)).size !== specs.length) throw new Error('a parameter is named twice');
+    if (!specs.length) throw new Error('give a range for at least one parameter');
+    return specs;
+  };
+  const text = await vscode.window.showInputBox({
+    title: `The least that works in ${R.name} (2/3): how low each may go`,
+    prompt: 'MODULE.PARAM=LOW..HIGH, optionally :STEP, separated by commas. Each starts at the platform\'s value (or at HIGH) and is taken down towards LOW.',
+    value: last.params && last.text && cands.every((c) => last.params.includes(c.param)) && cands.length === last.params.length ? last.text : guess,
+    validateInput: (v) => { try { parse(v); return null; } catch (e) { return e.message; } },
+  });
+  if (text === undefined) return;
+  const also = await vscode.window.showInputBox({
+    title: `The least that works in ${R.name} (3/3): also required (optional)`,
+    prompt: 'A master with no requirement of its own is not protected. Checks separated by commas: METRIC>=NUMBER or METRIC<=NUMBER, e.g. initiators.cpu.bandwidthMBps>=8000',
+    value: last.checks || '',
+    validateInput: (v) => { try { v.split(',').map((x) => x.trim()).filter(Boolean).forEach(perflimit.parseCheck); return null; } catch (e) { return e.message; } },
+  });
+  if (also === undefined) return;
+  const specs = parse(text);
+  const checks = also.split(',').map((x) => x.trim()).filter(Boolean).map(perflimit.parseCheck);
+  const problems = perf.checkSweep({ platform: path.basename(R.uri.fsPath), sweep: specs.map((s) => ({ param: s.param, values: [s.low, s.high] })) }, R.loaded.data);
+  if (problems.length) { vscode.window.showErrorMessage(`The least that works: ${problems[0]}`); return; }
+  await state.update('vpStudio.perfMinimize', Object.assign({}, state.get('vpStudio.perfMinimize'), { [R.name]: { params: cands.map((c) => c.param), text, checks: also } }));
+  const S = await perfRunnerStart(R, '', `The least that works: ${specs.map((s) => s.param).join(', ')}`);
+  if (!S) return;
+  let n = 0;
+  const current = Object.fromEntries(cands.map((c) => [c.param, c.value]));
+  const result = await perfRunnerWork(`The least that works in ${R.name}`, (progress) => perfminimize.minimize({
+    specs, current, checks, jobs: Math.min(3, S.jobs), signal: S.signal,
+    run: (values, tag) => S.run(perf.expandSweep({ sweep: Object.entries(values).map(([param, v]) => ({ param, values: [v] })) })[0].overrides, path.join(S.outDir, `run-${n++}.json`), `min-${tag}`),
+    onStep: (st) => { S.ch.appendLine(`round ${st.round}: ${st.param} ${st.from} -> ${st.to} (${st.runs} runs)${st.note ? `; ${st.note}` : ''}`); progress.report({ message: `round ${st.round}: ${st.param} ${st.to}` }); },
+  }));
+  S.ch.appendLine(result.text);
+  shared.perfDir = S.outDir;
+  const files = perfcompare.write(path.join(S.outDir, 'minimum'), perfminimize.markdown(result, { name: path.basename(R.uri.fsPath), checks }), `The least that works in ${R.name}`);
+  common.showMarkdown(files.md);
+  const changed = specs.filter((s) => result.outcome !== 'none' && result.values[s.param] !== result.start[s.param]);
+  const act = await vscode.window.showInformationMessage(result.text, ...(changed.length ? ['Set These in the Platform'] : []));
+  if (act) {
+    for (const s of changed) {
+      const sp = perf.splitParam(s.param);
+      await platformEdit.editPlatform(R.uri, (t) => params.setParamEdit(t, sp.instance, sp.param, result.values[s.param]));
+    }
+  }
+}
+
 const guarded = (fn, what) => (arg) => fn(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`${what}: ${e.message}`); });
 exports.cmdPerfSaveBaseline = guarded(cmdPerfSaveBaseline, 'Performance baseline');
 exports.cmdPerfCalibrate = guarded(cmdPerfCalibrate, 'Calibrate');
 exports.cmdPerfSensitivity = guarded(cmdPerfSensitivity, 'Sensitivity');
+exports.cmdPerfUncertainty = guarded(cmdPerfUncertainty, 'Uncertainty');
+exports.cmdPerfMinimize = guarded(cmdPerfMinimize, 'The least that works');
 exports.cmdPerfFindLimit = (arg) => cmdPerfFindLimit(arg).catch((e) => { shared.perfAbort = undefined; vscode.window.showErrorMessage(`Find a limit: ${e.message}`); });
 exports.cmdPerfCompare = () => cmdPerfCompare().catch((e) => vscode.window.showErrorMessage(`Performance: ${e.message}`));
 exports.cmdPerfReport = () => cmdPerfReport().catch((e) => vscode.window.showErrorMessage(`Performance: ${e.message}`));

@@ -1,4 +1,4 @@
-/* global periods, worstRun */
+/* global periods, worstRun, sweepGrid */
 (function pageScript() {
   const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
   const post = (m) => { if (vscode) vscode.postMessage(m); };
@@ -693,6 +693,34 @@
 
   /* ---------------- a sweep */
 
+  /** The runs over two parameters as a table of cells shaded by the metric, the failing ones marked (sweepGrid of lib/analysis/perfchart.js). */
+  function gridOf(r, runs, metric, x, y) {
+    const g = sweepGrid(runs, metric, x, y, r.checkResults || []);
+    const wrap = el('div', { class: 'gridwrap' });
+    wrap.appendChild(el('h2', {}, prettyMetric(metric) + ' by ' + y + ' and ' + x));
+    const t = el('table', { class: 'grid', role: 'table', 'aria-label': prettyMetric(metric) + ' for every combination of ' + y + ' and ' + x });
+    const head = t.appendChild(el('thead')).appendChild(el('tr'));
+    head.appendChild(el('th', { class: 'corner' }, y + ' \\ ' + x));
+    for (const xv of g.xs) head.appendChild(el('th', { class: 'num' }, String(xv)));
+    const tb = t.appendChild(el('tbody'));
+    let fails = 0;
+    g.ys.forEach((yv, i) => {
+      const tr = tb.appendChild(el('tr'));
+      tr.appendChild(el('th', {}, String(yv)));
+      g.cells[i].forEach((c, k) => {
+        if (!c) { tr.appendChild(el('td', { class: 'none' }, '')); return; }
+        if (c.fail) fails++;
+        const td = tr.appendChild(el('td', { class: 'num g' + c.level + (c.fail ? ' gfail' : ''), tabindex: '0',
+          title: y + ' = ' + yv + ', ' + x + ' = ' + g.xs[k] + ' (run ' + c.index + '): ' + (c.value === undefined ? 'no value' : showMetric(metric, c.value)) + (c.fail ? '. ' + c.why : '') }));
+        if (c.fail) td.appendChild(el('span', { class: 'gmark', 'aria-label': 'does not hold' }, '✗ '));
+        td.appendChild(document.createTextNode(c.value === undefined ? '–' : showMetric(metric, c.value)));
+      });
+    });
+    wrap.appendChild(hscroll(t));
+    wrap.appendChild(el('p', { class: 'note' }, 'Darker is a higher value of the metric. ' + (fails ? '✗ marks the ' + fails + ' combination' + (fails === 1 ? '' : 's') + ' that do not hold: a run that failed, a master short of what it needs, or a failed check.' : 'Every combination holds.')));
+    return wrap;
+  }
+
   function renderSweep(d) {
     const r = d.results;
     const params = (r.sweep || []).map((s) => s.param);
@@ -757,6 +785,8 @@
       }
       body.appendChild(row);
       body.appendChild(lineChart(Object.assign({}, r, { runs }), S.metric, S.x, others));
+      // Two parameters: the same runs as a grid, where the combinations that hold show as a region.
+      if (others.length === 1) body.appendChild(gridOf(r, runs, S.metric, S.x, others[0]));
     }
     if (checks.length) {
       body.appendChild(el('h2', {}, 'Checks'));

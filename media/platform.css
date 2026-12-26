@@ -253,3 +253,4 @@ body:not(.perf-off) .node.perf-failing rect.box{stroke:var(--vscode-errorForegro
 .perf-tag .perf-bg{fill:var(--vscode-editor-background);stroke:var(--vp-border);stroke-width:1}
 .perf-tag.perf-fail .perf-bg{stroke:var(--vscode-errorForeground,#f85149)}.perf-tag.perf-holds .perf-bg{stroke:var(--vscode-editorWarning-foreground,#d29922)}
 body.perf-off .perf-tag,body.perf-off .perf-note{display:none}
+.perf-pick{height:24px;font-size:11.5px;max-width:260px}body.perf-off .perf-pick{display:none}

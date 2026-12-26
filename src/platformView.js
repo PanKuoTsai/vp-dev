@@ -88,9 +88,15 @@ async function renderPanel(uri, panel) {
     const collapsed = new Set([...collapsedFor(uri)].filter((c) => analysis.instances.some((i) => i.isContainer && i.name === c)));
     // The last performance run of this platform, laid over the diagram.
     let perf;
-    const last = perfoverlay.latest(uri.fsPath);
+    // Which one: the last experiment, or a run of a sweep chosen in the view (kept for the platform).
+    const chosen = shared.extContext ? (shared.extContext.workspaceState.get('vpStudio.perfOverlay', {}) || {})[uri.toString()] : undefined;
+    const last = perfoverlay.pick(uri.fsPath, chosen);
     if (last) {
-      try { perf = perfoverlay.overlay(last.stats, analysis, { file: path.basename(last.file), created: last.created.toLocaleString(), stale: last.stale }); } catch (e) { perf = undefined; }
+      try {
+        perf = perfoverlay.overlay(last.stats, analysis, { file: last.id === 'last' ? path.basename(last.file) : last.label, created: last.created.toLocaleString(), stale: last.stale });
+        perf.choices = last.choices;
+        perf.chosen = last.id;
+      } catch (e) { perf = undefined; }
     }
     panel.webview.html = view.render(data, analysis, nonce, panel.webview.cspSource, img, forms, { select, connections, collapsed, route, perf });
   } catch (e) {

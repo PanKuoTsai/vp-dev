@@ -445,6 +445,14 @@ async function handleFormMessage(uri, msg, reply) {
     }
     case 'addModule':
       return cmdAddModule(uri, typeof msg.container === 'string' && msg.container ? msg.container : undefined);
+    case 'perfPick': {
+      // Which results the diagram shows: the last experiment or a run of a sweep.
+      const saved = Object.assign({}, shared.extContext.workspaceState.get('vpStudio.perfOverlay', {}));
+      saved[uri.toString()] = String(msg.id);
+      await shared.extContext.workspaceState.update('vpStudio.perfOverlay', saved);
+      const panel = common.panels.get(uri.toString());
+      return panel ? platformView.renderPanel(uri, panel) : undefined;
+    }
     case 'toggleSubsystem': {
       const set = platformView.collapsedFor(uri);
       const m = String(msg.module);

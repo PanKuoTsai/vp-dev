@@ -213,5 +213,31 @@ async function omittedPrompt(dir, o) {
   vscode.window.showInformationMessage(`Copied ${name} into the kit.`);
 }
 
+/** Export Architecture Document: the platform as Markdown, HTML and its block diagram as SVG, next to it. */
+async function cmdExportArchitecture(arg) {
+  const uri = await platformFiles.pickPlatform(arg);
+  if (!uri) return;
+  const loaded = await platformFiles.load(uri);
+  if (!loaded) return;
+  const archdoc = require('../lib/generate/archdoc');
+  const perfoverlay = require('../lib/analysis/perfoverlay');
+  const analysis = require('./catalogUi').analyzeWithCatalog(loaded.data);
+  const name = path.basename(uri.fsPath);
+  const stem = uri.fsPath.replace(/\.platform\.json$/, '') + '.architecture';
+  const last = perfoverlay.latest(uri.fsPath);
+  const built = archdoc.build(loaded.data, analysis, {
+    name, svgFile: `${path.basename(stem)}.svg`, title: name.replace(/\.platform\.json$/, ''), stats: last ? last.stats : undefined,
+    statsNote: last ? `Run of ${last.created.toLocaleString()}${last.stale ? '; the platform was saved after it, so the figures may be of an earlier state.' : '.'}` : undefined,
+  });
+  fs.writeFileSync(`${stem}.md`, built.md);
+  fs.writeFileSync(`${stem}.svg`, built.svg);
+  fs.writeFileSync(`${stem}.html`, built.html);
+  common.showMarkdown(`${stem}.md`);
+  const act = await vscode.window.showInformationMessage(`Architecture document written: ${path.basename(stem)}.md, .html and .svg${last ? ', with the figures of the last performance run' : ''}. The HTML needs no other file.`, 'Open the HTML', 'Reveal the Files');
+  if (act === 'Open the HTML') vscode.env.openExternal(vscode.Uri.file(`${stem}.html`));
+  else if (act) vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(`${stem}.html`));
+}
+
+exports.cmdExportArchitecture = (arg) => cmdExportArchitecture(arg).catch((e) => vscode.window.showErrorMessage(`Architecture document: ${e.message}`));
 exports.cmdExportKit = cmdExportKit;
 exports.cmdOpenKit = cmdOpenKit;

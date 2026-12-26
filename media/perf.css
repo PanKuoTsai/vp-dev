@@ -100,3 +100,13 @@ details.passed summary{cursor:pointer;color:var(--vp-muted);font-size:12px;margi
 .st-lag{fill:var(--s1);background:var(--s1)}.st-limit{fill:var(--s2);background:var(--s2)}.st-arbitration{fill:var(--s3);background:var(--s3)}
 .st-backpressure{fill:var(--s4);background:var(--s4)}.st-target{fill:var(--s5);background:var(--s5)}.st-response{fill:var(--s6);background:var(--s6)}
 .st-transfer{fill:var(--s7);background:var(--s7)}.st-translation{fill:var(--s8);background:var(--s8)}.st-other{fill:var(--vp-muted);background:var(--vp-muted)}
+
+/* A sweep over two parameters as a grid: one hue, darker for a higher value; a failing combination carries a mark and a border. */
+.gridwrap{margin:6px 0 14px}table.grid{border-collapse:separate;border-spacing:2px;font-variant-numeric:tabular-nums}
+table.grid th{font-weight:600;font-size:12px;color:var(--vp-muted);padding:4px 10px;text-align:right;white-space:nowrap}table.grid th.corner{text-align:left}
+table.grid td{padding:6px 12px;text-align:right;border-radius:4px;white-space:nowrap;border:1px solid transparent}
+table.grid td.g0{background:color-mix(in srgb,var(--seq) 8%,var(--surface))}table.grid td.g1{background:color-mix(in srgb,var(--seq) 20%,var(--surface))}
+table.grid td.g2{background:color-mix(in srgb,var(--seq) 34%,var(--surface))}table.grid td.g3{background:color-mix(in srgb,var(--seq) 50%,var(--surface))}
+table.grid td.g4{background:color-mix(in srgb,var(--seq) 68%,var(--surface))}
+table.grid td.gfail{border-color:var(--vscode-errorForeground)}table.grid .gmark{color:var(--vscode-errorForeground);font-weight:600}
+table.grid td:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:1px}

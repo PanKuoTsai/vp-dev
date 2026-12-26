@@ -107,6 +107,21 @@ bin/vp-run --qbox ~/qbox --perf-sensitivity --percent 20 soc.platform.json
 
 `--perf-sensitivity` 把效能模型的數值參數各自上下調 `--percent`（預設 20）各跑一次（`--params a.b,c.d` 指定參數，預設是 master 自己的流量以外的全部；`--metrics` 指定指標，預設每個 master 的頻寬與延遲 p99），結果是 `--out DIR`（預設 `perf-results/<名稱>-sensitivity/`）的 `sensitivity.md`、`.html`、`.csv`。
 
+不確定性、最省的組合與架構文件：
+
+```sh
+bin/vp-run --qbox ~/qbox --perf-uncertainty --runs 200 --percent 20 --range ddr.tCL=18..26 soc.platform.json
+bin/vp-run --qbox ~/qbox --perf-minimize sysbus.clock_mhz=200..1000:50 --perf-minimize mau0.clock_mhz=200..1000:50 soc.platform.json
+bin/vp-run --architecture soc.platform.json
+```
+
+`--perf-uncertainty` 抽 `--runs N`（預設 100）種參數組合：每個參數在自己的範圍內（`--range 模組.參數=下限..上限`，可重複；其餘是現值上下 `--percent`，預設 20），`--params`、`--metrics` 同 `--perf-sensitivity`，`--seed` 換一組抽樣。結果是 `--out DIR`（預設 `perf-results/<名稱>-uncertainty/`）的 `uncertainty.md`、`.html`、`.csv`（每種組合一列）。全部合格的比例低於 `--min-pass`（百分比，預設 100）時結束碼 1。
+
+`--perf-minimize 模組.參數=下限..上限[:步距]`（可重複，依給的順序）把每個參數降到「每個 master 仍合格、每個 `--check` 都成立」的最低值，一輪一輪做到都不動；每個參數從平台的值開始（不在範圍內時從上限）。標準輸出印 `參數=值`，報告是 `minimum.md`；起點就不成立時結束碼 1。沒有需求的 master 不受保護，要用 `--check` 加條件。
+
+`--architecture` 把平台寫成 `--out STEM`（預設平台旁的 `<名稱>.architecture`）的 `.md`、`.html`（自足的一頁）與 `.svg`（方塊圖）；平台旁有上一次效能結果時一併附上。
+
+
 
 
 範例：`examples/ci/test_platform.py`（以 `--exec` 執行）、`examples/ci/.gitlab-ci.yml`、`examples/ci/Jenkinsfile`。Ubuntu 範例映像的帳號密碼是 root/root（QBox `fw/build_linux_dist_image.sh`）。

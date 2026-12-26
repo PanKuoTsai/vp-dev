@@ -59,7 +59,9 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   perfbaseline.js            效能基準線：存一次執行的數字與容許誤差，之後的執行對照它
   perfcalibrate.js           校正：找出讓模型的某個指標等於量測值的參數值
   perfsensitivity.js         敏感度：每個參數上下各調一個比例，哪些影響最大
-  perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境）；函式的文字會嵌進頁面
+  perfuncertainty.js         不確定性：每個參數一個範圍，抽樣跑很多種組合，合格的比例、指標的分布、不合格的共同點
+  perfminimize.js            最省的合格組合：幾個參數依序降到仍然合格的最低值
+  perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境、兩個參數的格子）；函式的文字會嵌進頁面
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回
   gic.js                     中斷控制器：平台中 GICv3 的位置與中斷來源、要讀的暫存器、每個 INTID 的狀態與送不到 CPU 的原因
@@ -76,6 +78,7 @@ lib/debug/                   除錯：Linux 感知、CPU 暫存器、OpenOCD 埠
   mmu.js                     AArch64 第一階段位址轉換（EL1&0）：TCR／TTBR／MAIR 解讀、逐層走頁表、權限與記憶體屬性
   debugdap.js                OpenOCD 連接埠：在平台加入 debug_dap 模組、寫出 OpenOCD 設定
 lib/generate/                產生與匯入：device tree、建模精靈、IP-XACT
+  archdoc.js                 平台的架構文件：Markdown、自足的 HTML 與方塊圖 SVG
   modelgen.js                建模精靈：模型描述的檢查與 C++ 產生
   models.js                  建模精靈：寫檔、模型的元件目錄項目與合併、平台的 dylib 路徑
   devicetree.js              由平台描述產生 device tree source

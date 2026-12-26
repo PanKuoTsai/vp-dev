@@ -184,6 +184,7 @@ function txPin(tr){const r=txRecord(tr);if(!r)return;if(TX.pinned===r.seq)pinRou
 document.addEventListener('click',e=>{const tr=e.target.closest&&e.target.closest('tr.tx-row');if(tr){txPin(tr);return;}
   if(e.target.closest&&e.target.closest('.tx-follow')){TX.follow=!TX.follow;TX.frozen=TX.follow?null:TX.all.slice();e.target.closest('.tx-follow').setAttribute('aria-pressed',String(TX.follow));txDraw(TX.follow);}});
 document.addEventListener('keydown',e=>{const tr=e.target.closest&&e.target.closest('tr.tx-row');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();txPin(tr);}},true);
+document.addEventListener('change',e=>{if(e.target.matches('.perf-pick'))post({type:'perfPick',id:e.target.value});});
 document.addEventListener('change',e=>{if(e.target.matches('.tx-sel,.tx-dir')){S.tx={sel:document.querySelector('.tx-sel').checked,dir:document.querySelector('.tx-dir').value};save();txDraw();}});
 window.addEventListener('message',ev=>{const m=ev.data;if(!m)return;
   if(m.type==='txState'){TX.state=m;txSchedule();}

@@ -131,6 +131,7 @@ function activate(context) {
   reg('vpStudio.checkQBox', remoteUi.localOnly('Check QBox Version', versionUi.cmdCheckQBox, 'Check Remote Host'));
   reg('vpStudio.generateDeviceTree', devicetreeUi.cmdGenerateDeviceTree);
   reg('vpStudio.exportKit', kitUi.cmdExportKit);
+  reg('vpStudio.exportArchitecture', kitUi.cmdExportArchitecture);
   reg('vpStudio.saveCheckpoint', () => checkpointUi.cmdSaveCheckpoint().catch((e) => vscode.window.showErrorMessage(`Save Checkpoint failed: ${e.message}`)));
   reg('vpStudio.startFromCheckpoint', remoteUi.localOnly('Start from Checkpoint', (arg) => checkpointUi.cmdStartFromCheckpoint(arg).catch((e) => vscode.window.showErrorMessage(`Start from Checkpoint failed: ${e.message}`))));
   reg('vpStudio.openKit', kitUi.cmdOpenKit);
@@ -140,6 +141,8 @@ function activate(context) {
   reg('vpStudio.perf.findLimit', perfUi.cmdPerfFindLimit);
   reg('vpStudio.perf.calibrate', perfUi.cmdPerfCalibrate);
   reg('vpStudio.perf.sensitivity', perfUi.cmdPerfSensitivity);
+  reg('vpStudio.perf.uncertainty', perfUi.cmdPerfUncertainty);
+  reg('vpStudio.perf.minimize', perfUi.cmdPerfMinimize);
   reg('vpStudio.perf.saveBaseline', perfUi.cmdPerfSaveBaseline);
   reg('vpStudio.perf.compare', perfUi.cmdPerfCompare);
   reg('vpStudio.perf.report', perfUi.cmdPerfReport);

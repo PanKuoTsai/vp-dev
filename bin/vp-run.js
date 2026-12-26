@@ -34,8 +34,11 @@ const USAGE = `usage: vp-run [options] <platform.json>
        vp-run --perf-find MODULE.PARAM=LOW..HIGH[:STEP] [--check METRIC>=N] [--out DIR] <platform.json>
        vp-run --perf-calibrate MODULE.PARAM=LOW..HIGH[:STEP] --target METRIC=NUMBER [--tolerance PCT] <platform.json>
        vp-run --perf-sensitivity [--percent N] [--params LIST] [--metrics LIST] [--out DIR] <platform.json>
+       vp-run --perf-uncertainty [--runs N] [--percent P] [--range MODULE.PARAM=LOW..HIGH]... [--seed S] <platform.json>
+       vp-run --perf-minimize MODULE.PARAM=LOW..HIGH[:STEP] [--perf-minimize ...] [--check COND] <platform.json>
        vp-run --perf-compare BEFORE.json AFTER.json [--out STEM]
        vp-run --perf-report STATS.json|results.json [--out STEM]
+       vp-run --architecture [--out STEM] <platform.json>
        vp-run --bus-trace TRACE.csv [--columns ROLE=NAME,...] [--move BASE[,SPAN[,ORIGIN]]] [--out DIR]
 
 Starts the platform, follows its console (UART) and stops it again.
@@ -154,11 +157,29 @@ Performance experiments (platforms of traffic_gen, at_bus, dram_ctrl or dramsys_
                        <name>-sensitivity). --params a.b,c.d names the parameters (default: all but
                        the masters' own traffic), --metrics the figures (default: every master's
                        bandwidth and latency p99)
+  --perf-uncertainty   draw --runs N (default 100) combinations of the parameters, each from its own
+                       range (--range MODULE.PARAM=LOW..HIGH, repeatable) or --percent P (default 20)
+                       either side of its value, run them all and say in how many every master gets
+                       what it needs, how the figures spread and what the failing ones have in
+                       common: uncertainty.md, .html and .csv in --out DIR (default: perf-results/
+                       <name>-uncertainty). --params and --metrics as for --perf-sensitivity; --seed S
+                       (default 1) draws other combinations. Exits with 1 when fewer than
+                       --min-pass PCT (default 100) of them pass
+  --perf-minimize SPEC take a parameter where less is cheaper down to the least at which every master
+                       still gets what it needs (and every --check holds); repeatable: the parameters
+                       are taken down one after the other, in the order given, round after round until
+                       nothing moves. Each starts at the platform's value (or the top of its range).
+                       minimum.md, .html in --out DIR (default: perf-results/<name>-minimum); prints
+                       PARAM=VALUE lines. Exits with 1 when the starting combination does not hold
   --perf-compare A B   two statistics files side by side (B against A): what changed for every master,
                        bus and memory, as --out STEM.md and STEM.html (default: <A>-vs-<B>.compare
                        next to B). Exits with 1 when a master that met its needs in A does not in B
   --perf-report FILE   a run's statistics, or a sweep's results.json, as a report to pass on:
                        --out STEM.md and STEM.html (default: next to FILE)
+  --architecture       write the platform as a document to pass on: --out STEM.md, STEM.html (one page
+                       that needs no other file) and STEM.svg (the block diagram); default STEM:
+                       <name>.architecture next to the platform. With the figures of its last
+                       performance run (perf-results/<name>.perf.json) when there is one
   --bus-trace FILE     turn a bus trace (text, one transaction a row: time, read or write, address,
                        length; AXI's len and size will do; an id or the master's name) into a replay
                        file for each master, <name>.<master>.replay.csv, and a summary
@@ -185,6 +206,9 @@ function parseArgs(argv) {
     importKit: undefined, into: '.', overwrite: false, saveCheckpoint: undefined, restore: undefined,
     perf: false, perfSweep: undefined, out: undefined, jobs: undefined,
     baseline: undefined, saveBaseline: undefined, strict: false, perfCalibrate: undefined, target: undefined, tolerance: undefined,
+    architecture: false,
+    perfMinimize: [],
+    perfUncertainty: false, runs: undefined, ranges: [], seed: undefined, minPass: undefined,
     perfSensitivity: false, percent: undefined, sensParams: undefined, sensMetrics: undefined,
     perfFind: undefined, checks: [], perfCompare: undefined, perfReport: undefined,
     busTrace: undefined, columns: undefined, timeUnit: undefined, clockMhz: undefined, dataBytes: undefined, addressRadix: undefined, move: undefined,
@@ -310,6 +334,25 @@ function parseArgs(argv) {
         break;
       }
       case '--perf-sensitivity': o.perfSensitivity = true; break;
+      case '--perf-uncertainty': o.perfUncertainty = true; break;
+      case '--architecture': o.architecture = true; break;
+      case '--perf-minimize':
+        try { o.perfMinimize.push(perflimit.parseSpec(need(i++, a))); } catch (e) { throw new UsageError(`--perf-minimize: ${e.message}`); }
+        break;
+      case '--runs': {
+        o.runs = Number(need(i++, a));
+        if (!(Number.isInteger(o.runs) && o.runs >= 2)) throw new UsageError('--runs is a whole number of 2 or more');
+        break;
+      }
+      case '--range':
+        try { o.ranges.push(require('../lib/analysis/perfuncertainty').parseRange(need(i++, a))); } catch (e) { throw new UsageError(`--range: ${e.message}`); }
+        break;
+      case '--seed': o.seed = Number(need(i++, a)); break;
+      case '--min-pass': {
+        o.minPass = Number(need(i++, a));
+        if (!(o.minPass >= 0 && o.minPass <= 100)) throw new UsageError('--min-pass is a percentage from 0 to 100');
+        break;
+      }
       case '--percent': {
         o.percent = Number(need(i++, a));
         if (!(o.percent > 0 && o.percent < 100)) throw new UsageError('--percent is between 0 and 100');
@@ -377,7 +420,7 @@ function parseArgs(argv) {
     if (o.platform) throw new UsageError(`${o.perfCompare ? '--perf-compare' : '--perf-report'} takes no platform file`);
     return o;
   }
-  if (o.checks.length && !o.perfFind) throw new UsageError('--check goes with --perf-find');
+  if (o.checks.length && !o.perfFind && !o.perfMinimize.length) throw new UsageError('--check goes with --perf-find or --perf-minimize');
   if ((o.baseline || o.saveBaseline) && !o.perf) throw new UsageError('--baseline and --save-baseline go with --perf');
   if (o.perfCalibrate && !o.target) throw new UsageError('--perf-calibrate needs --target METRIC=NUMBER, what was measured');
   if (o.target && !o.perfCalibrate) throw new UsageError('--target goes with --perf-calibrate');
@@ -704,6 +747,76 @@ async function perfSensitivityCmd(o, log) {
   for (const p of a.params.slice(0, 8)) log(`${p.param}: up to ${p.swing.toFixed(1)}%${p.metric ? ` of ${p.metric}` : ''}`);
   log(`report: ${files.md}`);
   return EXIT.PASS;
+}
+
+/** The parameters --params names, or all but the masters' own traffic; a setup error is logged and undefined returned. */
+function chosenParams(o, R, log, also = []) {
+  const all = perflimit.candidates(R.set.doc, core.modulesOf);
+  const names = o.sensParams ? [...new Set([...o.sensParams, ...also])] : null;
+  if (!names) return all.filter((c) => c.type !== 'traffic_gen' || also.includes(c.param));
+  const chosen = [];
+  for (const name of names) {
+    const c = all.find((x) => x.param === name);
+    if (!c) { log(`${name} is not a numeric parameter of a performance model set in the platform (${all.slice(0, 6).map((x) => x.param).join(', ')}${all.length > 6 ? ', …' : ''})`); return undefined; }
+    chosen.push(c);
+  }
+  return chosen;
+}
+
+/** --perf-minimize: the least of several parameters that still holds. */
+async function perfMinimizeCmd(o, log) {
+  const mini = require('../lib/analysis/perfminimize');
+  const R = perfRunner(o, log, 'minimum', '');
+  if (typeof R === 'number') return R;
+  const specs = o.perfMinimize;
+  const problems = R.perf.checkSweep({ platform: path.basename(R.platformFile), sweep: specs.map((s) => ({ param: s.param, values: [s.low, s.high] })) }, R.set.doc);
+  if (problems.length) { for (const p of problems) log(p); return EXIT.SETUP; }
+  if (new Set(specs.map((s) => s.param)).size !== specs.length) { log('--perf-minimize names a parameter twice'); return EXIT.SETUP; }
+  const current = Object.fromEntries(specs.map((s) => [s.param, R.current(s.param)]));
+  let n = 0;
+  const r = await mini.minimize({
+    specs, current, checks: o.checks, jobs: o.jobs || Math.min(3, R.perf.defaultJobs()), signal: R.sig,
+    run: (values, tag) => R.run(R.perf.expandSweep({ sweep: Object.entries(values).map(([param, v]) => ({ param, values: [v] })) })[0].overrides, path.join(R.outDir, `run-${n++}.json`), `min-${tag}`),
+    onStep: (st) => log(`round ${st.round}: ${st.param} ${st.from} -> ${st.to} (${st.runs} runs)${st.note ? `; ${st.note}` : ''}`),
+  });
+  const files = R.perfcompare.write(path.join(R.outDir, 'minimum'), mini.markdown(r, { name: path.basename(R.platformFile), checks: o.checks }), 'The least that still works');
+  log(r.text);
+  log(`report: ${files.md}`);
+  if (!o.quiet && r.outcome !== 'none') process.stdout.write(specs.map((s) => `${s.param}=${r.values[s.param]}`).join('\n') + '\n');
+  return r.outcome === 'found' ? EXIT.PASS : r.outcome === 'none' ? EXIT.FAIL : EXIT.SIM;
+}
+
+/** --perf-uncertainty: many combinations of the parameters, each from its range. */
+async function perfUncertaintyCmd(o, log) {
+  const unc = require('../lib/analysis/perfuncertainty');
+  const sens = require('../lib/analysis/perfsensitivity');
+  const R = perfRunner(o, log, 'uncertainty', '');
+  if (typeof R === 'number') return R;
+  const chosen = chosenParams(o, R, log, o.ranges.map((r) => r.param));
+  if (!chosen) return EXIT.SETUP;
+  let planned;
+  try {
+    const rs = unc.rangesFor(chosen, o.percent || 20, o.ranges);
+    planned = unc.plan(rs.ranges, o.runs || 100, o.seed === undefined ? 1 : o.seed);
+  } catch (e) { log(e.message); return EXIT.SETUP; }
+  log(`${planned.runs.length} runs: ${planned.ranges.length} parameters, ${planned.n} combinations`);
+  const results = new Map();
+  let done = 0;
+  await sens.pool(planned.runs, o.jobs || R.perf.defaultJobs(), async (run) => {
+    const f = unc.runFiles(run, R.outDir);
+    const r = await R.run(f.overrides, f.outFile, `unc${run.index}`);
+    results.set(run.index, r);
+    done++;
+    if (done % 10 === 0 || done === planned.runs.length) log(`[${done}/${planned.runs.length}]`);
+  }, R.sig);
+  let a;
+  try { a = unc.analyze(planned, results, o.sensMetrics); } catch (e) { log(e.message); return EXIT.SIM; }
+  const files = R.perfcompare.write(path.join(R.outDir, 'uncertainty'), unc.markdown(a, { name: path.basename(R.platformFile) }), 'Uncertainty');
+  fs.writeFileSync(path.join(R.outDir, 'uncertainty.csv'), unc.csv(a));
+  log(unc.describe(a));
+  for (const b of a.blame.slice(0, 5)) log(`fails when ${b.param} is ${b.side} (on average at ${b.failing.toFixed(2)} of its range, ${b.passing.toFixed(2)} when it passes)`);
+  log(`report: ${files.md}`);
+  return a.passRate * 100 + 1e-9 >= (o.minPass === undefined ? 100 : o.minPass) ? EXIT.PASS : EXIT.FAIL;
 }
 
 /** vp-run --perf-sweep: every combination of a sweep file, with its checks. */
@@ -1401,7 +1514,7 @@ if (require.main === module) {
     process.exit(0);
   }
   const log = (s) => process.stderr.write(`vp-run: ${s}\n`);
-  const main = o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
+  const main = o.architecture ? architectureCmd(o, log) : o.busTrace ? busTraceCmd(o, log) : o.perfCompare ? perfCompareCmd(o, log) : o.perfReport ? perfReportCmd(o, log) : o.perfFind ? perfFindCmd(o, log) : o.perfCalibrate ? perfCalibrateCmd(o, log) : o.perfSensitivity ? perfSensitivityCmd(o, log) : o.perfUncertainty ? perfUncertaintyCmd(o, log) : o.perfMinimize.length ? perfMinimizeCmd(o, log) : o.importKit ? importKitCmd(o, log) : o.exportKit ? exportKitCmd(o, log) : o.perfSweep ? perfSweepCmd(o, log) : o.perf ? perfCmd(o, log) : run(o);
   main.then((code) => process.exit(code), (e) => {
     process.stderr.write(`vp-run: ${e.stack || e.message}\n`);
     process.exit(EXIT.SETUP);
@@ -1492,6 +1605,34 @@ async function perfReportCmd(o, log) {
   return EXIT.PASS;
 }
 
+/** --architecture: the platform as a document. */
+async function architectureCmd(o, log) {
+  const archdoc = require('../lib/generate/archdoc');
+  const perfoverlay = require('../lib/analysis/perfoverlay');
+  const file = path.resolve(o.platform);
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { log(`cannot read ${o.platform}: ${e.message}`); return EXIT.SETUP; }
+  let catalog;
+  try { catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog', 'qbox-catalog.json'), 'utf8')); } catch (e) { catalog = undefined; }
+  const stem = o.out ? path.resolve(o.out).replace(/\.(md|html|svg)$/, '') : file.replace(/\.platform\.json$/, '') + '.architecture';
+  const last = perfoverlay.latest(file);
+  try {
+    const built = archdoc.build(doc, core.analyze(doc, { catalog }), {
+      name: path.basename(file), svgFile: `${path.basename(stem)}.svg`, title: path.basename(file).replace(/\.platform\.json$/, ''), stats: last ? last.stats : undefined,
+      statsNote: last ? `Run of ${last.created.toISOString().replace(/\..*/, 'Z')}${last.stale ? '; the platform was saved after it, so the figures may be of an earlier state.' : '.'}` : undefined,
+    });
+    fs.mkdirSync(path.dirname(stem), { recursive: true });
+    fs.writeFileSync(`${stem}.md`, built.md);
+    fs.writeFileSync(`${stem}.svg`, built.svg);
+    fs.writeFileSync(`${stem}.html`, built.html);
+  } catch (e) {
+    log(`${o.platform}: ${e.message}`);
+    return EXIT.SETUP;
+  }
+  log(`architecture: ${stem}.md, .html and .svg${last ? ' (with the last performance run)' : ''}`);
+  return EXIT.PASS;
+}
+
 /** --bus-trace: resolves the exit code. */
 async function busTraceCmd(o, log) {
   const file = path.resolve(o.busTrace);
@@ -1525,4 +1666,4 @@ async function busTraceCmd(o, log) {
   return EXIT.PASS;
 }
 
-module.exports = { perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
+module.exports = { architectureCmd, perfMinimizeCmd, perfUncertaintyCmd, perfCalibrateCmd, perfSensitivityCmd, busTraceCmd, perfFindCmd, perfCompareCmd, perfReportCmd, parseArgs, reachedSimLimit, junitXml, agentLibrary, envName, run, exportKitCmd, importKitCmd, perfCmd, perfSweepCmd, EXIT, UsageError, USAGE };
