@@ -102,7 +102,7 @@ test('coverage: a line table read in pieces gives the same as one read whole', (
   assert.deepStrictEqual(whole.files.map((f) => [f.file, f.total, f.covered]), [['/src/app.c', 2, 1], ['/src/util.h', 2, 1]]);
 });
 
-test('coverage: one program of the guest is known by its code, a page at a time; a position independent one is refused', () => {
+test('coverage: one program of the guest is known by its code, a page at a time', () => {
   const file = path.join(__dirname, '..', 'templates', 'tutorial', 'vplogger', 'bin', 'vplogger-fix2');
   const s = coverage.programSignature(file);
   const info = require('../lib/analysis/elfsym').elfInfo(file);
@@ -122,7 +122,7 @@ test('coverage: one program of the guest is known by its code, a page at a time;
   assert.ok(BigInt(other.from) < BigInt(s.until) && BigInt(s.from) < BigInt(other.until), 'their text overlaps');
   const mine = new Map(s.pages.map((p) => [p.address, p.bytes]));
   assert.ok(other.pages.some((p) => mine.has(p.address) && mine.get(p.address) !== p.bytes), 'a page both have differs');
-  assert.throws(() => coverage.programSignature(process.execPath), /position independent|not a program linked at fixed addresses/);
+  assert.throws(() => coverage.programSignature(__filename), /not an ELF file/);
   const md = coverage.markdown(coverage.byFunction(coverage.fromRanges([[0x400b80, 60]]), [{ name: '_start', start: 0x400b80n, size: 60n }]), { header: { program: true, programBlocks: 7, otherBlocks: 3 } });
   assert.ok(/Only this program was recorded: 7 blocks of its code, and 3 blocks at the same addresses that were another program's were left out/.test(md));
 });
@@ -153,4 +153,83 @@ testAsync('coverage: the running kernel says how far it moved (KASLR), read thro
   assert.strictEqual(await profile.findKernelOffset(client, doc, { find: () => undefined }, dir), 0n);
   assert.strictEqual(await profile.findKernelOffset(null, doc, symbols, dir), 0n);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** A small ELF64 file with a .text section: type 2 (exec) or 3 (dyn). */
+function elf(type, textAddr, text) {
+  const names = Buffer.from('\0.text\0.shstrtab\0');
+  const textOff = 64;
+  const strOff = textOff + text.length;
+  const shOff = strOff + names.length;
+  const b = Buffer.alloc(shOff + 3 * 64);
+  b.writeUInt32BE(0x7f454c46, 0); b[4] = 2; b[5] = 1; b[6] = 1;
+  b.writeUInt16LE(type, 0x10); b.writeUInt16LE(183, 0x12);
+  b.writeBigUInt64LE(BigInt(shOff), 0x28); b.writeUInt16LE(64, 0x3a); b.writeUInt16LE(3, 0x3c); b.writeUInt16LE(2, 0x3e);
+  text.copy(b, textOff); names.copy(b, strOff);
+  const sh = (i, name, addr, off, size) => { const o = shOff + i * 64; b.writeUInt32LE(name, o); b.writeBigUInt64LE(BigInt(addr), o + 0x10); b.writeBigUInt64LE(BigInt(off), o + 0x18); b.writeBigUInt64LE(BigInt(size), o + 0x20); };
+  sh(1, 1, textAddr, textOff, text.length); sh(2, 7, 0, strOff, names.length);
+  return b;
+}
+
+test('coverage: a position independent program is known by bytes no other page of it has', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vp-cov-'));
+  try {
+    // three pages: the first two begin with the same 16 bytes, the third is all zero but for its end
+    const text = Buffer.alloc(0x3000);
+    for (let i = 0; i < 0x2000; i += 4) text.writeUInt32LE(0xd503201f, i);          // NOP
+    text.writeUInt32LE(0x11111111, 0x1100);                                          // the second page differs at 0x100
+    text.writeUInt32LE(0x22222222, 0x2f00);
+    const file = path.join(dir, 'pie');
+    fs.writeFileSync(file, elf(3, 0x1000, text));
+    const s = coverage.programSignature(file);
+    assert.strictEqual(s.relative, true);
+    // the first two pages are alike at their start, so both are known by what they have at 0x100
+    assert.deepStrictEqual(s.pages.map((p) => p.address), ['0x1100', '0x2100', '0x3f00']);
+    assert.strictEqual(s.pages[1].bytes.slice(0, 8), '11111111');
+    assert.strictEqual(s.unknown, 0);
+    // pages that are the same as another everywhere they are looked at are left out, and counted
+    const same = Buffer.alloc(0x3000);
+    for (let i = 0; i < 0x3000; i += 4) same.writeUInt32LE(0xd503201f, i);
+    same.writeUInt32LE(0x33333333, 0x2200);
+    fs.writeFileSync(file, elf(3, 0x1000, same));
+    const t = coverage.programSignature(file);
+    assert.deepStrictEqual([t.pages.map((p) => p.address), t.unknown], [['0x3200'], 2]);
+    // linked at fixed addresses: as before, not relative
+    fs.writeFileSync(file, elf(2, 0x400000, text));
+    assert.strictEqual(coverage.programSignature(file).relative, undefined);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  assert.ok(pin.versionAtLeast('0.24.0', coverage.PIE_AGENT) && !pin.versionAtLeast('0.23.0', coverage.BRANCH_AGENT));
+});
+
+test('coverage: which way the conditional branches went', () => {
+  // b.eq +8 at 0x1000; nop; cbz x0, -8 at 0x1008; tbnz w1, #3, +16 at 0x100c; a word that is no branch; b.ne to the next instruction
+  const code = Buffer.alloc(24);
+  [0x54000040, 0xd503201f, 0xb4ffffc0, 0x37180081, 0x12345678, 0x54000021].forEach((w, i) => code.writeUInt32LE(w >>> 0, i * 4));
+  const list = coverage.branchesIn(code, 0x1000n);
+  assert.deepStrictEqual(list.map((b) => [b.address, b.target]), [[0x1000n, 0x1008n], [0x1008n, 0x1000n], [0x100cn, 0x101cn]]);
+  // the recording: ranges, then the branches (the header says how many pairs are ranges)
+  const h = Buffer.from(JSON.stringify({ format: 'vp-coverage', version: 1, ranges: 1, branchCoverage: true }));
+  const b = Buffer.alloc(12 + h.length + 3 * 16);
+  b.write('VPCOV001', 0, 'latin1'); b.writeUInt32LE(h.length, 8); h.copy(b, 12);
+  [[0x1000n, 0x18n], [0x1000n, 3n], [0x1008n, 1n]].forEach(([x, y], i) => { b.writeBigUInt64LE(x, 12 + h.length + i * 16); b.writeBigUInt64LE(y, 12 + h.length + i * 16 + 8); });
+  const cov = coverage.parse(b);
+  assert.deepStrictEqual([cov.count, [...cov.branches.entries()]], [1, [[0x1000n, 3], [0x1008n, 1]]]);
+  const result = coverage.byFunction(cov, [{ name: 'f', start: 0x1000n, size: 0xcn }, { name: 'g', start: 0x100cn, size: 0x4n }]);
+  const out = coverage.branchOutcomes(cov, list, result);
+  assert.deepStrictEqual(result.branches, { branches: 3, outcomes: 6, seen: 3, both: 1, one: 1, never: 1 });
+  assert.deepStrictEqual(result.functions.map((f) => [f.name, f.branches, f.outcomes, f.oneWay]), [['f', 2, 3, ['0x1008', 'taken only']], ['g', 1, 0, undefined]]);
+  assert.deepStrictEqual(out.list, [{ address: 0x1000n, flags: 3 }, { address: 0x1008n, flags: 1 }, { address: 0x100cn, flags: 0 }]);
+  const md = coverage.markdown(result, {});
+  assert.ok(/Branch outcomes seen \| 3 of 6 \(50\.0%\) of 3 conditional branches/.test(md) && /`f` \| 2 \| 3 of 4 \| 1 \| 0x1008, taken only/.test(md), md);
+  assert.strictEqual(coverage.csv(result).split('\n')[1], 'f,0x1000,12,12,100.0,0,2,4,3');
+  // the branches fall on the lines whose code they are in; LCOV gets two outcomes for each
+  const counter = coverage.lineCounter(cov, 0n, out.list);
+  counter.push(['/src/a.c:', 'a.c    5    0x1000    x', 'a.c    6    0x1008    x', 'a.c    7    0x100c    x', 'a.c    -    0x1018', ''].join('\n'));
+  const lines = counter.finish();
+  assert.deepStrictEqual(lines.files[0].branches, [[5, 3], [6, 1], [7, 0]]);
+  const info = coverage.lcov(lines);
+  assert.ok(info.includes('BRDA:5,0,0,1\nBRDA:5,0,1,1\nBRDA:6,1,0,1\nBRDA:6,1,1,0\nBRDA:7,2,0,-\nBRDA:7,2,1,-\nBRF:6\nBRH:3\n'), info);
+  // a recording without branches reads as before
+  assert.strictEqual(coverage.parse(file({ ranges: 1 }, [[0x1000, 16]])).branches, undefined);
 });

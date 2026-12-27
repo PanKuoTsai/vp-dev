@@ -280,11 +280,17 @@
       const alike = new Map();
       for (const x of b.bridges || []) {
         const what = [x.clockMhz !== b.clockMhz ? full(x.clockMhz) + ' \u2192 ' + full(b.clockMhz) + ' MHz' : '', x.dataBytes !== b.dataBytes ? x.dataBytes + ' \u2192 ' + b.dataBytes + ' bytes a beat' : ''].filter(Boolean).join(', ');
-        const k = what + '|' + full(x.meanNs);
-        if (!alike.has(k)) alike.set(k, { what, ns: x.meanNs, from: [], accesses: 0 });
-        alike.get(k).from.push(x.from); alike.get(k).accesses += x.accesses;
+        const k = what + '|' + full(x.meanNs) + '|' + (x.fifo || 0);
+        if (!alike.has(k)) alike.set(k, { what, ns: x.meanNs, from: [], accesses: 0, fifo: x.fifo || 0, held: 0, full: 0, fill: 0 });
+        const g = alike.get(k);
+        g.from.push(x.from); g.accesses += x.accesses;
+        // A FIFO between the clocks (perf 1.14.0): how often it was full, of the fullest one.
+        g.held += x.held || 0; g.full = Math.max(g.full, x.fullShare || 0); g.fill = Math.max(g.fill, x.maxFill || 0);
       }
-      for (const g of alike.values()) crossings.push(g.from.join(', ') + ' \u2192 ' + b.label + ' (' + g.what + '): ' + full(g.accesses) + ' accesses, ' + full(g.ns) + ' ns more each');
+      for (const g of alike.values()) {
+        crossings.push(g.from.join(', ') + ' \u2192 ' + b.label + ' (' + g.what + '): ' + full(g.accesses) + ' accesses, ' + full(g.ns) + ' ns more each' +
+          (g.fifo ? '; a FIFO of ' + g.fifo + (g.held ? ', full ' + pct(g.full) + ' of the time, ' + full(g.held) + ' requests held back' : ', never full (at most ' + g.fill + ' in it)') : ''));
+      }
       if (!xb) continue;
       const rq = Object.entries(b.channels.request), rs = Object.entries(b.channels.response);
       for (let i = 0; i < Math.max(rq.length, rs.length); i++) {

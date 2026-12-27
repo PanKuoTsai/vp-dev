@@ -15,6 +15,7 @@ src/                         VS Code 整合：指令、診斷、樹狀檢視、w
   memoryUi.js                Show Memory…：以 Memory Inspector 開記憶體、詢問安裝、中途安裝時重新附加
   excUi.js                   Exceptions & Interrupts 面板、攔截規則、停下時的提示
   gicUi.js                   Interrupt Controller (GIC) 面板：經 agent 讀 GIC、何時重讀
+  panelUi.js                 Virtual Panel：panel_io 模組的燈、按鍵與開關，經 agent 讀寫它的參數
   gdbUi.js                   Find in Memory、View Address as Type、Load Symbol File、CPU Stepping、QEMU Monitor；收集 gdb 指令輸出
   crossUi.js                 跨視圖聯動：何時算新的一次停下、標出變動的暫存器與其間的交易、由交易跳到暫存器
   mmuUi.js                   Address Translation 面板：讀選取 CPU 的系統暫存器、經 agent 或 monitor xp 讀描述元、停下時重算
@@ -33,6 +34,7 @@ lib/platform/                平台描述：展開與分析、Lua 產生、依�
   restructure.js             平台重整：更換模組的模型（保留匯流排上的位置）、把模組收進子系統
   stub.js                    替身裝置：平台檔的 "stub"（generic_lua_model）的檢查、Lua、暫存器描述與文字說明
 lib/sim/                     啟動與執行：啟動前檢查、sim agent 客戶端、存檔與還原、遠端模擬
+  panel.js                   虛擬面板：平台有哪些 panel_io、"panel" 段的檢查、levels／edges／drive 的位元運算
   faults.js                  錯誤注入：故障清單（*.faults.json）的檢查、送給 sim agent 的格式、文字說明
   simagent.js                sim agent 的 JSON-RPC 客戶端、參數樹
   hostports.js               主機轉發埠的檢查與挑選
@@ -106,6 +108,7 @@ lib/webview/                 各面板的 HTML（平台檢視、追蹤、剖析�
   cpuregsview.js             CPU Registers 檢視的 HTML
   excview.js                 Exceptions & Interrupts 面板的 HTML（樣式與腳本在 media/exceptions.css、.js）
   gicview.js                 Interrupt Controller (GIC) 面板的 HTML（media/gic.css、.js）
+  panelview.js               Virtual Panel 的 HTML（media/panel.css、.js）
   mmuview.js                 Address Translation 面板的 HTML（media/mmu.css、.js）
   qboxview.js                Build QBox 檢視的 HTML
   webtheme.js                各 webview 共用的外觀：圖示與 media/theme.css

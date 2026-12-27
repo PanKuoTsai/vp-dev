@@ -701,4 +701,10 @@ test('perf: what crossing between buses of another clock or width cost reaches t
   assert.deepStrictEqual(s.buses[0].bridges, [{ from: 'axi0', clockMhz: 250, dataBytes: 16, accesses: 100, meanNs: 13.5 }]);
   assert.deepStrictEqual([s.buses[0].clockMhz, s.buses[0].dataBytes], [2000, 64]);
   assert.deepStrictEqual([s.buses[1].bridges, s.buses[1].clockMhz], [[], 0]);
+  // A FIFO between the clocks (perf 1.14.0): its figures come along, and only then.
+  stats.buses[0].bridges['platform.axi0'] = { clockMhz: 250, dataBytes: 16, accesses: 100, meanNs: 13.5, fifo: 4, held: 7, fullNs: 100, fullShare: 0.1, maxFill: 4 };
+  const f = perf.summary(perf.parseStats(JSON.stringify(stats))).buses[0].bridges[0];
+  assert.deepStrictEqual([f.fifo, f.held, f.fullShare, f.maxFill], [4, 7, 0.1, 4]);
+  assert.ok(names.includes('cdc_fifo'));
+  assert.ok(/a FIFO of/.test(fs.readFileSync(path.join(__dirname, '..', 'media', 'perf.js'), 'utf8')));
 });

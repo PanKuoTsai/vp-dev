@@ -2,6 +2,23 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.64（2026-12-27）
+
+要 QBox VP Studio 分支比 `v7.4.5-vp17` 新的建置（sim agent 0.24.0、perf 1.14.0、`panel_io`）；釘選的 QBox 還沒有改。
+
+### 新增
+
+- **虛擬面板**（`VP Studio: Show Virtual Panel`，Analysis 組）：平台中型別 `panel_io` 的模組，`in_N` 接要看的訊號（GPIO 輸出、中斷線、替身的訊號），`out_N` 接要驅動的訊號（GPIO 輸入）。面板把前者畫成燈、後者畫成按鍵（按住才是 on）與開關，模擬執行中即時更新；兩次更新之間閃過的燈會標成 blinked。模組的 `"panel"` 段可以給名稱、顏色、`activeLow` 與說明，沒寫時每個接了線的埠各是一個燈或開關。面板讀寫的是模組的三個參數（`levels`、`edges`、`drive`），所以腳本也能按按鍵（`vp-run --exec`）。範例：QBox 分支的 `platforms/example-soc/panel.platform.json`（PL061 接四個燈、一個開關與一個按鍵）。
+- **分支覆蓋率**：Code Coverage: Start Recording 多一個選擇「也記錄每個條件分支往哪邊走」（`vp-run --coverage-branches`；需 sim agent 0.24.0）。報告多出看到的分支結果數（每個條件分支有 taken 與 not taken 兩個結果）、兩邊都走過、只走過一邊與沒執行到的分支數，列出還有結果沒看到的函式與它第一個只走一邊的分支；CSV 多三欄，LCOV 檔多 `BRDA`／`BRF`／`BRH`。記錄分支時模擬會變慢；兩邊都走過的分支之後不再記錄，所以慢的程度隨時間下降。只認 A64 的條件分支（B.cond、CBZ、CBNZ、TBZ、TBNZ）。
+- **位置無關的程式（PIE）與共用函式庫的覆蓋率**：「只錄一支程式」不再要求 `-no-pie`。sim agent 0.24.0 以每一頁中「別頁沒有的 16 個位元組」認出程式被載入到哪裡，記錄的是檔案裡的位址，所以報告直接對照 ELF 檔。`.so` 也可以。
+- **跨時脈的 FIFO 與背壓**：`at_bus` 的 `cdc_fifo`（perf 1.14.0，配合 `cdc_cycles`）：跨時脈處的非同步 FIFO 放幾筆請求。請求過了同步器才能參加仲裁，FIFO 滿時上游的匯流排被擋住。Performance 面板的 Crossing 行寫出 FIFO 的深度、滿的時間比例與被擋的請求數；統計的 `bridges` 多 `fifo`、`held`、`fullNs`、`fullShare`、`maxFill`。
+- QBox 分支的範例 `platforms/example-soc/pl330.platform.json`：裸機程式寫一段 DMA 程式、經除錯暫存器啟動 PL330 的通道 0，複製 64 KiB 後逐位元組比對。
+
+### 修正
+
+- `qemu_pl061` 的輸出接到 SystemC 訊號（替身、`panel_io`）時，模擬器在啟動時卡住：PL061 在 QEMU 重置時就驅動輸出，當時 SystemC 還在等 QEMU。現在重置時的電位在模擬開始後才送出（QBox 分支）。接到另一個 QEMU 裝置的線不受影響。
+- 範例 SoC 的裸機程式以 `-mstrict-align` 建置：MMU 關閉時未對齊的存取會是 alignment fault。
+
 ## 0.2.63（2026-12-27）
 
 ### 變更

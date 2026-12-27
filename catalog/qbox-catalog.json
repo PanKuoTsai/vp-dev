@@ -1124,6 +1124,12 @@
             "description": "Clock domain crossing: a request that comes from a bus with another clock_mhz takes this many cycles of this bus more (a synchroniser: 2 or 3), and its response this many cycles of the bus it goes back to; 0: crossings cost nothing"
           },
           {
+            "name": "cdc_fifo",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "With cdc_cycles: the asynchronous FIFO between a bus with another clock and this one holds this many requests. A request is in it from its arrival until it is granted, and may be granted only after its cdc_cycles; while it is full the bus the requests come from is held back. 0: no FIFO (the port holds input_queue requests and the crossing's cycles come after the grant)"
+          },
+          {
             "name": "channels",
             "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
             "default": "combined",
@@ -1132,7 +1138,7 @@
           {
             "name": "clock_mhz",
             "type": "double",
-            "default": 1000,
+            "default": 1000.0,
             "description": "Bus clock in MHz"
           },
           {
@@ -11725,6 +11731,145 @@
         ]
       }
     },
+    "panel_io": {
+      "library": "panel_io.so",
+      "isContainer": false,
+      "source": "systemc-components/panel_io/src/panel_io.cc",
+      "args": [],
+      "introspection": {
+        "status": "ok",
+        "cppType": "panel_io",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "signal_in",
+            "vector": true,
+            "defaultSize": 8,
+            "cppType": "sc_core::sc_vector<TargetSignalSocket<bool> >"
+          },
+          {
+            "name": "in_0",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_1",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_2",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_3",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_4",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_5",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_6",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "in_7",
+            "kind": "signal_in",
+            "cppType": "TargetSignalSocket<bool>"
+          },
+          {
+            "name": "out",
+            "kind": "signal_out",
+            "vector": true,
+            "defaultSize": 8,
+            "cppType": "sc_core::sc_vector<sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1> >"
+          },
+          {
+            "name": "out_0",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_1",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_2",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_3",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_4",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_5",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_6",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          },
+          {
+            "name": "out_7",
+            "kind": "signal_out",
+            "cppType": "sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, (sc_core::sc_port_policy)1>"
+          }
+        ],
+        "params": [
+          {
+            "name": "drive",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Write: bit n is the level of out_n"
+          },
+          {
+            "name": "edges",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Read: bit n is set when in_n has changed since the last read; reading clears it"
+          },
+          {
+            "name": "inputs",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "Signals into the panel: in_0 .. (at most 64)"
+          },
+          {
+            "name": "levels",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "Read: bit n is the level of in_n"
+          },
+          {
+            "name": "outputs",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "Signals the panel drives: out_0 .. (at most 64)"
+          }
+        ],
+        "subModules": []
+      }
+    },
     "pass": {
       "library": "pass.so",
       "isContainer": false,
@@ -14173,6 +14318,12 @@
             "type": "unsigned long",
             "default": 4000000,
             "description": "Blocks of guest code a recording keeps at most"
+          },
+          {
+            "name": "coverage_branches",
+            "type": "bool",
+            "default": false,
+            "description": "With coverage_record: also which way each conditional branch went (slower)"
           },
           {
             "name": "coverage_file",

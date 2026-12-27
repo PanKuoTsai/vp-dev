@@ -37,7 +37,7 @@ async function pickWhat() {
   const last = shared.extContext.workspaceState.get(PROGRAM_KEY);
   const items = [{ label: 'Everything that runs', description: 'the kernel, or bare-metal software', all: true, file: '', choose: false }];
   if (last && fs.existsSync(last)) items.push({ label: `Only ${path.basename(last)}`, description: last, all: false, file: last, choose: false });
-  items.push({ label: 'Only one program of the guest…', description: 'its ELF file, linked at fixed addresses (-no-pie or -static)', all: false, file: '', choose: true });
+  items.push({ label: 'Only one program of the guest…', description: 'its ELF file (a program, or a shared library)', all: false, file: '', choose: true });
   const pick = await vscode.window.showQuickPick(items, { title: 'Code coverage: what to record' });
   if (!pick) return undefined;
   if (pick.all) return { program: null, signature: null };
@@ -66,14 +66,29 @@ async function cmdRecord() {
     agentUi.rebuildAgent(`Recording one program needs sim agent ${coverage.PROGRAM_AGENT} or later.`);
     return;
   }
+  // A position independent program, and branches, came with sim agent 0.24.0 (its status has "relative").
+  const newer = st.relative !== undefined;
+  if (what.signature && what.signature.relative && !newer) {
+    agentUi.rebuildAgent(`${path.basename(what.program)} is position independent: recording it needs sim agent ${coverage.PIE_AGENT} or later (or link it with -no-pie).`);
+    return;
+  }
+  let branches = false;
+  if (newer) {
+    const how = await vscode.window.showQuickPick([
+      { label: 'Which code ran', description: 'no slowdown', branches: false },
+      { label: 'Which code ran, and which way each conditional branch went', description: 'slower while it records', branches: true },
+    ], { title: 'Code coverage: how much to record' });
+    if (!how) return;
+    branches = how.branches;
+  }
   shared.coverageProgram = what.program || undefined;
   await shared.agent.request('cov.setEnabled', { enabled: false });
   await shared.agent.request('cov.clear');
-  await shared.agent.request('cov.setEnabled', Object.assign({ enabled: true }, what.signature ? { program: what.signature } : {}));
+  await shared.agent.request('cov.setEnabled', Object.assign({ enabled: true }, what.signature ? { program: what.signature } : {}, branches ? { branches: true } : {}));
   if (shared.coverageStatusMessage) shared.coverageStatusMessage.dispose();
   shared.coverageStatusMessage = vscode.window.setStatusBarMessage('$(record) Recording code coverage');
   const next = await vscode.window.showInformationMessage(
-    `Recording which code ${what.program ? `of ${path.basename(what.program)} ` : ''}runs${st.complete === false ? ' (only code that runs for the first time is seen: this QBox cannot retranslate what ran before)' : ''}. Run the part of interest, then save.`, 'Stop and Save');
+    `Recording which code ${what.program ? `of ${path.basename(what.program)} ` : ''}runs${branches ? ' and which way its branches go' : ''}${st.complete === false ? ' (only code that runs for the first time is seen: this QBox cannot retranslate what ran before)' : ''}. Run the part of interest, then save.`, 'Stop and Save');
   if (next) await cmdSave();
 }
 
@@ -159,6 +174,7 @@ async function report(file, live) {
   const t = outcome.result.total;
   const act = await vscode.window.showInformationMessage(
     `Code coverage: ${t.entered.toLocaleString('en-US')} of ${t.functions.toLocaleString('en-US')} functions of ${path.basename(elf)} ran (${(t.ratio * 100).toFixed(1)}% of their code)`
+    + `${outcome.result.branches ? `, ${outcome.result.branches.seen.toLocaleString('en-US')} of ${outcome.result.branches.outcomes.toLocaleString('en-US')} branch outcomes` : ''}`
     + `${outcome.lines ? `, ${outcome.lines.covered.toLocaleString('en-US')} of ${outcome.lines.total.toLocaleString('en-US')} source lines` : '; no source lines (no line table, or readelf is not installed)'}.`,
     ...(outcome.files.lcov ? ['Reveal the LCOV File'] : []), 'Open the CSV');
   if (act === 'Reveal the LCOV File') vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(outcome.files.lcov));

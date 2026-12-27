@@ -223,7 +223,9 @@ test('webviews: the scripts of the profile and CPU register pages compile', () =
   const mmuPage = require('../lib/webview/mmuview').render('N2', 'x');
   assert.ok(!/ style="/.test(mmuPage));
   assert.ok(mmuPage.includes('.seg.b64{flex-grow:64}'));
-  for (const html of [require('../lib/webview/profileview').render('N2', 'x', 'Profile'), require('../lib/webview/cpuregsview').render('N2', 'x'), exc, gicPage, mmuPage]) {
+  const panelPage = require('../lib/webview/panelview').render('N2', 'x', 'Virtual Panel: p');
+  assert.ok(!/ style="/.test(panelPage));
+  for (const html of [require('../lib/webview/profileview').render('N2', 'x', 'Profile'), require('../lib/webview/cpuregsview').render('N2', 'x'), exc, gicPage, mmuPage, panelPage]) {
     const scripts = [...html.matchAll(/<script nonce="N2">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     assert.ok(scripts.length >= 1);
     for (const src of scripts) assert.doesNotThrow(() => new Function(src));

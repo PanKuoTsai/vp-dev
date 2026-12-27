@@ -14,6 +14,7 @@ const debugUi = require('./src/debugUi');
 const memoryUi = require('./src/memoryUi');
 const excUi = require('./src/excUi');
 const gicUi = require('./src/gicUi');
+const panelUi = require('./src/panelUi');
 const mmuUi = require('./src/mmuUi');
 const kmodUi = require('./src/kmodUi');
 const gdbUi = require('./src/gdbUi');
@@ -110,6 +111,7 @@ function activate(context) {
   reg('vpStudio.debugLayout', debugUi.cmdDebugLayout);
   reg('vpStudio.showExceptions', excUi.cmdShowExceptions);
   reg('vpStudio.showGic', gicUi.cmdShowGic);
+  reg('vpStudio.showPanel', panelUi.cmdShowPanel);
   reg('vpStudio.memoryLayout', () => memoryUi.cmdMemoryLayout().catch((e) => vscode.window.showErrorMessage(`Memory Layout: ${e.message}`)));
   reg('vpStudio.translateAddress', mmuUi.cmdTranslate);
   reg('vpStudio.findMemory', () => gdbUi.cmdFindMemory().catch((e) => vscode.window.showErrorMessage(`Find in Memory: ${e.message}`)));

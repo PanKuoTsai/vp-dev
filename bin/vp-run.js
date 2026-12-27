@@ -103,9 +103,12 @@ Options:
   --coverage-elf FILE  the ELF file to report against (default: the platform's first debug.symbols).
                        FILE+0xOFFSET moves its addresses; without it, the offset of an arm64 Linux
                        kernel that moved itself (KASLR) is read from the running kernel
-  --coverage-program FILE  record the coverage of one program of the guest only: FILE is its ELF file,
-                       linked at fixed addresses (-no-pie or -static). Other processes, the kernel
-                       and the libraries are left out; the report is against FILE (sim agent 0.22.0)
+  --coverage-program FILE  record the coverage of one program of the guest only: FILE is its ELF file.
+                       Other processes, the kernel and the libraries are left out; the report is
+                       against FILE (sim agent 0.22.0). A position independent program, or a shared
+                       library, is found wherever the guest loads it (sim agent 0.24.0)
+  --coverage-branches  also record which way each conditional branch went (slower while it records):
+                       the report counts the outcomes seen, FILE.info has them as BRDA (sim agent 0.24.0)
   --faults FILE        inject the faults of FILE (*.faults.json: accesses that fail, data with bits
                        flipped, lost writes, signals held at a level) as soon as the sim agent
                        answers; puts the probes in (as --probes) and reports at the end how often
@@ -285,6 +288,7 @@ function parseArgs(argv) {
       case '--save-coverage': o.saveCoverage = need(i++, a); o.coverage = true; break;
       case '--coverage-elf': o.coverageElf = need(i++, a); break;
       case '--coverage-program': o.coverageProgram = need(i++, a); o.coverage = true; break;
+      case '--coverage-branches': o.coverageBranches = true; o.coverage = true; break;
       case '--fail-on': {
         const v = need(i++, a);
         try { o.failOn.push({ re: new RegExp(v, 'm'), source: v }); } catch (e) { throw new UsageError(`--fail-on ${v}: ${e.message}`); }
@@ -1251,13 +1255,21 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       log(`--coverage-program needs sim agent ${coverage.PROGRAM_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build)`);
       return EXIT.SETUP;
     }
+    if (coverageProgram && coverageProgram.relative && !pin.versionAtLeast(version, coverage.PIE_AGENT)) {
+      log(`--coverage-program: ${o.coverageProgram} is position independent, which needs sim agent ${coverage.PIE_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), or link the program with -no-pie`);
+      return EXIT.SETUP;
+    }
+    if (o.coverageBranches && !pin.versionAtLeast(version, coverage.BRANCH_AGENT)) {
+      log(`--coverage-branches needs sim agent ${coverage.BRANCH_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build)`);
+      return EXIT.SETUP;
+    }
     if (o.coverage && !pin.versionAtLeast(version, coverage.MIN_AGENT)) {
       log(`--coverage needs sim agent ${coverage.MIN_AGENT} or later (this one is ${version || 'older'}); rebuild QBox from the VP Studio branch (cmake --build build), which rebuilds build/sim_agent.so`);
       return EXIT.SETUP;
     }
     const plug = launch.pluginOptions(doc, version, { profile: o.profile, ftrace: o.ftrace, exceptions: o.exceptions, memtrace: o.memTraffic ? memtraffic.agentParams(o.memTraffic) : null,
       // A program that ends the simulation itself leaves no time to ask for the file: the agent writes it at the end too.
-      coverage: o.coverage ? { record: !!o.saveCoverage && !o.coverageProgram && !o.steps.some((s) => s.covRecord), file: o.saveCoverage ? path.resolve(o.saveCoverage) : '' } : false }, pin.versionAtLeast);
+      coverage: o.coverage ? { record: !!o.saveCoverage && !o.coverageProgram && !o.steps.some((s) => s.covRecord), file: o.saveCoverage ? path.resolve(o.saveCoverage) : '', branches: !!o.coverageBranches } : false }, pin.versionAtLeast);
     if (plug.error) {
       log(plug.error);
       return EXIT.SETUP;
@@ -1430,7 +1442,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       if (o.saveCoverage && coverageProgram && !o.steps.some((s) => s.covRecord)) {
         // From the start, but for one program: the agent is told which once it answers.
         try {
-          await client.request('cov.setEnabled', { enabled: true, program: coverageProgram });
+          await client.request('cov.setEnabled', Object.assign({ enabled: true, program: coverageProgram }, o.coverageBranches ? { branches: true } : {}));
         } catch (e) {
           log(`--coverage-program: ${e.message}`);
           if (client) client.close();
@@ -1479,7 +1491,7 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
       try {
         if (!client) throw new Error('no connection to the sim agent');
         await client.request('cov.clear');
-        await client.request('cov.setEnabled', Object.assign({ enabled: true }, coverageProgram ? { program: coverageProgram } : {}));
+        await client.request('cov.setEnabled', Object.assign({ enabled: true }, coverageProgram ? { program: coverageProgram } : {}, o.coverageBranches ? { branches: true } : {}));
         cases.push({ name: 'record the code coverage', seconds: 0 });
       } catch (e) {
         log(`--cov-record: ${e.message}`);
@@ -1565,13 +1577,14 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
         } else {
           // A kernel that moved itself at boot (KASLR): the running kernel says where, while it still answers.
           const symbols = require('../lib/analysis/elfsym').readSymbols(elf);
-          if (!plus && client) {
+          if (!plus && client && !o.coverageProgram) {
             offset = await require('../lib/analysis/profile').findKernelOffset(client, doc, symbols, topDir);
             if (offset) log(`coverage: the kernel runs 0x${offset.toString(16)} above the addresses of ${path.basename(elf)} (KASLR)`);
           }
           const r = await coverage.writeReport(file, elf, { offset, functions: symbols.functions });
           const t = r.result.total;
           log(`coverage: ${t.entered} of ${t.functions} functions of ${path.basename(elf)} ran, ${(t.ratio * 100).toFixed(1)}% of their code${r.lines ? `; ${r.lines.covered} of ${r.lines.total} source lines` : ''}`);
+          if (r.result.branches) log(`coverage: ${r.result.branches.seen} of ${r.result.branches.outcomes} outcomes of ${r.result.branches.branches} conditional branches seen (${r.result.branches.both} went both ways, ${r.result.branches.one} one way only)`);
           log(`coverage: report ${o.saveCoverage}.md, ${o.saveCoverage}.csv${r.lines ? ` and ${o.saveCoverage}.info (LCOV)` : ' (no line table: readelf found none, or is not installed)'}`);
         }
       } catch (e) {

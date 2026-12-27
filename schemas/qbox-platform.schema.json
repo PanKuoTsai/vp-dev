@@ -499,6 +499,85 @@
             "$ref": "#/definitions/params"
           }
         },
+        "panel": {
+          "description": "For a module of type panel_io: what Show Virtual Panel calls its signals. lights are the signals into the panel (in_N), controls the ones it drives (out_N). Without it every connected in_N is a light and every connected out_N a switch.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lights": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "port"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "What the panel calls it. Default: what the port is bound to.",
+                    "type": "string"
+                  },
+                  "port": {
+                    "description": "A port of the panel that takes a signal: in_0, in_1, ...",
+                    "type": "string",
+                    "pattern": "^in_[0-9]+$"
+                  },
+                  "color": {
+                    "enum": [
+                      "green",
+                      "red",
+                      "yellow",
+                      "blue",
+                      "white"
+                    ]
+                  },
+                  "activeLow": {
+                    "description": "The line is low when it is on.",
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "controls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "port"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "What the panel calls it. Default: what the port is bound to.",
+                    "type": "string"
+                  },
+                  "port": {
+                    "description": "A port of the panel that drives a signal: out_0, out_1, ...",
+                    "type": "string",
+                    "pattern": "^out_[0-9]+$"
+                  },
+                  "kind": {
+                    "description": "button: on while it is held; switch: stays where it is put. Default: switch.",
+                    "enum": [
+                      "button",
+                      "switch"
+                    ]
+                  },
+                  "activeLow": {
+                    "description": "The line is low when it is on.",
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
         "stub": {
           "description": "For a module of type generic_lua_model: a device described here, with no C++ and no build. Registers behind target_socket, and what happens when software reads or writes them, when a signal changes, or at the start. Without \"args\" the generator adds the register router and the memory the model needs.",
           "type": "object",
