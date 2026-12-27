@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-27T02:25:35Z",
+  "generated": "2026-12-27T04:29:57Z",
   "qbox": {
-    "commit": "e0b7bfa1790a1d4cb1e9b095be342baaa7e82f15",
+    "commit": "b944f590edbe9bc5d86367fffcac87a4ada7814f",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -5107,7 +5107,7 @@
           {
             "name": "age_limit_ns",
             "type": "double",
-            "default": 1000.0,
+            "default": 1000,
             "description": "FR-FCFS: a request older than this is served first, so open-row hits cannot starve it (0: no limit)"
           },
           {
@@ -5131,7 +5131,7 @@
           {
             "name": "clock_mhz",
             "type": "double",
-            "default": 1600.0,
+            "default": 1600,
             "description": "DRAM clock in MHz (data moves on both edges: 1600 MHz is DDR4-3200)"
           },
           {
@@ -5149,7 +5149,7 @@
           {
             "name": "frontend_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Extra controller latency added to every response, in ns"
           },
           {
@@ -5215,13 +5215,13 @@
           {
             "name": "tREFI_ns",
             "type": "double",
-            "default": 7800.0,
+            "default": 7800,
             "description": "Refresh interval, in ns"
           },
           {
             "name": "tRFC_ns",
             "type": "double",
-            "default": 350.0,
+            "default": 350,
             "description": "Refresh time, in ns (0: no refresh)"
           },
           {
@@ -26942,7 +26942,7 @@
           {
             "name": "chain_deadline_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "A job must be done this long after the first job of its chain was released (the job that, through after, led to it); a later one fails the check (0: no limit)"
           },
           {
@@ -26954,13 +26954,13 @@
           {
             "name": "drain_mbps",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "The steady rate on the other side of the buffer, in MB/s (0: rate_mbps times the share of reads or writes)"
           },
           {
             "name": "duration_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Stop issuing after this long, in ns (0: no limit)"
           },
           {
@@ -26978,7 +26978,7 @@
           {
             "name": "hot_ratio",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Share of the accesses that go to the hot set, 0 to 1"
           },
           {
@@ -26996,19 +26996,19 @@
           {
             "name": "job_deadline_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "A job must be done this long after its release; a later one fails the check (0: no limit)"
           },
           {
             "name": "job_delay_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Time between starting on a job and its first access (the master's own work before it)"
           },
           {
             "name": "job_period_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "A job is released every this long, whether the one before is done or not (0: when the one before is done). Not with after"
           },
           {
@@ -27032,7 +27032,7 @@
           {
             "name": "max_latency_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "The longest an access may take, counted from the time it was due (so the time it waited to be issued counts); a longer one fails the check (0: no limit)"
           },
           {
@@ -27044,19 +27044,19 @@
           {
             "name": "min_required_mbps",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "The bandwidth this master must get, in MB/s; getting less fails its check (0: rate_mbps, when set)"
           },
           {
             "name": "off_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "The pause after each on_ns"
           },
           {
             "name": "on_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Bursty traffic: issue for this long, then pause for off_ns, and so on (0: steady at rate_mbps)"
           },
           {
@@ -27068,7 +27068,7 @@
           {
             "name": "peak_mbps",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "The rate while issuing, in MB/s (0: rate_mbps * (on_ns + off_ns) / on_ns, so that rate_mbps stays the average)"
           },
           {
@@ -27080,13 +27080,13 @@
           {
             "name": "rate_mbps",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "Offered load in MB/s (1 MB = 10^6 bytes); 0: as fast as max_outstanding allows"
           },
           {
             "name": "read_ratio",
             "type": "double",
-            "default": 1.0,
+            "default": 1,
             "description": "Share of reads, 0 to 1 (the rest are writes)"
           },
           {
@@ -27110,7 +27110,7 @@
           {
             "name": "start_ns",
             "type": "double",
-            "default": 0.0,
+            "default": 0,
             "description": "When to start, in ns"
           },
           {

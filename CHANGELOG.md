@@ -2,6 +2,13 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.67（2026-12-27）
+
+### 變更
+
+- 釘選的 QBox 改為 VP Studio 分支的 `v7.4.5-vp19`（perf 1.15.0、sim agent 0.25.0、五個新的周邊模組、裝置發起的存取不再帶錯的延遲），內附的元件目錄由它重新產生。0.2.66 的緩衝槽與重複的幀、`dram_ctrl` 的讀寫切換與 bank group、新周邊、函式追蹤的虛擬時鐘從這個 tag 起可用。
+- 獨立版（AppImage）與手冊跟上 0.2.66。
+
 ## 0.2.66（2026-12-27）
 
 要 QBox VP Studio 分支比 `v7.4.5-vp18` 新的建置（perf 1.15.0、sim agent 0.25.0、新的周邊模組）；釘選的 QBox 還沒有改。虛擬螢幕與 Import Register Table 不需要新的 QBox。
