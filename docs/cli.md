@@ -159,3 +159,20 @@ bin/vp-run --perf-history soc.platform.json
 
 
 範例：`examples/ci/test_platform.py`（以 `--exec` 執行）、`examples/ci/.gitlab-ci.yml`、`examples/ci/Jenkinsfile`。Ubuntu 範例映像的帳號密碼是 root/root（QBox `fw/build_linux_dist_image.sh`）。
+
+## 螢幕截圖與合一時間軸
+
+平台有 `"screen"` 時，兩個步驟可以放在 `--expect`、`--send` 之間：
+
+```sh
+vp-run --qbox ~/qbox --expect 'screen: drawn' --screenshot out/screen.png platforms/example-soc/screen.platform.json
+vp-run --qbox ~/qbox --expect 'login:' --screen-is ref/login.png,8 ubuntu.platform.json   # 每個色版最多差 8
+```
+
+`--screen-is` 不相同時結束碼 1，並把當時的畫面另存成 `<名稱>.actual.png`。
+
+`--save-timeline FILE` 在步驟做完後，把 `--ftrace`、`--exceptions`、`--probes` 記到的內容寫成一份給 ui.perfetto.dev 的時間軸（函式名稱取自平台的 `debug.symbols`）：
+
+```sh
+vp-run --qbox ~/qbox --probes --exceptions --ftrace --expect 'login:' --save-timeline out/boot.timeline.json ubuntu.platform.json
+```

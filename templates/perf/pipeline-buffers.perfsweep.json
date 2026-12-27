@@ -1,0 +1,54 @@
+{
+  "description": "The display scans out every 100 us whatever the stages before it did. How many frame buffers between pq and the display does it take to never show a frame twice, as the CPU takes more of the memory?",
+  "platform": "pipeline.platform.json",
+  "scenarios": [
+    {
+      "name": "no limit",
+      "description": "pq never waits for a buffer",
+      "set": {
+        "display.job_repeat": true,
+        "display.job_period_ns": 100000,
+        "display.start_ns": 150000,
+        "display.duration_ns": 1850000
+      }
+    },
+    {
+      "name": "double",
+      "description": "2 buffers: pq waits for the display to let one go",
+      "set": {
+        "display.job_repeat": true,
+        "display.job_period_ns": 100000,
+        "display.start_ns": 150000,
+        "display.duration_ns": 1850000,
+        "display.job_slots": 2
+      }
+    },
+    {
+      "name": "triple",
+      "description": "3 buffers",
+      "set": {
+        "display.job_repeat": true,
+        "display.job_period_ns": 100000,
+        "display.start_ns": 150000,
+        "display.duration_ns": 1850000,
+        "display.job_slots": 3
+      }
+    }
+  ],
+  "sweep": [
+    {
+      "param": "cpu.max_outstanding",
+      "values": [
+        4,
+        16,
+        64
+      ]
+    }
+  ],
+  "metrics": [
+    "initiators.display.jobs.repeated",
+    "initiators.display.jobs.skipped",
+    "initiators.pq.jobs.blocked",
+    "initiators.vdec.jobs.maxBacklog"
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "platform": "ddr-contention.platform.json",
+  "description": "The same traffic on three memories: the DDR4-3200 the platform has, the same with the times a real one loses between reads and writes and within a bank group, and an LPDDR5-6400 of the same width. How much the turnaround costs depends on how the controller batches reads and writes (direction_batch); the LPDDR5 numbers are JEDEC-style estimates that were not checked against a part. Use both for a first look, and replace them with your controller's and the datasheet's.",
+  "scenarios": [
+    {
+      "name": "DDR4-3200, as is",
+      "description": "22-22-22, no turnaround, no bank groups"
+    },
+    {
+      "name": "DDR4-3200, turnaround and groups",
+      "description": "tWTR_S 4 and 2 idle cycles before write data; 4 bank groups, tCCD_L 8; consecutive bursts on the banks in turn, as a controller maps them so that a stream changes group every burst",
+      "set": {
+        "ddr.tRTW": 2,
+        "ddr.tWTR": 4,
+        "ddr.bank_groups": 4,
+        "ddr.tCCD_L": 8,
+        "ddr.mapping": "row_col_bank"
+      }
+    },
+    {
+      "name": "LPDDR5-6400 (estimate)",
+      "description": "3200 MHz data clock, bursts of 16, RL about 21 ns, tRCD and tRP 18 ns, 4 bank groups",
+      "set": {
+        "ddr.clock_mhz": 3200,
+        "ddr.burst_length": 16,
+        "ddr.banks": 16,
+        "ddr.row_bytes": 8192,
+        "ddr.tRCD": 58,
+        "ddr.tCL": 68,
+        "ddr.tRP": 58,
+        "ddr.tRFC_ns": 280,
+        "ddr.tREFI_ns": 3904,
+        "ddr.tRTW": 16,
+        "ddr.tWTR": 38,
+        "ddr.bank_groups": 4,
+        "ddr.tCCD_L": 16,
+        "ddr.mapping": "row_col_bank"
+      }
+    }
+  ],
+  "metrics": [
+    "memories.ddr.bandwidthMBps",
+    "memories.ddr.dataBusUtilization",
+    "memories.ddr.turnarounds",
+    "initiators.cpu.bandwidthMBps",
+    "initiators.cpu.latencyNs.p99"
+  ]
+}

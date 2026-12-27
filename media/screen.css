@@ -1,0 +1,7 @@
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh}
+.content{overflow:auto;padding:12px 16px;min-width:0}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.frame{display:inline-block;border:1px solid var(--vp-border);background:#000;line-height:0;max-width:100%}
+#screen{max-width:100%;height:auto;image-rendering:pixelated}
+.note{font-size:12px;color:var(--vp-muted);margin:8px 0 0}
+[hidden]{display:none!important}

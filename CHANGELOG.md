@@ -2,6 +2,24 @@
 
 VP Studio 各版本的變更。格式依 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)：每個版本分「新增、變更、修正」，使用者看得到的改變寫在前面。尚未發布的變更放在「未發布」，發布時改成版本號與日期。
 
+## 0.2.66（2026-12-27）
+
+要 QBox VP Studio 分支比 `v7.4.5-vp18` 新的建置（perf 1.15.0、sim agent 0.25.0、新的周邊模組）；釘選的 QBox 還沒有改。虛擬螢幕與 Import Register Table 不需要新的 QBox。
+
+### 新增
+
+- **管線各級之間的緩衝區，與固定節拍的輸出**（perf 1.15.0，`traffic_gen`）：`job_slots` 是這個 master 和它前面每一級之間有幾個緩衝區（2 是雙緩衝）：前一級開始一個工作前要有空的緩衝區，否則等待；`job_repeat` 讓有 `after` 的 master 每個 `job_period_ns` 都做一個工作（顯示器的掃描輸出）：取前面完成的最新一個，更舊的略過，沒有新的就再做一次上一個（重複的一幀），判定因此不合格。Performance 面板的 Jobs 表多了 Buffers、Waited for a buffer、New、repeated、Skipped；統計檔的 `jobs` 多 `slots`、`repeat`、`shown`、`repeated`、`skipped`、`blocked`、`blockedNs`。範例 `pipeline-buffers.perfsweep.json`（Create Performance Example）：不限、雙緩衝、三緩衝各在三種 CPU 流量下重複了幾幀。
+- **Import Register Table…**（Models 組）：把暫存器表（CSV 或從試算表複製的 tab 分隔文字；檔案或剪貼簿）變成平台裡的替身、建模精靈的新模型、既有模型的暫存器，或某個模組型別的暫存器描述。欄位以標題列的名稱辨認、順序不拘：`name`、`offset`（必要），`reset`、`access`（rw、ro、wo；w1c 這類當 rw 並提醒）、`size`（bytes）或 `width`（bits）、`fields`（`EN[0]; MODE[3:1]`）或一列一個欄位的 `field`＋`bits`、`description`；數字可以寫 `0x10`、`10h`、`8'h10`。替身：唯讀的暫存器與唯讀的欄位保持重置值（`writeMask`），64 位元的拆成 `_lo`、`_hi`；選 router、輸入名稱與位址（和既有的區段重疊會擋下）。取代既有替身的暫存器時，名稱沒變的保留它的反應。IP-XACT 匯入也多了這兩個去處。SystemRDL 請先用 PeakRDL 轉成 IP-XACT 或 CSV。
+- **`dram_ctrl` 的讀寫切換與 bank group**（perf 1.15.0）：`tRTW`、`tWTR`（資料匯流排在讀與寫之間的空檔）、`bank_groups`、`tCCD_L`（同一組的 column 指令間隔），預設都是 0，也就是以前的行為；設了讀寫切換時排程器先挑同方向的請求（`keep_direction`、`direction_batch`）。Memory 表下方寫出匯流排轉向幾次、空檔共多久。範例 `ddr-kinds.perfsweep.json`（Create Performance Example）：同一份流量在原本的 DDR4-3200、加上這些時間的 DDR4-3200、與一組 LPDDR5-6400 的估計值上各跑一次；LPDDR5 的數字沒有對照過實際顆粒，混合流量的結果也取決於批次策略，只能當第一輪估計。
+- **虛擬螢幕**（Show Virtual Screen，Analysis 組；不需要新的 QBox）：平台檔多一段 `screen`（`address`、`width`、`height`、`format`：x8r8g8b8、a8r8g8b8、x8b8g8r8、a8b8g8r8、r8g8b8、r5g6b5，選填 `stride`、`bus`），指出客體記憶體裡的一塊 frame buffer；模擬執行時經 sim agent 讀出來畫在面板上（更新頻率可選，Save PNG…）。平台裡不需要顯示器的模型。產生的 device tree 會多 `simple-framebuffer` 節點並保留那段記憶體，Linux 的主控台與 `/dev/fb0` 就在上面（Ubuntu 22.04 實測）。命令列：步驟 `--screenshot FILE`、`--screen-is FILE[,N]`（和先前的截圖比對，不同就失敗並另存 `.actual.png`）。QBox 分支的範例 `platforms/example-soc/screen.platform.json`。
+- **再五個 Linux 有現成驅動的周邊**（要比 `v7.4.5-vp18` 新的 QBox 分支）：`qemu_sbsa_gwdt`（看門狗，`arm,sbsa-gwdt`）、`qemu_pl181`（SD／MMC，`blkdev_str` 是卡片的映像檔）、`qemu_imx_i2c`（I2C 主控）與掛在它上面的 `qemu_tmp105`（溫度感測器，`temperature_mc` 執行中可改）、`qemu_at24c`（EEPROM）。元件目錄有它們，device tree 節點自動產生（看門狗的兩個 frame、SD 卡的 3.3 V 電源、I2C 的子節點）。Ubuntu 22.04 實測五個驅動都載入、讀寫正確。
+- **合一時間軸**（Export Unified Timeline (Perfetto)…，Analysis 組；`vp-run --save-timeline FILE`）：把 sim agent 手上的函式呼叫、例外與中斷、匯流排存取、訊號變化寫成一份 Chrome trace 檔，丟進 ui.perfetto.dev 就在同一條時間軸上：每顆 CPU 一條軌（函式是區段、例外與中斷是標記），每個探針一條存取軌，每條訊號一條電位軌。時間都是客體的虛擬時鐘；函式追蹤從 sim agent 0.25.0 起才記這個時鐘，較舊的 agent 的函式追蹤會略過並說明。Ubuntu 實測：中斷進入的標記到核心中斷處理函式的呼叫，多數相隔幾微秒。命令列加 `--probes` 時會把裝置與訊號的探針打開記錄（記憶體的不開）。
+- **緩衝區水位隨時間的變化，與兩張時間圖對照**：有 `buffer_bytes` 的 master 在 Over time 多一項「buffer (lowest fill)」（統計檔 `check.buffer.level`：每個時間格的最低水位，佔緩衝區的比例；source 是最高）。Over time 旁多了 Compare with：選第二項，兩張圖上下排在同一條時間軸上，看某個 master 斷流的那一刻是誰的流量衝高。
+
+### 修正
+
+- 裝置自己發起的存取（`qemu_pl330` 的 DMA 經 `global_peripheral_initiator`、SMMU、PCIe host）在交易追蹤裡的時間是實際的兩倍：QBox 把 SystemC 時間當成交易的延遲傳下去，探針又加了一次。QBox 分支修正（比 `v7.4.5-vp18` 新）。
+
 ## 0.2.65（2026-12-27）
 
 ### 變更

@@ -83,3 +83,26 @@ test('jobs: in the summary, the digest of a run and the metrics', () => {
   const m = perf.defaultMetrics(s);
   assert.ok(m.includes('initiators.display.jobs.chainNs.max') && m.includes('initiators.vdec.jobs.timeNs.max') && !m.includes('initiators.vdec.jobs.chainNs.max'));
 });
+
+test('buffers between stages (perf 1.15.0): job_repeat lets a period and after go together; the checks; the sweep example', () => {
+  const problems = (change) => {
+    const doc = pipeline();
+    change(doc.modules.display.params);
+    return core.analyze(doc, { catalog }).problems.filter((p) => p.severity === 'error').map((p) => p.message);
+  };
+  assert.deepStrictEqual(problems((p) => Object.assign(p, { job_repeat: true, job_period_ns: 100000, job_slots: 2 })), []);
+  assert.ok(/job_repeat needs job_period_ns/.test(problems((p) => { p.job_repeat = true; })[0]));
+  assert.ok(/job_slots 1/.test(problems((p) => Object.assign(p, { job_repeat: true, job_period_ns: 100000, job_slots: 1 })).join(' ')));
+  assert.ok(/leave one out, or set job_repeat/.test(problems((p) => { p.job_period_ns = 100000; })[0]));
+  assert.ok(/job_slots needs after/.test(problems((p) => { delete p.after; p.job_slots = 2; }).join(' ')));
+  const sweep = JSON.parse(fs.readFileSync(path.join(dir, 'pipeline-buffers.perfsweep.json'), 'utf8'));
+  assert.deepStrictEqual(perf.checkSweep(sweep, pipeline()), []);
+  assert.deepStrictEqual(sweep.scenarios.map((s) => s.set['display.job_slots']), [undefined, 2, 3]);
+  // What the panel gets: the jobs of a master on a beat, and its buffer's level over time.
+  const s = perf.summary({ format: 'vp-perf-stats', version: 1, simulatedNs: 1000, initiators: [{ name: 'platform.d', label: 'd', reads: 1, writes: 0, bytes: 64, bandwidthMBps: 1,
+    latencyNs: { mean: 1, p50: 1, p99: 1, max: 1 }, check: { result: 'fail', reasons: ['x'], buffer: { kind: 'sink', bytes: 100, level: [null, 0.5, 0] } },
+    jobs: { bytes: 64, periodNs: 100, after: ['p'], released: 3, done: 3, late: 0, chainLate: 0, deadlineNs: 0, chainDeadlineNs: 0, maxBacklog: 0, waitNs: { mean: 0 }, timeNs: { mean: 1, max: 1 }, chainNs: { max: 1 },
+      slots: 2, repeat: true, shown: 2, repeated: 1, skipped: 0, blocked: 0, blockedNs: 0 } }], buses: [], memories: [] });
+  assert.strictEqual(s.initiators[0].jobs.repeated, 1);
+  assert.deepStrictEqual(s.initiators[0].buffer.level, [null, 0.5, 0]);
+});

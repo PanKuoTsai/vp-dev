@@ -522,7 +522,7 @@ function onShellExecutionEnd(e) {
 function setRunning(running, detail) {
   shared.simRunning = !!running;
   menuUi.setCtx('vpStudio.running', running);
-  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); memTrafficUi.simulationStopped(); coverageUi.simulationStopped(); require('./panelUi').simulationStopped(); }
+  if (!running) { consoleUi.closeAll(); ftraceUi.simulationStopped(); memTrafficUi.simulationStopped(); coverageUi.simulationStopped(); require('./panelUi').simulationStopped(); require('./screenUi').simulationStopped(); }
   shared.statusItem.text = running ? `$(debug-stop) VP running${detail ? ' (' + detail + ')' : ''}` : '$(play) VP';
   shared.statusItem.tooltip = running ? 'Stop the simulation' : 'Start the simulation';
   shared.statusItem.command = running ? 'vpStudio.stop' : 'vpStudio.start';

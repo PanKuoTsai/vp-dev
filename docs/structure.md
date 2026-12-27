@@ -35,6 +35,7 @@ lib/platform/                平台描述：展開與分析、Lua 產生、依�
   stub.js                    替身裝置：平台檔的 "stub"（generic_lua_model）的檢查、Lua、暫存器描述與文字說明
 lib/sim/                     啟動與執行：啟動前檢查、sim agent 客戶端、存檔與還原、遠端模擬
   panel.js                   虛擬面板：平台有哪些 panel_io、"panel" 段的檢查、levels／edges／drive 的位元運算
+  screen.js                  虛擬螢幕：平台的 "screen"、讀一張畫面要哪些 mem.read、各像素格式轉 RGBA、PNG 的寫與讀、兩張截圖比對、device tree 的節點
   faults.js                  錯誤注入：故障清單（*.faults.json）的檢查、送給 sim agent 的格式、文字說明
   simagent.js                sim agent 的 JSON-RPC 客戶端、參數樹
   hostports.js               主機轉發埠的檢查與挑選
@@ -71,6 +72,7 @@ lib/analysis/                觀測與分析：交易追蹤、剖析、函式追
   perfhistory.js             平台的執行歷史：記錄、讀回、每次改了什麼與哪些數字動了
   perffiles.js               掃描檔與評估流程檔的即時檢查：名稱對照平台
   perfchart.js               Performance 面板圖表的計算（時段切分、最差的情境、兩個參數的格子）；函式的文字會嵌進頁面
+  timeline.js                合一時間軸：從 agent 收集交易與例外，連同函式追蹤寫成一份 Chrome trace（Perfetto）
   perfremote.js              效能實驗在模擬主機上執行：一次上傳、主機上平行跑、一次取回
   qos.js                     at_bus 的 masters 參數：各 master 的 QoS 設定的解析與寫回
   gic.js                     中斷控制器：平台中 GICv3 的位置與中斷來源、要讀的暫存器、每個 INTID 的狀態與送不到 CPU 的原因
@@ -94,6 +96,7 @@ lib/generate/                產生與匯入：device tree、建模精靈、IP-X
   devicetree.js              由平台描述產生 device tree source
   xml.js                     小型 XML 解析器（IP-XACT 用，無相依套件）
   ipxact.js                  IP-XACT 匯入：暫存器映射、數值與運算式、轉成模型或暫存器描述
+  regtable.js                暫存器表（CSV／TSV）→ 與 IP-XACT 匯入相同的區塊；替身的暫存器、合併既有替身的反應
   dtcompare.js               device tree 預覽與比對：行差異、以 dtc 轉成同一形式後比較
 lib/setup/                   環境與交付：QBox 版本與建置、交付套件
   pin.js                     QBox 版本比對：釘選的 commit 與模擬器、目錄、sim agent 各自的來源；模擬器的 QBox 是否為 VP Studio 分支

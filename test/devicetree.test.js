@@ -125,6 +125,29 @@ test('device tree: PL061, PL022 with a flash selected by a GPIO line, PL330', ()
   assert.ok(!/cs-gpios/.test(loose.dts));
 });
 
+test('device tree: SBSA watchdog (control frame first), PL181 with its supply, i.MX I2C with a sensor and an EEPROM', () => {
+  const dtree = require('../lib/generate/devicetree');
+  const doc = load('ubuntu-aarch64.platform.json');
+  const qi = { ref: 'qemu_inst' };
+  const at = (address) => ({ address, size: '0x1000', bind: 'router.initiator_socket' });
+  Object.assign(doc.modules, {
+    wdt0: { type: 'qemu_sbsa_gwdt', args: [qi], ports: { refresh: at('0x1d000000'), control: at('0x1d001000'), irq_out: { bind: 'gic_0.spi_in_100' } } },
+    mmc0: { type: 'qemu_pl181', args: [qi], ports: { mem: at('0x1d010000'), irq_out: { bind: 'gic_0.spi_in_101' }, irq_out_1: { bind: 'gic_0.spi_in_102' } } },
+    i2c0: { type: 'qemu_imx_i2c', args: [qi], ports: { mem: at('0x1d020000'), irq_out: { bind: 'gic_0.spi_in_103' } } },
+    temp0: { type: 'qemu_tmp105', args: [qi, { ref: 'i2c0' }] },
+    eeprom0: { type: 'qemu_at24c', args: [qi, { ref: 'i2c0' }], params: { address: 0x52, size_bytes: 4096 } },
+  });
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  assert.deepStrictEqual(core.analyze(doc, { catalog: cat }).problems.filter((p) => p.severity !== 'info'), []);
+  const r = dtree.generate(doc, { topDir: '.', fileSize: () => 1 });
+  const flat = r.dts.replace(/\s+/g, ' ');
+  assert.ok(flat.includes('wdt0: watchdog@1d001000 { compatible = "arm,sbsa-gwdt"; reg = <0x0 0x1d001000 0x0 0x1000>, <0x0 0x1d000000 0x0 0x1000>; interrupts = <0x0 0x64 0x4>; timeout-sec = <0x1e>;'), 'the node is not as expected');
+  assert.ok(flat.includes('mmc0: mmc@1d010000 { compatible = "arm,pl18x", "arm,primecell"; reg = <0x0 0x1d010000 0x0 0x1000>; interrupts = <0x0 0x65 0x4 0x0 0x66 0x4>;') && flat.includes("vmmc-supply = <&vp_vmmc>;"), "mmc");
+  assert.ok(flat.includes('vp_vmmc: regulator-vmmc { compatible = "regulator-fixed";'));
+  assert.ok(/i2c0: i2c@1d020000 \{ compatible = "fsl,imx21-i2c";.*#size-cells = <0x0>; temp0: temperature-sensor@48 \{ compatible = "ti,tmp105"; reg = <0x48>; \}; eeprom0: eeprom@52 \{ compatible = "atmel,24c32"; pagesize = <0x10>; reg = <0x52>; \};/.test(flat), 'the node is not as expected');
+  assert.ok(!/regulator-vmmc/.test(dtree.generate(load('ubuntu-aarch64.platform.json'), { topDir: '.', fileSize: () => 1 }).dts));
+});
+
 test('device tree compare: line diff, hunks, FDT files, the view tab', () => {
   const dtc = require('../lib/generate/dtcompare');
   const ops = dtc.diffLines('a\nb\nc\nd\n', 'a\nB\nc\nd\ne\n');

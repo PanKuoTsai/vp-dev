@@ -66,8 +66,6 @@ src/ftraceUi.js TS2741 Property 'events' is missing in type '{ live: boolean; }'
 src/linuxUi.js TS2339 Property 'activeStackItem' does not exist on type 'typeof debug'.
 src/linuxUi.js TS2554 Expected 1 arguments, but got 0.
 src/menuUi.js TS2554 Expected 1 arguments, but got 0.
-src/modelUi.js TS2339 Property 'kind' does not exist on type 'string[]'.
-src/modelUi.js TS2339 Property 'kind' does not exist on type 'string[]'.
 src/modelUi.js TS2339 Property 'label' does not exist on type 'string'.
 src/modelUi.js TS2353 Object literal may only specify known properties, and 'types' does not exist in type '{ port?: string; }'.
 src/modelUi.js TS2769 No overload matches this call.

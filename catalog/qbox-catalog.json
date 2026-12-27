@@ -5107,8 +5107,14 @@
           {
             "name": "age_limit_ns",
             "type": "double",
-            "default": 1000,
+            "default": 1000.0,
             "description": "FR-FCFS: a request older than this is served first, so open-row hits cannot starve it (0: no limit)"
+          },
+          {
+            "name": "bank_groups",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Bank groups: bank b is in group b modulo this (0 or 1: none)"
           },
           {
             "name": "banks",
@@ -5125,7 +5131,7 @@
           {
             "name": "clock_mhz",
             "type": "double",
-            "default": 1600,
+            "default": 1600.0,
             "description": "DRAM clock in MHz (data moves on both edges: 1600 MHz is DDR4-3200)"
           },
           {
@@ -5135,10 +5141,22 @@
             "description": "Width of the data bus in bytes (8: 64 bits)"
           },
           {
+            "name": "direction_batch",
+            "type": "unsigned int",
+            "default": 8,
+            "description": "keep_direction: after this many requests one way in a row, one that goes the other way is not passed over any more (0: no limit but age_limit_ns)"
+          },
+          {
             "name": "frontend_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Extra controller latency added to every response, in ns"
+          },
+          {
+            "name": "keep_direction",
+            "type": "bool",
+            "default": true,
+            "description": "With tRTW or tWTR and fr_fcfs: among the requests it could serve, the scheduler takes one that goes the way the data bus already goes first, as controllers do to turn the bus round less often (age_limit_ns still serves an old request first). false: the order without it"
           },
           {
             "name": "mapping",
@@ -5177,6 +5195,12 @@
             "description": "fr_fcfs (open rows first) or fcfs"
           },
           {
+            "name": "tCCD_L",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Cycles between two column commands to the same bank group, when that is more than one burst (commands to different groups follow at one burst, as without groups)"
+          },
+          {
             "name": "tCL",
             "type": "unsigned int",
             "default": 22,
@@ -5191,13 +5215,13 @@
           {
             "name": "tREFI_ns",
             "type": "double",
-            "default": 7800,
+            "default": 7800.0,
             "description": "Refresh interval, in ns"
           },
           {
             "name": "tRFC_ns",
             "type": "double",
-            "default": 350,
+            "default": 350.0,
             "description": "Refresh time, in ns (0: no refresh)"
           },
           {
@@ -5205,6 +5229,18 @@
             "type": "unsigned int",
             "default": 22,
             "description": "Precharge, in cycles"
+          },
+          {
+            "name": "tRTW",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Idle cycles of the data bus between read data and the write data after it (0: none)"
+          },
+          {
+            "name": "tWTR",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "Cycles from the end of write data to the next read command; its data comes tCL later (0: a read may follow a write at once)"
           }
         ],
         "subModules": []
@@ -12248,6 +12284,49 @@
       },
       "hint": "Imports the Python module named by py_module_dir and py_module_name in its constructor, so it cannot be introspected without a real module."
     },
+    "qemu_at24c": {
+      "library": "qemu_at24c.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_at24c/src/qemu_at24c.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        },
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "qemu_imx_i2c"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_at24c",
+        "ports": [],
+        "params": [
+          {
+            "name": "address",
+            "type": "unsigned int",
+            "default": 80,
+            "description": "Its address on the I2C bus (7 bits)"
+          },
+          {
+            "name": "blkdev_str",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "A drive that holds the content, as QEMU -drive takes it without id (file=...,format=raw,if=none); empty: kept in memory"
+          },
+          {
+            "name": "size_bytes",
+            "type": "unsigned int",
+            "default": 256,
+            "description": "Bytes it holds (256: a 24c02)"
+          }
+        ],
+        "subModules": []
+      }
+    },
     "qemu_cmsdk_apb_uart": {
       "library": "qemu_cmsdk_apb_uart.so",
       "isContainer": false,
@@ -12728,6 +12807,39 @@
         "subModules": [
           "run_on_sysc_0 (gs::runonsysc)",
           "run_on_sysc_1 (gs::runonsysc)"
+        ]
+      }
+    },
+    "qemu_imx_i2c": {
+      "library": "qemu_imx_i2c.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_imx_i2c/src/qemu_imx_i2c.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_imx_i2c",
+        "ports": [
+          {
+            "name": "mem",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_out",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)"
         ]
       }
     },
@@ -13550,6 +13662,52 @@
         ]
       }
     },
+    "qemu_pl181": {
+      "library": "qemu_pl181.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_pl181/src/qemu_pl181.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_pl181",
+        "ports": [
+          {
+            "name": "mem",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_out",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          },
+          {
+            "name": "irq_out_1",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [
+          {
+            "name": "blkdev_str",
+            "type": "std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >",
+            "default": "",
+            "description": "The card: a drive as QEMU -drive takes it without id (file=card.img,format=raw,if=none); empty: no card"
+          }
+        ],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)",
+          "run_on_sysc_1 (gs::runonsysc)"
+        ]
+      }
+    },
     "qemu_pl330": {
       "library": "qemu_pl330.so",
       "isContainer": false,
@@ -13705,6 +13863,52 @@
         ]
       }
     },
+    "qemu_sbsa_gwdt": {
+      "library": "qemu_sbsa_gwdt.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_sbsa_gwdt/src/qemu_sbsa_gwdt.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_sbsa_gwdt",
+        "ports": [
+          {
+            "name": "refresh",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "control",
+            "kind": "tlm_target",
+            "busWidth": 32,
+            "cppType": "QemuTargetSocket<32u>"
+          },
+          {
+            "name": "irq_out",
+            "kind": "signal_out",
+            "cppType": "QemuInitiatorSignalSocket"
+          }
+        ],
+        "params": [
+          {
+            "name": "clock_frequency",
+            "type": "unsigned long",
+            "default": 0,
+            "description": "The frequency of the counter the time-outs are in, in Hz (0: QEMU's default, 62.5 MHz)"
+          }
+        ],
+        "subModules": [
+          "run_on_sysc_0 (gs::runonsysc)"
+        ]
+      }
+    },
     "qemu_spi_flash": {
       "library": "qemu_spi_flash.so",
       "isContainer": false,
@@ -13769,6 +13973,43 @@
         "cppType": "qemu_tablet",
         "ports": [],
         "params": [],
+        "subModules": []
+      }
+    },
+    "qemu_tmp105": {
+      "library": "qemu_tmp105.so",
+      "isContainer": false,
+      "source": "qemu-components/amba/qemu_tmp105/src/qemu_tmp105.cc",
+      "args": [
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "QemuInstance"
+        },
+        {
+          "decl": "sc_core::sc_object*",
+          "kind": "object",
+          "expects": "qemu_imx_i2c"
+        }
+      ],
+      "introspection": {
+        "status": "ok",
+        "cppType": "qemu_tmp105",
+        "ports": [],
+        "params": [
+          {
+            "name": "address",
+            "type": "unsigned int",
+            "default": 72,
+            "description": "Its address on the I2C bus (7 bits)"
+          },
+          {
+            "name": "temperature_mc",
+            "type": "long",
+            "default": 25000,
+            "description": "The temperature it reports, in thousandths of a degree Celsius"
+          }
+        ],
         "subModules": []
       }
     },
@@ -26701,7 +26942,7 @@
           {
             "name": "chain_deadline_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "A job must be done this long after the first job of its chain was released (the job that, through after, led to it); a later one fails the check (0: no limit)"
           },
           {
@@ -26713,13 +26954,13 @@
           {
             "name": "drain_mbps",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "The steady rate on the other side of the buffer, in MB/s (0: rate_mbps times the share of reads or writes)"
           },
           {
             "name": "duration_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Stop issuing after this long, in ns (0: no limit)"
           },
           {
@@ -26737,7 +26978,7 @@
           {
             "name": "hot_ratio",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Share of the accesses that go to the hot set, 0 to 1"
           },
           {
@@ -26755,20 +26996,32 @@
           {
             "name": "job_deadline_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "A job must be done this long after its release; a later one fails the check (0: no limit)"
           },
           {
             "name": "job_delay_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Time between starting on a job and its first access (the master's own work before it)"
           },
           {
             "name": "job_period_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "A job is released every this long, whether the one before is done or not (0: when the one before is done). Not with after"
+          },
+          {
+            "name": "job_repeat",
+            "type": "bool",
+            "default": false,
+            "description": "With after and job_period_ns: a job every period, whatever the masters before did (a display's scan-out). It works on the newest job they finished, older ones are skipped; with no new one it works on the last again, which fails the check (a repeated frame)"
+          },
+          {
+            "name": "job_slots",
+            "type": "unsigned int",
+            "default": 0,
+            "description": "With after: the buffers between this master and each master it comes after (2: double buffering). A buffer is taken when the master before starts a job and free again when this one is done with it; the master before waits for a free one before it starts (0: no limit)"
           },
           {
             "name": "label",
@@ -26779,7 +27032,7 @@
           {
             "name": "max_latency_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "The longest an access may take, counted from the time it was due (so the time it waited to be issued counts); a longer one fails the check (0: no limit)"
           },
           {
@@ -26791,19 +27044,19 @@
           {
             "name": "min_required_mbps",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "The bandwidth this master must get, in MB/s; getting less fails its check (0: rate_mbps, when set)"
           },
           {
             "name": "off_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "The pause after each on_ns"
           },
           {
             "name": "on_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Bursty traffic: issue for this long, then pause for off_ns, and so on (0: steady at rate_mbps)"
           },
           {
@@ -26815,7 +27068,7 @@
           {
             "name": "peak_mbps",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "The rate while issuing, in MB/s (0: rate_mbps * (on_ns + off_ns) / on_ns, so that rate_mbps stays the average)"
           },
           {
@@ -26827,13 +27080,13 @@
           {
             "name": "rate_mbps",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "Offered load in MB/s (1 MB = 10^6 bytes); 0: as fast as max_outstanding allows"
           },
           {
             "name": "read_ratio",
             "type": "double",
-            "default": 1,
+            "default": 1.0,
             "description": "Share of reads, 0 to 1 (the rest are writes)"
           },
           {
@@ -26857,7 +27110,7 @@
           {
             "name": "start_ns",
             "type": "double",
-            "default": 0,
+            "default": 0.0,
             "description": "When to start, in ns"
           },
           {

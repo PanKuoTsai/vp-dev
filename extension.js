@@ -112,6 +112,8 @@ function activate(context) {
   reg('vpStudio.showExceptions', excUi.cmdShowExceptions);
   reg('vpStudio.showGic', gicUi.cmdShowGic);
   reg('vpStudio.showPanel', panelUi.cmdShowPanel);
+  reg('vpStudio.showScreen', require('./src/screenUi').cmdShowScreen);
+  reg('vpStudio.exportTimeline', () => require('./src/timelineUi').cmdExportTimeline().catch((e) => vscode.window.showErrorMessage(`The timeline was not written: ${e.message}`)));
   reg('vpStudio.memoryLayout', () => memoryUi.cmdMemoryLayout().catch((e) => vscode.window.showErrorMessage(`Memory Layout: ${e.message}`)));
   reg('vpStudio.translateAddress', mmuUi.cmdTranslate);
   reg('vpStudio.findMemory', () => gdbUi.cmdFindMemory().catch((e) => vscode.window.showErrorMessage(`Find in Memory: ${e.message}`)));
@@ -163,6 +165,7 @@ function activate(context) {
   reg('vpStudio.remote.forgetPassword', () => askpassUi.cmdForgetPassword().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.remote.check', () => remoteUi.cmdCheckRemote().catch((e) => vscode.window.showErrorMessage(`VP Studio: ${e.message}`)));
   reg('vpStudio.thirdPartyDebuggers', (arg) => debugUi.cmdThirdPartyDebuggers(arg).catch((e) => vscode.window.showErrorMessage(`Could not write the debugger set-up: ${e.message}`)));
+  reg('vpStudio.importRegisterTable', (arg) => modelUi.cmdImportRegisterTable(arg).catch((e) => vscode.window.showErrorMessage(`Could not import the register table: ${e.message}`)));
   reg('vpStudio.importIpxact', (arg) => modelUi.cmdImportIpxact(arg).catch((e) => vscode.window.showErrorMessage(`Could not import the IP-XACT file: ${e.message}`)));
   reg('vpStudio.buildModel', (arg) => (common.IS_WINDOWS ? remoteUi.cmdRemoteBuildModel(arg) : qboxUi.cmdBuildModel(arg)).catch((e) => vscode.window.showErrorMessage(`Could not build the model: ${e.message}`)));
   reg('vpStudio.remote.buildModel', (arg) => remoteUi.cmdRemoteBuildModel(arg).catch((e) => vscode.window.showErrorMessage(`Could not build the model on the remote host: ${e.message}`)));

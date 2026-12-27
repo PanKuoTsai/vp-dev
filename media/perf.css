@@ -110,3 +110,4 @@ table.grid td.g2{background:color-mix(in srgb,var(--seq) 34%,var(--surface))}tab
 table.grid td.g4{background:color-mix(in srgb,var(--seq) 68%,var(--surface))}
 table.grid td.gfail{border-color:var(--vscode-errorForeground)}table.grid .gmark{color:var(--vscode-errorForeground);font-weight:600}
 table.grid td:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:1px}
+.pairname{margin:8px 0 2px;font-weight:600}

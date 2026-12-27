@@ -96,6 +96,15 @@ Options:
   --coverage           have the sim agent ready to record which guest code runs (cov.* for --exec).
                        It costs nothing until it records. Sim agent 0.20.0
   --cov-record         a step, like --expect and --send: start recording the coverage here
+  --save-timeline FILE when the steps are done, write what the agent recorded (the function trace with
+                       --ftrace, the exceptions and interrupts with --exceptions, the bus accesses and
+                       signals with --probes) as one timeline for ui.perfetto.dev, all on the guest's
+                       virtual clock. Function names come from the platform's debug.symbols
+  --screenshot FILE    a step: write the platform's screen (its "screen": a frame buffer in the guest's
+                       memory) as a PNG file here
+  --screen-is FILE[,N] a step: the screen must be the picture in FILE (a PNG written by --screenshot); N
+                       is how far a colour channel of a pixel may be off (default 0). Otherwise the run
+                       fails, and what the screen showed is written beside FILE as <name>.actual.png
   --save-coverage FILE when the steps are done, stop recording and write the ranges of code that ran
                        to FILE, a report to FILE.md and FILE.csv (which functions ran, and how much
                        of each), and, when readelf finds a line table, FILE.info (LCOV: which source
@@ -285,6 +294,9 @@ function parseArgs(argv) {
       case '--mem-record': o.steps.push({ memRecord: true }); if (!o.memTraffic) o.memTraffic = {}; break;
       case '--coverage': o.coverage = true; break;
       case '--cov-record': o.steps.push({ covRecord: true }); o.coverage = true; break;
+      case '--save-timeline': o.saveTimeline = path.resolve(need(i++, a)); break;
+      case '--screenshot': o.steps.push({ screenshot: path.resolve(need(i++, a)) }); break;
+      case '--screen-is': { const m = /^(.*?)(?:,(\d+))?$/.exec(need(i++, a)); o.steps.push({ screenIs: path.resolve(m[1]), tolerance: m[2] ? Number(m[2]) : 0 }); break; }
       case '--save-coverage': o.saveCoverage = need(i++, a); o.coverage = true; break;
       case '--coverage-elf': o.coverageElf = need(i++, a); break;
       case '--coverage-program': o.coverageProgram = need(i++, a); o.coverage = true; break;
@@ -1450,6 +1462,19 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
           return EXIT.SETUP;
         }
       }
+      if (o.saveTimeline && o.probes) {
+        // The probes are in but record nothing until asked: for the timeline, those of devices and signals
+        // (a probe on a memory would take every access of the RAM off the fast path).
+        try {
+          const st = await client.request('trace.getStatus');
+          const names = (st.probes || []).filter((p) => p.kind !== 'memory').map((p) => p.name);
+          if (names.length) await client.request('trace.setPoints', { points: names, recording: true });
+        } catch (e) { log(`--save-timeline: the probes do not record: ${e.message}`); }
+      }
+      if (o.saveTimeline && o.ftrace) {
+        // The function trace records from here on; what else the timeline shows records by itself.
+        try { await client.request('ftrace.setEnabled', { enabled: true }); } catch (e) { log(`--save-timeline: no function trace: ${e.message}`); }
+      }
       if (o.saveMemTraffic && !o.steps.some((s) => s.memRecord)) {
         try {
           await client.request('memtrace.setEnabled', { enabled: true });
@@ -1487,6 +1512,38 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
   }
 
   for (const step of o.steps) {
+    if (step.screenshot || step.screenIs) {
+      const screen = require('../lib/sim/screen');
+      const t0 = Date.now();
+      try {
+        if (!client) throw new Error('no connection to the sim agent');
+        const s = screen.screenOf(doc);
+        if (!s) throw new Error('the platform has no "screen"');
+        const file = screen.png(screen.toRgba(s, await screen.grab(s, (m, p) => client.request(m, p))), s.width, s.height);
+        if (step.screenshot) {
+          fs.mkdirSync(path.dirname(step.screenshot), { recursive: true });
+          fs.writeFileSync(step.screenshot, file);
+          log(`screenshot: ${step.screenshot} (${s.width} x ${s.height})`);
+          cases.push({ name: `screenshot ${path.basename(step.screenshot)}`, seconds: (Date.now() - t0) / 1000 });
+        } else {
+          const d = screen.compare(fs.readFileSync(step.screenIs), file, step.tolerance);
+          const name = `the screen is ${path.basename(step.screenIs)}`;
+          if (d.same) { cases.push({ name, seconds: (Date.now() - t0) / 1000 }); continue; }
+          const actual = step.screenIs.replace(/(\.png)?$/i, '.actual.png');
+          fs.writeFileSync(actual, file);
+          const msg = d.pixels < 0 ? `the screen is ${d.sizes}` : `${d.pixels} pixels (${(100 * d.share).toFixed(2)}%) differ, the first at ${d.first.x}, ${d.first.y}`;
+          log(`--screen-is ${step.screenIs}: ${msg}; what the screen showed: ${actual}`);
+          cases.push({ name, seconds: (Date.now() - t0) / 1000, failure: msg });
+          result = EXIT.FAIL;
+          break;
+        }
+      } catch (e) {
+        log(`${step.screenshot ? '--screenshot' : '--screen-is'}: ${e.message}`);
+        result = EXIT.SETUP;
+        break;
+      }
+      continue;
+    }
     if (step.covRecord) {
       try {
         if (!client) throw new Error('no connection to the sim agent');
@@ -1591,6 +1648,44 @@ async function run(o, log = (s) => process.stderr.write(`vp-run: ${s}\n`)) {
         log(`saving the coverage failed: ${e.message}`);
         if (result === EXIT.PASS) result = EXIT.SETUP;
       }
+    }
+  }
+
+  if (o.saveTimeline) {
+    const timeline = require('../lib/analysis/timeline');
+    const ftraceLib = require('../lib/analysis/ftrace');
+    try {
+      if (!client) throw new Error('the simulation has ended; the agent held the records (end the steps before the guest powers off)');
+      const info = await client.request('agent.getInfo');
+      const got = await timeline.collect((m, p) => client.request(m, p), info.methods || []);
+      let built = null, clock = 'virtual';
+      if (o.ftrace) {
+        const raw = o.saveTimeline.replace(/(\.json)?$/i, '.vpft');
+        await client.request('ftrace.setEnabled', { enabled: false });
+        const saved = await client.request('ftrace.save', { path: raw });
+        if (saved.events) {
+          const tr = ftraceLib.parse(fs.readFileSync(raw));
+          clock = tr.clock;
+          let functions = [], offset = 0n;
+          const sym = ((doc.debug || {}).symbols || [])[0];
+          const f = sym && (typeof sym === 'string' ? sym : sym.file);
+          if (f) {
+            const symbols = require('../lib/analysis/elfsym').readSymbols(path.resolve(topDir, f.replace(/^\$\{TOP\}/, '')));
+            functions = symbols.functions;
+            offset = (await require('../lib/analysis/profile').findKernelOffset(client, doc, symbols, topDir)) || ftraceLib.guessOffset(tr, functions);
+          } else got.notes.push('The platform names no symbol file (debug.symbols): functions are shown by address.');
+          built = ftraceLib.build(tr, { functions, offset });
+        }
+      }
+      fs.mkdirSync(path.dirname(o.saveTimeline), { recursive: true });
+      const t = timeline.write(o.saveTimeline, { built, clock, exceptions: got.exceptions, records: got.records, title: doc.name || path.basename(o.platform), notes: got.notes });
+      log(`timeline: ${o.saveTimeline}: ${timeline.describe(t)}`);
+      for (const n of t.notes) log(`timeline: ${n}`);
+      cases.push({ name: 'save the timeline', seconds: 0 });
+    } catch (e) {
+      log(`--save-timeline: ${e.message}`);
+      cases.push({ name: 'save the timeline', seconds: 0, failure: e.message });
+      if (result === EXIT.PASS) result = EXIT.SETUP;
     }
   }
 

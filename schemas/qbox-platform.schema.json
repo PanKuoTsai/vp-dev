@@ -95,6 +95,20 @@
         "$ref": "#/definitions/templateString"
       }
     },
+    "screen": {
+      "description": "A frame buffer in the guest's memory that VP Studio shows as a picture (Show Virtual Screen). The generated device tree has a simple-framebuffer node for it, and reserves the memory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "width", "height"],
+      "properties": {
+        "address": { "description": "Where the first pixel is, an address on the router.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "pattern": "^(0x[0-9a-fA-F]+|[0-9]+)$" }] },
+        "width": { "description": "Pixels a line.", "type": "integer", "minimum": 1, "maximum": 4096 },
+        "height": { "description": "Lines.", "type": "integer", "minimum": 1, "maximum": 4096 },
+        "format": { "description": "A pixel in memory, as Linux's simple-framebuffer names it. Default x8r8g8b8.", "enum": ["x8r8g8b8", "a8r8g8b8", "x8b8g8r8", "a8b8g8r8", "r8g8b8", "r5g6b5"] },
+        "stride": { "description": "Bytes from one line to the next. Default: width times the bytes of a pixel.", "type": "integer", "minimum": 1 },
+        "bus": { "description": "Index of the router the address is on, in the order the platform lists them. Default 0.", "type": "integer", "minimum": 0 }
+      }
+    },
     "devicetree": {
       "description": "Device tree generated from this platform (VP Studio: Generate Device Tree). Addresses and interrupts come from the modules and their connections.",
       "type": "object",

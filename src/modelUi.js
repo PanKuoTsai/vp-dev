@@ -8,6 +8,7 @@ const modelgen = require('../lib/generate/modelgen');
 const models = require('../lib/generate/models');
 const registers = require('../lib/analysis/registers');
 const ipxact = require('../lib/generate/ipxact');
+const regtable = require('../lib/generate/regtable');
 const shared = require('./shared');
 const common = require('./common');
 const catalogUi = require('./catalogUi');
@@ -136,27 +137,46 @@ async function cmdImportIpxact(arg) {
     if (!sel) return;
     block = sel.b;
   }
+  return importBlock(folder, doc, block, file, 'IP-XACT');
+}
+
+/**
+ * Registers read from a file (an IP-XACT address block, a register table) into one of: a stub in a platform, a
+ * new model, the registers of a model, the register description of a module type.
+ */
+async function importBlock(folder, doc, block, file, kind) {
   const modelFiles = await vscode.workspace.findFiles('**/*' + MODEL_SUFFIX, '**/node_modules/**', 100);
+  /** @type {{label: string, detail: string, kind: string}[]} */
   const choices = [
-    { label: 'New model', detail: 'Create a modeling-wizard model with these registers; add behaviour, parameters and ports, then Build Model.', kind: 'new' },
+    { label: 'A stub in a platform', detail: 'A device without code: its registers keep what is written, read-only ones their reset value. Add reactions in the platform file afterwards.', kind: 'stub' },
+    { label: 'Replace the registers of a stub…', detail: 'A stub the platform already has: registers that keep their name keep their reactions.', kind: 'restub' },
   ];
+  choices.push(
+    { label: 'New model', detail: 'Create a modeling-wizard model with these registers; add behaviour, parameters and ports, then Build Model.', kind: 'new' },
+  );
   if (modelFiles.length) choices.push({ label: 'Replace the registers of a model…', detail: 'Keep its parameters, ports and your C++; regenerate the register code.', kind: 'update' });
   choices.push({ label: 'Register description for a module type…', detail: 'For a module that already exists (a QBox or QEMU device): the Peripheral Registers view then shows its registers.', kind: 'desc' });
+  /** @type {any} */
   const what = await vscode.window.showQuickPick(choices, { title: `Import ${block.key} (${ipxact.blockSummary(block)})`, placeHolder: 'Import as' });
   if (!what) return;
 
   const report = () => {
     const out = common.outputChannel();
-    out.appendLine(`Imported IP-XACT ${file} (${doc.standard}), address block ${block.key}: ${ipxact.blockSummary(block)}`);
+    out.appendLine(`Imported ${kind} ${file}${kind === 'IP-XACT' ? ` (${doc.standard}), address block ${block.key}` : ''}: ${ipxact.blockSummary(block)}`);
     for (const n of doc.notes.concat(block.notes)) out.appendLine(`  note: ${n}`);
     const count = doc.notes.length + block.notes.length;
     return count ? ` ${count} note${count === 1 ? '' : 's'} on what was not imported as-is: see the VP Studio output.` : '';
   };
 
+  if (what.kind === 'stub' || what.kind === 'restub') {
+    await importStub(doc, block, what.kind === 'restub', report);
+    return;
+  }
+
   if (what.kind === 'new') {
     const cat = catalogUi.catalog();
     const name = await vscode.window.showInputBox({
-      title: 'Import IP-XACT: new model', prompt: 'Name of the module type (also the C++ class name)', value: ipxact.modelNameFor(doc, block),
+      title: `Import ${kind}: new model`, prompt: 'Name of the module type (also the C++ class name)', value: ipxact.modelNameFor(doc, block),
       validateInput: (v) => {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.trim())) return 'Use letters, digits and _, not starting with a digit.';
         if (modelgen.RESERVED.has(v.trim())) return `${v.trim()} cannot be used as a name.`;
@@ -236,6 +256,104 @@ async function cmdImportIpxact(arg) {
   vscode.window.showInformationMessage(`Wrote ${vscode.workspace.asRelativePath(out)}: the Peripheral Registers view shows these ${desc.registers.length} registers for every ${ty.t} on a bus.${report()}`);
 }
 
+/** The block's registers as a stub of a platform: a new module on a router, or in place of a stub's registers. */
+async function importStub(doc, block, replace, report) {
+  const platformFiles = require('./platformFiles');
+  const platformEdit = require('./platformEdit');
+  const platformView = require('./platformView');
+  const core = require('../lib/platform/core');
+  const modules = require('../lib/platform/modules');
+  const stubLib = require('../lib/platform/stub');
+  const uri = await platformFiles.pickPlatform();
+  if (!uri) return;
+  const loaded = await platformFiles.load(uri);
+  if (!loaded) return;
+  const analysis = core.analyze(loaded.data);
+  const converted = regtable.toStub(block);
+  const say = (text) => {
+    const out = common.outputChannel();
+    for (const n of converted.notes) out.appendLine(`  note: ${n}`);
+    vscode.window.showInformationMessage(text + (converted.notes.length ? ` ${converted.notes.length} note${converted.notes.length === 1 ? '' : 's'} on the stub: see the VP Studio output.` : '') + report());
+  };
+  if (replace) {
+    const stubs = analysis.instances.filter((i) => stubLib.isStub(i.mod) && i.base === i.name);
+    if (!stubs.length) { vscode.window.showWarningMessage(`${path.basename(uri.fsPath)} has no stub yet: choose "A stub in a platform".`); return; }
+    /** @type {any} */
+    const sel = stubs.length === 1 ? { i: stubs[0] } : await vscode.window.showQuickPick(stubs.map((i) => ({ label: i.name, description: `${(i.mod.stub.registers || []).length} registers`, i })), { placeHolder: 'Replace the registers of which stub?' });
+    if (!sel) return;
+    const merged = regtable.mergeStub(sel.i.mod.stub.registers, converted.registers);
+    const ok = await vscode.window.showWarningMessage(`Replace the ${(sel.i.mod.stub.registers || []).length} registers of ${sel.i.name} with the ${merged.registers.length} of ${block.key}?`
+      + (merged.kept.length ? ` Reactions stay on: ${merged.kept.join(', ')}.` : '') + (merged.lost.length ? ` Registers with reactions that are gone: ${merged.lost.join(', ')}.` : ''), { modal: true }, 'Replace');
+    if (ok !== 'Replace') return;
+    await platformEdit.editPlatform(uri, (text) => jsonedit.setProperty(text, [...core.jsonPath(sel.i.base), 'stub'], 'registers', (ind) => regtable.renderRegisters(merged.registers, ind, jsonedit.stepOf(text))));
+    say(`${sel.i.name} now has the ${merged.registers.length} registers of ${block.key}.`);
+    return;
+  }
+  const routers = analysis.routers || [];
+  if (!routers.length) { vscode.window.showWarningMessage(`${path.basename(uri.fsPath)} has no router to put the stub on.`); return; }
+  /** @type {any} */
+  const picked = routers.length === 1 ? { label: routers[0] } : await vscode.window.showQuickPick(routers.map((r) => ({ label: r })), { placeHolder: 'On which router?' });
+  const router = picked && picked.label;
+  if (!router) return;
+  const name = await vscode.window.showInputBox({ title: `Stub with the ${converted.registers.length} registers of ${block.key}`, prompt: 'Name of the module in the platform', value: modules.suggestName(loaded.data, analysis, block.name.toLowerCase()),
+    validateInput: (v) => modules.nameProblem(loaded.data, analysis, v.trim()) || undefined });
+  if (!name) return;
+  const taken = analysis.memoryMap.filter((m) => m.bus === router);
+  const address = await vscode.window.showInputBox({ title: `Stub ${name.trim()}`, prompt: `Its address on ${router} (it takes ${regtable.hex(block.range)} bytes)`, placeHolder: '0x09100000',
+    validateInput: (v) => {
+      let a;
+      try { a = regtable.number(v, 'address'); } catch (e) { return 'An address, like 0x09100000'; }
+      const hit = taken.find((m) => a < m.start + m.size && m.start < a + block.range && !(m.priority > 0));
+      return hit ? `${regtable.hex(a)} to ${regtable.hex(a + block.range - 1n)} overlaps ${hit.instance} (${regtable.hex(hit.start)}, ${regtable.hex(hit.size)} bytes)` : undefined;
+    } });
+  if (!address) return;
+  const def = regtable.stubModule(block, { address: regtable.hex(regtable.number(address, 'address')), router }).def;
+  common.pendingSelect.set(uri.toString(), name.trim());
+  try {
+    await platformEdit.editPlatform(uri, (text) => modules.addModuleEdit(text, name.trim(), def));
+  } catch (e) {
+    common.pendingSelect.delete(uri.toString());
+    throw e;
+  }
+  if (!common.panels.get(uri.toString())) await platformView.cmdShowPlatform(uri);
+  say(`Added the stub ${name.trim()} with ${converted.registers.length} registers at ${def.ports.target_socket.address} on ${router}. Its Behavior tab lists them; add reactions in the platform file.`);
+}
+
+/** Import Register Table…: a CSV or tab-separated table of registers (a file, or the clipboard). */
+async function cmdImportRegisterTable(arg) {
+  const folder = (vscode.workspace.workspaceFolders || [])[0];
+  if (!folder) { vscode.window.showWarningMessage('Open a folder first.'); return; }
+  let file = arg instanceof vscode.Uri ? arg.fsPath : undefined;
+  let text;
+  if (!file) {
+    const src = await vscode.window.showQuickPick([
+      { label: 'A file…', detail: 'CSV or tab-separated text with a header row: name, offset, and any of reset, access, size or width, fields, description.', k: 'file' },
+      { label: 'The clipboard', detail: 'Rows copied out of a spreadsheet, the header row included.', k: 'clip' },
+      { label: 'Start with an example table', detail: 'Opens a table to fill in; save it as .csv and import it.', k: 'example' },
+    ], { title: 'Import Register Table', placeHolder: 'Where is the table?' });
+    if (!src) return;
+    if (src.k === 'example') {
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ content: regtable.template(), language: 'csv' }));
+      return;
+    }
+    if (src.k === 'clip') {
+      text = await vscode.env.clipboard.readText();
+      if (!text.trim()) { vscode.window.showWarningMessage('The clipboard holds no text.'); return; }
+      const nm = await vscode.window.showInputBox({ title: 'Import Register Table', prompt: 'What are these the registers of? (a name for the stub or the model)', value: 'device', validateInput: (v) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(v.trim()) ? undefined : 'Letters, digits and _') });
+      if (!nm) return;
+      file = nm.trim() + '.csv';
+    } else {
+      const picked = await vscode.window.showOpenDialog({ canSelectMany: false, defaultUri: folder.uri, openLabel: 'Import', title: 'Register table to import', filters: { 'Register tables': ['csv', 'tsv', 'txt'], 'All files': ['*'] } });
+      if (!picked || !picked[0]) return;
+      file = picked[0].fsPath;
+    }
+  }
+  if (text === undefined) text = await fs.promises.readFile(file, 'utf8');
+  const { doc, block } = regtable.parseAny(text, file);
+  return importBlock(folder, doc, block, file, 'register table');
+}
+
+exports.cmdImportRegisterTable = cmdImportRegisterTable;
 exports.isModel = isModel;
 exports.refreshModelDiagnostics = refreshModelDiagnostics;
 exports.pickModel = pickModel;

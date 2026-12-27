@@ -6,8 +6,8 @@
   const NS = 'http://www.w3.org/2000/svg';
   /* periodNs, periods and worstRun of lib/analysis/perfchart.js are put here when the page is made */
   const saved = (vscode && vscode.getState()) || {};
-  const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', time: saved.time || '', lines: saved.lines || '', fix: saved.fix || {} };
-  const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, time: S.time, lines: S.lines, fix: S.fix });
+  const S = { data: null, metric: saved.metric || '', x: saved.x || '', hist: saved.hist || '', time: saved.time || '', time2: saved.time2 || '', lines: saved.lines || '', fix: saved.fix || {} };
+  const keep = () => vscode && vscode.setState({ metric: S.metric, x: S.x, hist: S.hist, time: S.time, time2: S.time2, lines: S.lines, fix: S.fix });
 
   for (const id of ['rerun', 'stop', 'csv', 'reveal', 'compare', 'report']) $(id).addEventListener('click', () => post({ type: 'command', command: id }));
 
@@ -217,6 +217,11 @@
       }
     }
     for (const m of s.memories) if (m.series && m.series.length) tracks.push({ key: 'd:' + m.label, name: m.label + ' (MB/s)', values: m.series, unit: 'MB/s', ref: 0 });
+    // perf 1.15.0: how full a master's own buffer is (the lowest of a sink, the highest of a source, in each bin).
+    for (const g of s.initiators) {
+      const lv = g.buffer && g.buffer.level;
+      if (lv && lv.some((x) => x !== null)) tracks.push({ key: 'f:' + g.label, name: g.label + ' buffer (' + (g.buffer.kind === 'sink' ? 'lowest' : 'highest') + ' fill)', values: lv.map((x) => (x === null ? 0 : x * 100)), unit: '%', top: 100 });
+    }
     if (tracks.length && s.binNs > 0) {
       if (!tracks.some((t) => t.key === S.time)) S.time = tracks[0].key;
       const row = el('div', { class: 'row' });
@@ -224,10 +229,24 @@
       const sel = lab.appendChild(el('select', { 'aria-label': 'What to show over time' }));
       for (const t of tracks) { const o = sel.appendChild(el('option', { value: t.key }, t.name)); if (t.key === S.time) o.selected = true; }
       sel.addEventListener('change', () => { S.time = sel.value; keep(); renderRun(S.data); });
+      // A second one under it, on the same time axis: what else went on when the first went wrong.
+      const lab2 = row.appendChild(el('label', {}, ' Compare with: '));
+      const sel2 = lab2.appendChild(el('select', { 'aria-label': 'A second chart over the same time' }));
+      sel2.appendChild(el('option', { value: '' }, 'nothing'));
+      for (const t of tracks) { if (t.key === S.time) continue; const o = sel2.appendChild(el('option', { value: t.key }, t.name)); if (t.key === S.time2) o.selected = true; }
+      sel2.addEventListener('change', () => { S.time2 = sel2.value; keep(); renderRun(S.data); });
       body.appendChild(row);
       const track = tracks.find((t) => t.key === S.time);
-      // Against what it needs: the difference in each window. Without a requirement: the value over time.
-      body.appendChild(track.ref ? needsChart(track, s) : timeChart(track, s));
+      const other = S.time2 && S.time2 !== S.time ? tracks.find((t) => t.key === S.time2) : null;
+      // Against what it needs: the difference in each window. Without a requirement, or beside a second chart
+      // (the two must share the time axis): the value over time.
+      if (other) {
+        const pair = body.appendChild(el('div', { class: 'timepair' }));
+        pair.appendChild(el('div', { class: 'note pairname' }, track.name));
+        pair.appendChild(timeChart(track, s));
+        pair.appendChild(el('div', { class: 'note pairname' }, other.name));
+        pair.appendChild(timeChart(other, s));
+      } else body.appendChild(track.ref ? needsChart(track, s) : timeChart(track, s));
     }
 
     const two = el('div', { class: 'twocol' });
@@ -248,6 +267,14 @@
     };
     left.appendChild(el('div', { class: 'hscroll' })).appendChild(table([{ t: 'Memory' }, ...(anyRejected ? [{ t: 'Rejected', num: 1 }] : []), { t: 'MB/s', num: 1 }, { t: 'Data bus', num: 1 }, { t: 'Row hits', num: 1 }, { t: 'Misses', num: 1 }, ...(countsRows ? [{ t: 'Conflicts', num: 1 }, { t: 'Refreshes', num: 1 }] : []), { t: 'Service p99 ns', num: 1 }, ...(s.power ? [{ t: 'Power mW', num: 1 }, { t: 'pJ/bit', num: 1 }] : [])],
       s.memories.map((m) => ({ cls: m.rejected > 0 ? 'fail' : '', cells: [memName(m), ...(anyRejected ? [full(m.rejected || 0)] : []), full(m.bandwidthMBps), pct(m.dataBusUtilization), full(m.rowHits), full(m.rowMisses), ...(countsRows ? [full(m.rowConflicts), full(m.refreshes)] : []), full(m.serviceP99), ...(s.power ? [m.power ? full(m.power.mW) : '–', m.power && m.power.pJPerBit !== null ? num(m.power.pJPerBit) : '–'] : [])] })), { label: 'Memories' }));
+    // perf 1.15.0: what turning the data bus round between reads and writes cost, and waits for tCCD_L.
+    for (const x of s.memories) {
+      if (!(x.turnarounds > 0 || x.groupWaits > 0)) continue;
+      const span = s.window ? s.window.untilNs - s.window.fromNs : 0;
+      left.appendChild(el('p', { class: 'note setup' }, x.label + ': '
+        + (x.turnarounds > 0 ? 'the data bus turned round ' + full(x.turnarounds) + ' times between reads and writes, ' + full(x.turnaroundNs / 1000) + ' µs of gaps in all' + (span > 0 ? ' (' + pct(x.turnaroundNs / span) + ' of the time)' : '') : '')
+        + (x.turnarounds > 0 && x.groupWaits > 0 ? '; ' : '') + (x.groupWaits > 0 ? full(x.groupWaits) + ' column commands waited for tCCD_L after one to the same bank group' : '') + '.'));
+    }
     for (const x of s.memories) if (x.powerNote) left.appendChild(el('p', { class: 'note setup' }, x.label + ': no power, ' + x.powerNote + '.'));
     if (s.power) {
       left.appendChild(el('p', { class: 'note setup' }, 'Power: the average over the simulated time, from the currents and voltages of the memory specification (DRAMPower), with the idle time in it; pJ/bit is the energy divided by the bits moved, so a memory that is mostly idle reads high. The models carry no data: the data lines are taken to toggle '
@@ -648,22 +675,32 @@
     const byLabel = new Map(gens.map((g) => [g.label, g]));
     const depth = (g, seen) => ((g.jobs.after || []).reduce((d, n) => (byLabel.has(n) && !seen.includes(n) ? Math.max(d, 1 + depth(byLabel.get(n), seen.concat(n))) : d), 0));
     gens = gens.map((g, k) => ({ g, k, d: depth(g, [g.label]) })).sort((a, b) => a.d - b.d || a.k - b.k).map((x) => x.g);
-    const released = (j) => (j.after && j.after.length ? 'after ' + j.after.join(' and ') : j.periodNs > 0 ? 'every ' + num(j.periodNs / 1000) + ' µs' : 'one after the other');
+    const released = (j) => (j.repeat ? 'every ' + num(j.periodNs / 1000) + ' µs, on the newest of ' + j.after.join(' and ') : j.after && j.after.length ? 'after ' + j.after.join(' and ') : j.periodNs > 0 ? 'every ' + num(j.periodNs / 1000) + ' µs' : 'one after the other');
+    // perf 1.15.0: buffers between the stages, and masters on a fixed beat.
+    const anySlots = gens.some((g) => g.jobs.slots > 0 || g.jobs.blocked > 0);
+    const anyRepeat = gens.some((g) => g.jobs.repeat);
+    const repeatCell = (j) => (!j.repeat ? '–' : j.repeated > 0 ? el('span', { class: 'verdict failc' }, full(j.repeated) + ' repeated') : el('span', { class: 'verdict pass' }, 'none repeated'));
     const anyChain = gens.some((g) => g.jobs.after && g.jobs.after.length);
     const lateCell = (n, limit) => (limit > 0 ? (n > 0 ? el('span', { class: 'verdict failc' }, full(n) + ' late') : el('span', { class: 'verdict pass' }, 'in time')) : '–');
     box.appendChild(hscroll(table(
       [{ t: 'Master' }, { t: 'A job' }, { t: 'Released' }, { t: 'Done', num: 1 }, { t: 'Waits µs', num: 1 }, { t: 'Takes µs', num: 1 }, { t: 'Longest µs', num: 1 }, { t: 'Limit µs', num: 1 }, { t: '' },
-        ...(anyChain ? [{ t: 'Since its chain started, longest µs', num: 1 }, { t: 'Limit µs', num: 1 }, { t: '' }] : []), { t: 'Most waiting', num: 1 }],
+        ...(anyChain ? [{ t: 'Since its chain started, longest µs', num: 1 }, { t: 'Limit µs', num: 1 }, { t: '' }] : []), { t: 'Most waiting', num: 1 },
+        ...(anySlots ? [{ t: 'Buffers', num: 1 }, { t: 'Waited for a buffer', num: 1 }, { t: 'In all µs', num: 1 }] : []),
+        ...(anyRepeat ? [{ t: 'New', num: 1 }, { t: '' }, { t: 'Skipped', num: 1 }] : [])],
       gens.map((g) => {
         const j = g.jobs;
-        return { cls: j.late > 0 || j.chainLate > 0 ? 'fail' : '', cells: [g.label, bytesText(j.bytes), released(j), full(j.done), us(j.waitNs.mean), us(j.timeNs.mean), us(j.timeNs.max),
+        return { cls: j.late > 0 || j.chainLate > 0 || (j.repeat && j.repeated > 0) ? 'fail' : '', cells: [g.label, bytesText(j.bytes), released(j), full(j.done), us(j.waitNs.mean), us(j.timeNs.mean), us(j.timeNs.max),
           j.deadlineNs > 0 ? us(j.deadlineNs) : '–', lateCell(j.late, j.deadlineNs),
-          ...(anyChain ? [us(j.chainNs.max), j.chainDeadlineNs > 0 ? us(j.chainDeadlineNs) : '–', lateCell(j.chainLate, j.chainDeadlineNs)] : []), full(j.maxBacklog)] };
+          ...(anyChain ? [us(j.chainNs.max), j.chainDeadlineNs > 0 ? us(j.chainDeadlineNs) : '–', lateCell(j.chainLate, j.chainDeadlineNs)] : []), full(j.maxBacklog),
+          ...(anySlots ? [j.slots > 0 ? full(j.slots) : '–', j.blocked > 0 ? full(j.blocked) + ' jobs' : '–', j.blocked > 0 ? us(j.blockedNs) : '–'] : []),
+          ...(anyRepeat ? [j.repeat ? full(j.shown) : '–', repeatCell(j), j.repeat ? full(j.skipped) : '–'] : [])] };
       }), { label: 'Jobs' })));
     for (const b of blame || []) box.appendChild(el('p', { class: 'note failc' }, b.label + ': ' + b.text));
     box.appendChild(el('p', { class: 'note' }, 'A job is one block of work (a frame, say). "Takes" is from its release to its last response, so the time it waited behind the job before counts; '
       + '"Waits" is that wait alone. "Most waiting" is how many released jobs stood behind the one being worked on: more than 0 means the master does not keep up'
-      + (anyChain ? '. A job released by another master\'s job belongs to a chain: the last columns count from the release of the chain\'s first job.' : '.')));
+      + (anyChain ? '. A job released by another master\'s job belongs to a chain: the columns after count from the release of the chain\'s first job.' : '.')
+      + (anySlots ? ' "Buffers" is how many a master has between itself and each master before it (job_slots); a master before it that finds them all taken waits ("Waited for a buffer").' : '')
+      + (anyRepeat ? ' A master on a fixed beat works every period on the newest finished job ("New"); with none it works on the last again ("repeated": a repeated frame), and finished jobs a newer one overtook are "Skipped".' : '')));
     return box;
   }
 

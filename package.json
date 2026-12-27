@@ -2,7 +2,7 @@
   "name": "vp-studio",
   "displayName": "VP Studio",
   "description": "Configure, inspect, run and debug QBox-based virtual platforms from a JSON platform description.",
-  "version": "0.2.65",
+  "version": "0.2.66",
   "publisher": "novatek",
   "repository": {
     "type": "git",
@@ -100,6 +100,7 @@
       { "command": "vpStudio.startFromCheckpoint", "title": "Start from Checkpoint…", "category": "VP Studio", "icon": "$(history)" },
       { "command": "vpStudio.openKit", "title": "Open Kit…", "category": "VP Studio", "icon": "$(folder-opened)" },
       { "command": "vpStudio.newModel", "title": "New Model…", "category": "VP Studio", "icon": "$(new-folder)" },
+      { "command": "vpStudio.importRegisterTable", "title": "Import Register Table…", "category": "VP Studio", "icon": "$(table)" },
       { "command": "vpStudio.importIpxact", "title": "Import IP-XACT…", "category": "VP Studio", "icon": "$(desktop-download)" },
       { "command": "vpStudio.thirdPartyDebuggers", "title": "Third-Party Debugger Setup…", "category": "VP Studio", "icon": "$(link-external)" },
       { "command": "vpStudio.showCpuRegisters", "title": "Show CPU Registers", "category": "VP Studio", "icon": "$(symbol-variable)" },
@@ -112,6 +113,8 @@
       { "command": "vpStudio.showExceptions", "title": "Exceptions & Interrupts", "category": "VP Studio", "icon": "$(zap)" },
       { "command": "vpStudio.showGic", "title": "Interrupt Controller (GIC)", "category": "VP Studio", "icon": "$(bell)" },
       { "command": "vpStudio.showPanel", "title": "Show Virtual Panel", "category": "VP Studio", "icon": "$(lightbulb)" },
+      { "command": "vpStudio.showScreen", "title": "Show Virtual Screen", "category": "VP Studio", "icon": "$(device-desktop)" },
+      { "command": "vpStudio.exportTimeline", "title": "Export Unified Timeline (Perfetto)…", "category": "VP Studio", "icon": "$(git-compare)" },
       { "command": "vpStudio.findMemory", "title": "Find in Memory…", "category": "VP Studio", "icon": "$(search)" },
       { "command": "vpStudio.viewAsType", "title": "View Address as Type…", "category": "VP Studio", "icon": "$(symbol-structure)" },
       { "command": "vpStudio.loadSymbols", "title": "Load Symbol File at Address…", "category": "VP Studio", "icon": "$(file-binary)" },
@@ -203,6 +206,8 @@
         { "command": "vpStudio.coverage.save", "when": "vpStudio.agentConnected", "group": "5_section@2" },
         { "command": "vpStudio.coverage.report", "group": "5_section@3" },
         { "command": "vpStudio.showPanel", "group": "6_section@1" },
+        { "command": "vpStudio.showScreen", "group": "6_section@2" },
+        { "command": "vpStudio.exportTimeline", "group": "6_section@3" },
         { "command": "vpStudio.showKernelLog", "when": "vpStudio.guestDebug", "group": "7_section@1" }
       ],
       "vpStudio.menu.debug": [
@@ -239,7 +244,8 @@
       ],
       "vpStudio.menu.models": [
         { "command": "vpStudio.newModel", "group": "1_section@1" },
-        { "command": "vpStudio.importIpxact", "when": "vpStudio.experimental", "group": "1_section@2" },
+        { "command": "vpStudio.importRegisterTable", "group": "1_section@2" },
+        { "command": "vpStudio.importIpxact", "when": "vpStudio.experimental", "group": "1_section@3" },
         { "command": "vpStudio.generateModel", "group": "2_section@1" },
         { "command": "vpStudio.buildModel", "group": "2_section@2" },
         { "command": "vpStudio.remote.buildModel", "group": "2_section@3" }
