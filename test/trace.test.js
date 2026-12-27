@@ -123,6 +123,15 @@ test('signal tracing: which connections, and how the tracer is wired in', () => 
   assert.ok(!/[;{]\s*in = /.test(lua2));
 });
 
+test('signal points: a PL061 output (a class derived from the QEMU signal socket) is a signal output, and its line to another QEMU device gets no probe', () => {
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'qbox-catalog.json'), 'utf8'));
+  const out = cat.modules.qemu_pl061.introspection.ports.filter((p) => /^gpio_out/.test(p.name));
+  assert.ok(out.length && out.every((p) => p.kind === 'signal_out'), JSON.stringify(out[0]));
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'templates', 'ubuntu-aarch64.platform.json'), 'utf8'));
+  doc.modules.gpio0 = { type: 'qemu_pl061', args: [{ ref: 'qemu_inst' }], ports: { gpio_out_1: { bind: 'gpio0.gpio_in_2' } } };
+  assert.deepStrictEqual(trace.signalPoints(doc, cat).map((p) => p.id), ['pl011_uart_0.irq']);
+});
+
 test('trace options: a bus tracer keeps relative_addresses of the port it takes over', () => {
   const d = load();
   d.modules.pl011_uart_0.ports.target_socket.relative_addresses = false;

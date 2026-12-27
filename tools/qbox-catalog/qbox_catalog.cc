@@ -689,6 +689,8 @@ std::string port_kind(sc_core::sc_object* o, const std::string& t, unsigned& wid
     if (t.find("sc_signal_inout_if") != std::string::npos || t.find("sc_signal_write_if") != std::string::npos)
         return "signal_out";
     if (t.find("sc_signal_in_if") != std::string::npos) return "signal_in";
+    // A class derived from a signal socket (qemu_pl061's Pl061Line) does not carry the name.
+    if (dynamic_cast<sc_core::sc_port<sc_core::sc_signal_inout_if<bool>, 1, sc_core::SC_ZERO_OR_MORE_BOUND>*>(o)) return "signal_out";
     if (auto* s = dynamic_cast<tlm::tlm_base_socket_if*>(o)) {
         width = s->get_bus_width();
         switch (s->get_socket_category()) {

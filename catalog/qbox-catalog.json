@@ -1,8 +1,8 @@
 {
   "catalogVersion": "0.1",
-  "generated": "2026-12-26T20:25:29Z",
+  "generated": "2026-12-27T02:25:35Z",
   "qbox": {
-    "commit": "67c9811b9a3ea7071ea160e1412a50d971285a39",
+    "commit": "e0b7bfa1790a1d4cb1e9b095be342baaa7e82f15",
     "dirty": false,
     "libdir": "<qbox>/build"
   },
@@ -1138,7 +1138,7 @@
           {
             "name": "clock_mhz",
             "type": "double",
-            "default": 1000.0,
+            "default": 1000,
             "description": "Bus clock in MHz"
           },
           {
@@ -11846,7 +11846,7 @@
             "name": "edges",
             "type": "unsigned long",
             "default": 0,
-            "description": "Read: bit n is set when in_n has changed since the last read; reading clears it"
+            "description": "Read: bit n is set when in_n has changed; write: the bits written are cleared"
           },
           {
             "name": "inputs",
@@ -13480,47 +13480,47 @@
             "kind": "signal_out",
             "vector": true,
             "defaultSize": 8,
-            "cppType": "sc_core::sc_vector<QemuInitiatorSignalSocket>"
+            "cppType": "sc_core::sc_vector<Pl061Line>"
           },
           {
             "name": "gpio_out_0",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_1",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_2",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_3",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_4",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_5",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_6",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           },
           {
             "name": "gpio_out_7",
             "kind": "signal_out",
-            "cppType": "QemuInitiatorSignalSocket"
+            "cppType": "Pl061Line"
           }
         ],
         "params": [
